@@ -7,7 +7,10 @@ import com.meterian.factory.state.IssueRecord;
 import java.nio.file.Path;
 import java.util.Optional;
 
-/** The limit of the entries into a state. An entry counts only when the action of the state starts. */
+/**
+ * The limit of the entries into a state. An entry counts only when the action of the state starts. An entry from a
+ * conflict of the merge gate does not count.
+ */
 final class LimitCheck {
 
     private final MoveRunner moveRunner;
@@ -20,7 +23,8 @@ final class LimitCheck {
     Optional<IssueRecord> refuseEntry(FactoryDefinition definition, IssueRecord record, Path worktree) {
         StateDefinition state = definition.workflow().state(record.state());
         Optional<LimitDefinition> limit = state.limit();
-        if (limit.isEmpty() || record.entriesOf(state.name()) + 1 <= limit.get().entries()) {
+        if (limit.isEmpty() || record.conflictEntry()
+                || record.entriesOf(state.name()) + 1 <= limit.get().entries()) {
             return Optional.empty();
         }
         IssueRecord noted = record.withNewestNote("The state " + state.name() + " reached its limit of "
@@ -28,8 +32,11 @@ final class LimitCheck {
         return Optional.of(moveRunner.moveTo(definition, noted, limit.get().then(), worktree));
     }
 
-    /** Only a state with a limit keeps a count. */
+    /** Only a state with a limit keeps a count. The start of the action uses up the mark of a conflict entry. */
     static IssueRecord countEntry(FactoryDefinition definition, IssueRecord record) {
+        if (record.conflictEntry()) {
+            return record.withConflictEntry(false);
+        }
         StateDefinition state = definition.workflow().state(record.state());
         return state.limit().isPresent() ? record.withEntryCounted(state.name()) : record;
     }
