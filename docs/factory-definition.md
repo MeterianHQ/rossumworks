@@ -380,6 +380,9 @@ The prompts of the example folder show the full contract. Start from them.
   `coding` state gives the first implementation and two fixes.
 - An entry counts only when the action of the state starts. So a return after a text change or a block does
   not count two times.
+- An entry into the state of a `coding` action with the event `conflict` of `merge-gate` does not count.
+  A conflict is not a failure of the agent. The limit does not stop this entry, and the card shows the count
+  without it. The next entry with `conflict-left` counts as usual, so a loop of conflicts stops at the limit.
 - At entry `entries + 1`, the issue does not enter the state. It goes to the `then` state.
 - Each limit has its own count. The card of the board shows the count of each limit as "Entries".
 - When the issue leaves the block state with the event `continue`, the counts of all the limits go back

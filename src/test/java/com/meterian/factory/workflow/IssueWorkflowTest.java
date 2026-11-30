@@ -1735,7 +1735,7 @@ class IssueWorkflowTest {
         IssueRecord record = advanceUntilWaiting(workflow, beforeMerge);
 
         assertThat(record.state()).isEqualTo("done");
-        assertThat(record.entriesOf("implement")).isEqualTo(2);
+        assertThat(record.entriesOf("implement")).isEqualTo(1);
         assertThat(agent.requests().get(6).prompt())
                 .contains("The branch has a conflict with main in these files: a.txt");
         assertThat(gitHub.squashMergeCalls()).hasSize(1);
@@ -1755,7 +1755,7 @@ class IssueWorkflowTest {
         IssueRecord record = advanceUntilState(workflow, beforeSecondMerge, "done");
 
         assertThat(record.state()).isEqualTo("done");
-        assertThat(record.entriesOf("implement")).isEqualTo(2);
+        assertThat(record.entriesOf("implement")).isEqualTo(1);
         assertThat(record.conflictedPaths()).isEmpty();
         assertThat(gitHub.squashMergeCalls()).hasSize(1);
         assertThat(run(worktree(), "rev-list", "--count", "origin/main..HEAD")).isEqualTo("1");
@@ -1776,12 +1776,63 @@ class IssueWorkflowTest {
 
         assertThat(inFixLoop.conflictedPaths()).containsExactly("a.txt");
         assertThat(record.conflictedPaths()).containsExactly("a.txt");
-        assertThat(record.entriesOf("implement")).isEqualTo(2);
+        assertThat(record.entriesOf("implement")).isEqualTo(1);
         assertThat(record.state()).isEqualTo("implement");
         assertThat(record.pendingPrompt()).contains(PendingPrompt.FIX);
         assertThat(Files.readString(worktree().resolve(".factory-work/pending-findings.json")))
                 .contains("The files still hold conflict markers: a.txt.");
         assertThat(run(worktree(), "rev-parse", "HEAD")).isEqualTo(headBefore);
+    }
+
+    @Test
+    void solvesAConflictAtTheLimitOfImplement() throws CredentialMismatchException {
+        reachTheLimitOfImplementBeforeTheMerge()
+                .then(writeFile("a.txt", "agent and main\n")).thenApproveAllReviews().thenAssessRisk("low", true);
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord beforeMerge = advanceUntilState(workflow, queuedRecord(), "merge");
+        moveTheBase("a.txt", "main\n");
+        IssueRecord atConflict = workflow.advance(beforeMerge);
+
+        IssueRecord afterConflictFix = workflow.advance(atConflict);
+        IssueRecord record = advanceUntilWaiting(workflow, afterConflictFix);
+
+        assertThat(beforeMerge.entriesOf("implement")).isEqualTo(3);
+        assertThat(atConflict.state()).isEqualTo("implement");
+        assertThat(afterConflictFix.state()).isEqualTo("build");
+        assertThat(afterConflictFix.entriesOf("implement")).isEqualTo(3);
+        assertThat(afterConflictFix.conflictEntry()).isFalse();
+        assertThat(record.state()).isEqualTo("done");
+        assertThat(record.entriesOf("implement")).isEqualTo(3);
+        assertThat(gitHub.commentsOf(ISSUE)).anySatisfy(comment -> assertThat(comment.body())
+                .contains("Entries: implement 3 of 3"));
+        assertThat(gitHub.squashMergeCalls()).hasSize(1);
+    }
+
+    @Test
+    void blocksWhenTheConflictMarkersStayAtTheLimitOfImplement() throws CredentialMismatchException {
+        reachTheLimitOfImplementBeforeTheMerge().thenChangeNothing();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord beforeMerge = advanceUntilState(workflow, queuedRecord(), "merge");
+        moveTheBase("a.txt", "main\n");
+        IssueRecord atConflict = workflow.advance(beforeMerge);
+        IssueRecord afterConflictLeft = workflow.advance(atConflict);
+
+        IssueRecord record = workflow.advance(afterConflictLeft);
+
+        assertThat(afterConflictLeft.state()).isEqualTo("implement");
+        assertThat(afterConflictLeft.conflictEntry()).isFalse();
+        assertThat(record.state()).isEqualTo("blocked");
+        assertThat(record.newestNote()).contains("The state implement reached its limit of 3 entries.");
+        assertThat(record.entriesOf("implement")).isEqualTo(3);
+    }
+
+    /** Two rejected review rounds use the three entries of implement before the merge. */
+    private FakeAgentRunner reachTheLimitOfImplementBeforeTheMerge() {
+        return agent.then(writeFile("a.txt", "agent\n"))
+                .thenApproveReview().thenRejectReview("Missing input check").thenApproveReview().thenApproveReview()
+                .then(writeFile("a.txt", "agent 2\n"))
+                .thenApproveReview().thenRejectReview("Missing input check").thenApproveReview().thenApproveReview()
+                .then(writeFile("a.txt", "agent 3\n")).thenApproveAllReviews().thenAssessRisk("low", true);
     }
 
     @Test

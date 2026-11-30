@@ -22,6 +22,7 @@ import java.util.function.Consumer;
  * @param actionStarted true when the action of the current state started, so its entry counts already
  * @param approvedTree  the tree that the owner approved for the merge; empty when no approval counts
  * @param handOver      the reason why the record passes to another factory or to a later action
+ * @param conflictEntry true when a conflict of the merge gate entered the coding state, so the entry does not count
  */
 public record IssueRecord(
         int issueNumber,
@@ -54,7 +55,8 @@ public record IssueRecord(
         boolean afterConversation,
         @JsonProperty("definitionCommit") Optional<String> definitionVersion,
         Optional<String> approvedTree,
-        Optional<HandOver> handOver) {
+        Optional<HandOver> handOver,
+        boolean conflictEntry) {
 
     private static final String QUEUED_COLUMN = "queued";
 
@@ -83,7 +85,8 @@ public record IssueRecord(
                 QUEUED_COLUMN, Optional.of(startState), Map.of(), Optional.empty(), false, Map.of(),
                 Optional.empty(), false, List.of(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), List.of(), false, 0, List.of(), Optional.empty(), Optional.empty(), 0,
-                Optional.empty(), Optional.empty(), false, Optional.empty(), Optional.empty(), Optional.empty());
+                Optional.empty(), Optional.empty(), false, Optional.empty(), Optional.empty(), Optional.empty(),
+                false);
     }
 
     /** The count of the entries into the state, 0 when the issue did not enter it yet. */
@@ -118,6 +121,10 @@ public record IssueRecord(
 
     public IssueRecord withoutEntries() {
         return copy(fields -> fields.entries = Map.of());
+    }
+
+    public IssueRecord withConflictEntry(boolean newConflictEntry) {
+        return copy(fields -> fields.conflictEntry = newConflictEntry);
     }
 
     public IssueRecord withPendingPrompt(PendingPrompt newPendingPrompt) {
@@ -345,6 +352,7 @@ public record IssueRecord(
         private Optional<String> definitionVersion;
         private Optional<String> approvedTree;
         private Optional<HandOver> handOver;
+        private boolean conflictEntry;
 
         private Fields(IssueRecord record) {
             issueNumber = record.issueNumber;
@@ -378,6 +386,7 @@ public record IssueRecord(
             definitionVersion = record.definitionVersion;
             approvedTree = record.approvedTree;
             handOver = record.handOver;
+            conflictEntry = record.conflictEntry;
         }
 
         private IssueRecord toRecord() {
@@ -385,7 +394,8 @@ public record IssueRecord(
                     pendingPrompt, actionStarted, reviews, risk, small, riskReasons, reviewedTreeHash, reviewedPatchId,
                     builtTreeHash, pullRequestNumber, statusCommentId, notes, agentSessionStarted,
                     failedReviewRounds, conflictedPaths, issueTextHash, reviewedHeadCommit, failedForwardChecks,
-                    failedForwardTree, live, afterConversation, definitionVersion, approvedTree, handOver);
+                    failedForwardTree, live, afterConversation, definitionVersion, approvedTree, handOver,
+                    conflictEntry);
         }
     }
 }

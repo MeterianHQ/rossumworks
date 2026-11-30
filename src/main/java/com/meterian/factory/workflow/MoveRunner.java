@@ -21,6 +21,7 @@ import java.util.Optional;
 final class MoveRunner {
 
     private static final String CONTINUE_EVENT = "continue";
+    private static final String CONFLICT_EVENT = "conflict";
 
     private final MoveReport moveReport;
 
@@ -54,7 +55,9 @@ final class MoveRunner {
             Optional<ActionResult.Event> event, Target target, Path worktree) {
         StateDefinition destination = resolve(workflow, record, target);
         IssueRecord prompted = destination.actionType().equals(Optional.of(ActionType.CODING))
-                ? choosePendingPrompt(workflow, record, source, event, target, worktree) : record;
+                ? markConflictEntry(workflow, choosePendingPrompt(workflow, record, source, event, target, worktree),
+                        source, event, target)
+                : record;
         IssueRecord moved = prompted.withMove(destination.name(), destination.actionType(), destination.column())
                 .withoutFailedReviewRounds().withoutFailedForwardChecks();
         IssueRecord withPrevious = destination.waitsForYou() ? moved : moved.withPreviousState(destination.name());
@@ -105,6 +108,23 @@ final class MoveRunner {
         boolean isReturnWithContinue = source.name().equals(onAnyState.block())
                 || source.name().equals(onAnyState.enter());
         return isReturnWithContinue || (source.waitsForYou() && target instanceof Target.ToPrevious);
+    }
+
+    /**
+     * A conflict of the merge gate is not a failure of the agent, so its entry does not count against the limit. A
+     * return that keeps the pending prompt is the same entry, so it keeps the mark too.
+     */
+    private static IssueRecord markConflictEntry(WorkflowDefinition workflow, IssueRecord record,
+            StateDefinition source, Optional<ActionResult.Event> event, Target target) {
+        if (keepsThePendingPrompt(workflow.onAnyState(), source, target)) {
+            return record;
+        }
+        return record.withConflictEntry(isConflictOfTheMergeGate(source, event));
+    }
+
+    private static boolean isConflictOfTheMergeGate(StateDefinition source, Optional<ActionResult.Event> event) {
+        return source.actionType().equals(Optional.of(ActionType.MERGE_GATE))
+                && event.filter(found -> found.event().equals(CONFLICT_EVENT)).isPresent();
     }
 
     private static IssueRecord withPendingFindings(IssueRecord record, PendingPrompt prompt, List<Finding> findings,
