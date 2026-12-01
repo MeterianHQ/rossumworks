@@ -40,9 +40,30 @@ labels. For Continue, type `/factory:continue` in the live conversation. See [We
 
 ### Do I install the factory on a server, or on the machine of each developer?
 
-You can do either. The worker runs on one Linux machine with a clone of the repository. One worker is enough
-for a team. Each developer can also run a worker on their own machine, with their own GitHub token. The
-assignee of an issue decides which factory works on it. See [More than one factory](multiple-factories.md).
+You can do either. The worker runs on one Linux machine with a clone of the repository. One worker with an API
+key is enough for a team. Each developer can also run a worker on their own machine, with their own GitHub
+token. The assignee of an issue decides which factory works on it. See
+[More than one factory](multiple-factories.md).
+
+### Why is there not one factory for the whole team, on a server?
+
+You can run one factory for the whole team, but we recommend one factory for each person. There are five
+reasons:
+
+- **The subscription is personal.** Each person uses the Claude subscription that they already have. A Claude
+  subscription is for one person, so a shared factory needs an Anthropic API key. An API key usually costs
+  more. See [Legal considerations](legal-considerations.md) and [Providers](providers.md).
+- **Each person sees only their issues.** The board shows only the issues of its factory. You do not see one
+  large board with the issues of all the team. Thus your cognitive load is less, and you get less noise.
+- **Each person has their own identity.** Each factory uses the GitHub token of its owner. The pull requests
+  and the status comments show who gave the work to the factory.
+- **There is no server to operate.** GitHub is the database, and the worker has no state of its own. When one
+  factory stops, the other factories continue.
+- **GitHub shows the work of all the team.** The issues, the labels, the pull requests, and the status
+  comments are on GitHub. Use GitHub to see the full project.
+
+To run one factory for the team, put the worker on a server, and use an API key as the provider. See
+[A worker on a cloud VM](cloud-worker.md) and [More than one factory](multiple-factories.md).
 
 ### Can I run the worker on a VM in the cloud?
 
