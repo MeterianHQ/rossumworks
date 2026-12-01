@@ -138,6 +138,7 @@ the same time, and the others wait in Queued. See [Configuration](docs/configura
 | [Legal considerations](docs/legal-considerations.md) | know the terms of Anthropic about the providers |
 | [FAQ](docs/faq.md) | find the answer to a frequent question |
 | [Glossary](docs/glossary.md) | find the meaning of a term in these documents |
+| [How this factory compares to others](docs/comparison.md) | compare the factory with other tools that give work to AI coding agents |
 | [The cool parts](docs/cool-parts.md) | Why we think this project is cool :) |
 
 ## Contributing
