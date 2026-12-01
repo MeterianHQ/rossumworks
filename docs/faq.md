@@ -3,8 +3,6 @@
 This page gives the answers to the questions that users ask about the factory. Each answer links to the page
 that tells more.
 
-## Summary
-
 - General
   - [Is the factory specific to Claude?](#is-the-factory-specific-to-claude)
   - [Can I use any board?](#can-i-use-any-board)
