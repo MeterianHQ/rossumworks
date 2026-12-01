@@ -1,7 +1,25 @@
 # Frequently asked questions
 
-This page gives the answers to the questions that users ask about the factory. Each answer links to the page
-that tells more.
+- General
+  - [Is the factory specific to Claude?](#is-the-factory-specific-to-claude)
+  - [Can I use any board?](#can-i-use-any-board)
+  - [Is the board a Trello board to manage the agents?](#is-the-board-a-trello-board-to-manage-the-agents)
+- Installation
+  - [Do I install the factory on a server, or on the machine of each developer?](#do-i-install-the-factory-on-a-server-or-on-the-machine-of-each-developer)
+  - [Why is there not one factory for the whole team, on a server?](#why-is-there-not-one-factory-for-the-whole-team-on-a-server)
+  - [Can I run the worker on a VM in the cloud?](#can-i-run-the-worker-on-a-vm-in-the-cloud)
+  - [Must I define the build and test pipeline in git, or can I use my local pipeline?](#must-i-define-the-build-and-test-pipeline-in-git-or-can-i-use-my-local-pipeline)
+  - [Where do I put my skills, my commands, and similar items?](#where-do-i-put-my-skills-my-commands-and-similar-items)
+  - [Can I suggest or force the model for each step?](#can-i-suggest-or-force-the-model-for-each-step)
+- The work on an issue
+  - [When I add the label to an issue, can more than one factory start work on it?](#when-i-add-the-label-to-an-issue-can-more-than-one-factory-start-work-on-it)
+  - [Is there a first gate where we discuss how to do the issue, when it is not simple?](#is-there-a-first-gate-where-we-discuss-how-to-do-the-issue-when-it-is-not-simple)
+  - [How does it work when a fix needs changes in more than one repository?](#how-does-it-work-when-a-fix-needs-changes-in-more-than-one-repository)
+  - [Does the factory try again? Can I set how many times? Are there gates?](#does-the-factory-try-again-can-i-set-how-many-times-are-there-gates)
+- Limits
+  - [Can I set a budget or a limit?](#can-i-set-a-budget-or-a-limit)
+
+[Ask a new question](#ask-a-new-question)
 
 ## General
 
