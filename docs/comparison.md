@@ -2,7 +2,7 @@
 
 This page compares RossumWorks with twelve other tools that give work to AI coding agents. It tells what each
 tool does, and where each tool is better or worse than RossumWorks. It does not recommend one tool. A short
-list of other projects and some links to follow the landscape are at the end.
+list of other projects and some links to other lists of tools are at the end.
 
 The research date is 2026-12-01. The facts come from primary sources: the GitHub repository of each tool, its
 documents, its website, or a post of its author. The star counts and the release data come from the GitHub API
@@ -10,7 +10,9 @@ on the research date. When a source does not give a fact, the table says "Not do
 fast, so check the sources before you decide.
 
 In this page, a **task** is one unit of work that a tool gets, for example an issue, a ticket, a prompt, or a
-specification. The facts about RossumWorks come from its own documents in this repository.
+specification. A **coding agent** is an AI program that writes code, for example Claude Code or Codex. In the
+section of another tool, "agent" means a coding agent of that tool. The facts about RossumWorks come from its
+own documents in this repository.
 
 ## The comparison points
 
@@ -31,10 +33,10 @@ specification. The facts about RossumWorks come from its own documents in this r
 | Cost model | What you pay for: the tool, the AI models, and the machines. |
 | Maturity | The creation date of the repository, the last release, the stars, and the stated stability. |
 
-## Types of factory
+## Types of tool
 
-The tools of this page follow four types of architecture. In this section, a "factory" is any tool of this
-page, not only RossumWorks. The lists come from the facts of this page. Many tools fit more than one type.
+The tools of this page follow four types of architecture. The lists come from the facts of this page. Many
+tools fit more than one type.
 
 ### Workflow-driven
 
@@ -50,8 +52,7 @@ flowchart LR
 - **Zeroshot:** a JSON graph that the engine enforces.
 - **Machinist:** pipelines of steps in YAML.
 - **Gas City:** formulas that run as graphs.
-- **RossumWorks, in part:** the states of `.factory` are configurable, but the default workflow is fixed in its
-  stages.
+- **RossumWorks:** the states, the transitions, and the prompts in `.factory`.
 
 ### Swarm-driven
 
@@ -138,7 +139,7 @@ The tables have short cells. The section of each tool gives the details and the 
 
 | Tool | State | Workflow | Parallelism and isolation | Quality gates | Human control |
 |---|---|---|---|---|---|
-| RossumWorks | GitHub: a status comment, labels, and the assignee. No database. | States in `.factory`, in YAML and prompt files. You can change them. | 2 issues by default. One git worktree for each issue. No container. | Your build command, 4 reviews in new sessions, a risk check, and a merge gate | Merges only a small change with low risk. Else it waits for your approval. Live mode. |
+| RossumWorks | GitHub: a status comment, labels, and the assignee. No database. | States in `.factory`, in YAML and prompt files. You can change them. | 2 issues by default. One git worktree for each issue. No container. | Your build command, 4 reviews in new sessions, a risk check, and a merge gate | Merges only a small change with low risk. Else it waits for your approval. Live mode, with the subscription only. |
 | Fabro | Git checkpoint branches and the event store of the server | A Graphviz DOT graph that you write | Parallel steps and runs. Docker or Daytona sandboxes. | The steps that you put in the graph: tests, linters, LLM judges | Approval steps in the graph. You can steer a running agent. Optional GitHub auto-merge. |
 | Loki Mode | Files in `.loki/runs/`, and a local Control Plane | A fixed loop: contract, checks, implement, verify. A policy file sets the autonomy level. | Not documented in the README | Checks written before the code, a review council, and a signed receipt | Opens a pull request. A blocked run asks you one question. The merge goes through your branch rules. |
 | Zeroshot | One SQLite file for each local run | A JSON graph that you write, or a template | Parallel steps. Optional git worktree. Docker or Platform targets. | Separate reviewer agents, script steps, end-to-end tests, and CI, as defined in the graph | Approval steps in the graph. Delivery can stop at a branch, a pull request, or a merge. |
@@ -156,7 +157,7 @@ The tables have short cells. The section of each tool gives the details and the 
 
 | Tool | Team use | Observability | Cost model | Maturity on 2026-12-01 |
 |---|---|---|---|---|
-| RossumWorks | One worker for each person. The assignee selects the factory. | The board of each worker, the status comment, and `events.jsonl` | Free. Your Claude subscription or Anthropic API key. | Created 2026-11-01. v0.6.0 on 2026-11-27. 0 stars. |
+| RossumWorks | One worker for each person. The assignee selects the factory. | The board of each worker, the status comment, and `events.jsonl` | Free. Your Claude subscription or Anthropic API key. A daily budget with an API key, and a usage threshold with the subscription. | Created 2026-11-01. v0.6.0 on 2026-11-27. 0 stars. |
 | Fabro | GitHub sign-in in the web UI. For small teams, as stated. | A web UI with a board of runs, and an event API | Free. Your model API keys and your sandbox costs. | Created 2026-03-13. Last stable release v0.254.0 on 2026-06-04. Nightly pre-releases, last on 2026-11-20. 1,917 stars. |
 | Loki Mode | Not documented | A local Control Plane UI, and the receipts | Free for the uses in the license. Your provider costs. No default spend cap. | Created 2025-12-26. v11.199.0 on 2026-11-29. 1,129 stars. |
 | Zeroshot | Shared graphs on the Platform | `zeroshot ui`, JSON CLI output, and event streams | Free locally on your agent subscription. The Platform price depends on the parallel runs. | Created 2025-12-25. v17.5.0 on 2026-12-01. 2,257 stars. |
@@ -182,8 +183,9 @@ hold the state.
 - **Strengths:** No server and no database to operate. A fixed set of gates in the default workflow: the build
   command, four reviews, the risk check, and the merge gate ([FAQ](faq.md)). The workflow is configurable
   ([Factory definition](factory-definition.md)). More than one person can work on one repository, and the
-  gatekeeper stops an unsafe push ([More than one factory](multiple-factories.md)). Live mode lets you talk to
-  the agent ([Live mode](live-mode.md)).
+  gatekeeper stops an unsafe push ([More than one factory](multiple-factories.md)). With the subscription, live
+  mode lets you talk to the agent ([Live mode](live-mode.md)). A daily budget limits the cost of an API key,
+  and a usage threshold limits the use of the subscription ([FAQ](faq.md)).
 - **Limits:** Claude only, and one model for all sessions ([FAQ](faq.md)). GitHub only: no GitLab, Jira, or
   Linear ([FAQ](faq.md)). A machine must run the worker, and the documents do not recommend a cloud VM
   ([A worker on a cloud VM](cloud-worker.md)). No Windows ([README](../README.md)). The agent works in a git
@@ -239,7 +241,8 @@ to `the-open-engine/zeroshot`.
   ([CLI reference](https://github.com/the-open-engine/zeroshot/blob/main/docs/zeroshot-cli.md)).
 - **Strengths:** A different agent and model for each step. The engine checks a graph before the run, for
   example for unbounded loops. Resume from a checkpoint. Delivery to GitHub or GitLab. A local mode with no
-  account and no telemetry. A Python SDK and a JSON-RPC API.
+  account and no telemetry. A Python SDK and a JSON-RPC API. You can steer a running agent with
+  `zeroshot steer` ([README](https://github.com/the-open-engine/zeroshot#readme)).
 - **Limits:** You define the process as a JSON graph. The hosted Platform has a price that the website does
   not publish ([zeroshot.sh](https://zeroshot.sh/)). To share graphs with a team, you use the Platform.
 
@@ -307,8 +310,8 @@ holds the jobs. Runners on your machines ask it for work
 - **Strengths:** A merge gate with a risk level, and a merge rule in Go code, not in an agent. Runners on a
   Mac, a VM, Docker with gVisor, or Kubernetes. Many triggers: web app, API, MCP, schedule, GitHub labels,
   and Linear. A spend dashboard. A team board with sign-in.
-- **Limits:** The README calls it "early-access". You operate a control plane and runners. A step runs
-  without questions to a person. Only an approval step stops a job.
+- **Limits:** The README calls it "early-access". You operate a control plane and runners. A step cannot
+  ask a person a question. Only an approval step stops a job.
 
 ### Open-Inspect
 
@@ -364,8 +367,8 @@ tools one row and one section.
 - **Strengths:** 20 to 30 agents, as stated. Persistent state in git worktrees and in the Beads ledger.
   Watchdog agents that find stuck agents. More than one agent runtime. A terminal feed and a web dashboard.
 - **Limits:** Many new concepts to learn (Mayor, rigs, polecats, convoys, molecules). Many prerequisites: Go,
-  Dolt, Beads, and tmux. In August 2026 the author wrote that "Gas Town effectively burned down" with Opus 4.7,
-  and that the author "only ever wound up using it to build itself"
+  Dolt, Beads, and tmux. In August 2026 the author wrote that "Gas Town effectively burned down" with Opus 4.7.
+  The author also wrote: "only ever wound up using it to build itself"
   ([The shape of things to come](https://yegge.ai/essays/the-shape-of-things-to-come/)). The repository still
   gets commits, but the last release is v1.2.1 on 2026-06-06. Gas City gets releases (v1.5.1 on 2026-10-24),
   but it needs Dolt, Beads, and tmux too. Its README says that a new city can show partial status for some
@@ -381,8 +384,8 @@ parallel, and reviewers, QA, and a verifier check the result. The run ends with 
 - **How it differs:** SWE-AF starts from one goal and plans the issues itself. RossumWorks starts from issues
   that a person writes. SWE-AF has a fixed set of roles. RossumWorks has a configurable workflow.
 - **Strengths:** A model for each role. More than one runtime and provider. Coders in separate git worktrees.
-  Changes across more than one repository in one build. Three recovery loops: a retry, a new approach for the issue, and a new plan
-  for the remaining issues
+  Changes across more than one repository in one build. Three recovery loops: a retry, a new approach for the
+  issue, and a new plan for the remaining issues
   ([README](https://github.com/Agent-Field/SWE-AF#readme)).
 - **Limits:** The README calls it "public beta". It needs the AgentField control plane, and Python 3.12 or
   later. The documents do not describe human approval steps or a merge policy. The repository has no releases.
@@ -411,34 +414,41 @@ app, a CLI, or a web app. Remote computers of Factory can run the work
 
 ### Strong
 
-- **No server and no database.** GitHub holds the state, so a restart of the worker loses nothing. Symphony
-  has a similar design. Machinist, Zeroshot, Fabro, Open-Inspect, Open SWE, SWE-AF, OctopusGarden, and Gas
-  Town keep a database or a ledger of their own.
+- **No server and no database.** GitHub holds the state, so after a restart the worker reads the state again
+  from GitHub. Symphony has a similar design. All the other tools keep state of their own:
+  - A database: Machinist, Zeroshot, Fabro, Ouroboros, Open-Inspect, Open SWE, SWE-AF, and OctopusGarden.
+  - A ledger: Gas Town and Gas City, in Beads.
+  - Files and a local Control Plane: Loki Mode.
+  - The cloud of the vendor: Factory.
 - **Gates in the default workflow.** Each change passes the build command, four reviews in new sessions, and a
   risk check. Machinist has a similar risk merge gate. Fabro and Zeroshot can do more, but you must design the
   graph.
-- **A small installation.** One native program, the `claude` CLI, and a few common commands. Gas Town and
-  Open-Inspect need more parts. Fabro is also one program, but its isolated sandboxes need Docker or Daytona.
+- **A small installation.** One native program, plus `claude`, `git`, `tmux`, `jq`, `curl`, and a `gh` login
+  ([README](../README.md)). Gas Town and Open-Inspect need more parts. Fabro is also one program, but its
+  isolated sandboxes need Docker or Daytona.
 - **A personal subscription.** The worker uses the unmodified `claude` CLI with your own login. Zeroshot,
-  Machinist, Ouroboros, Gas City, and SWE-AF also can use your agent login.
-- **Live mode.** You can talk to the agent of an issue in a live conversation. This is not unique: Fabro and
-  Zeroshot let you steer a running agent, and Open-Inspect and Factory have interactive sessions.
+  Machinist, Ouroboros, Gas Town, Gas City, and SWE-AF also can use your agent login.
+- **Live mode, with the subscription only.** You can talk to the agent of an issue in a live conversation. The
+  API key provider has no live mode ([Live mode](live-mode.md)). This is not unique: Fabro and Zeroshot let you
+  steer a running agent, and Open-Inspect and Factory have interactive sessions.
 
 ### Weak
 
 - **Claude only, and one model.** All sessions use the same model. Fabro, Zeroshot, Machinist, and SWE-AF can
   give a different model to each step or role, for example a review by a second vendor.
-- **GitHub only.** RossumWorks does not read GitLab, Jira, or Linear. Symphony, Loki Mode, Machinist,
-  Open-Inspect, Open SWE, and Factory read more trackers.
+- **GitHub only.** RossumWorks does not read GitLab, Jira, or Linear. Symphony, Loki Mode, Zeroshot,
+  Machinist, Open-Inspect, Open SWE, and Factory read more trackers or git hosts.
 - **A machine must run the worker.** There is no hosted option. The documents do not recommend a cloud VM.
-  Windows does not work. Fabro, Machinist, Open-Inspect, Open SWE, and
-  SWE-AF can run on a server or in the cloud. Factory and the zeroshot Platform are hosted services.
-- **Weaker isolation.** The agent works in a git worktree on your machine, as your user. Fabro, Machinist,
-  Zeroshot, Open-Inspect, and Open SWE can run agents in containers, VMs, or cloud sandboxes.
+  Windows does not work. Fabro, Loki Mode, Zeroshot, Machinist, Open-Inspect, Open SWE, Gas City, and SWE-AF
+  can run on a server, in Docker, or in the cloud. Factory and the zeroshot Platform are hosted services.
+- **Weaker isolation.** The agent works in a git worktree on your machine, as your user. Fabro, Loki Mode,
+  Zeroshot, Machinist, Open-Inspect, Open SWE, Gas Town, and Gas City can run agents in containers, VMs, or
+  cloud sandboxes. OctopusGarden builds and tests the code in Docker.
 - **Small scale.** The default is two issues at the same time, and one repository for each factory. Gas Town
   states 20 to 30 agents. Symphony runs 10 by default. Open-Inspect and SWE-AF do changes across repositories.
-- **No shared team view.** Each person sees only the issues of their own factory. Machinist, Open-Inspect,
-  Open SWE, and Factory have one shared view for the team.
+- **No shared team view.** Each person sees only the issues of their own factory. Fabro, Machinist,
+  Open-Inspect, Open SWE, and Factory have one shared web view for the team. The zeroshot Platform shares
+  graphs.
 - **Young.** The first release is from 2026-11-15, the version is 0.x, and the repository has no stars on
   the research date.
 - **A legal question.** The use of a Claude subscription from a script has a risk. An API key removes it, but
@@ -446,8 +456,8 @@ app, a CLI, or a web app. Remote computers of Factory can run the work
 
 ## Other projects
 
-These projects are also in the landscape. This page gives only one fact for each, from its primary source. It
-does not compare them.
+These projects also give work to AI coding agents. This page gives only one fact for each, from its primary
+source. It does not compare them.
 
 | Project | Primary link | One fact |
 |---|---|---|
@@ -460,7 +470,7 @@ does not compare them.
 | Paperclip | <https://github.com/paperclipai/paperclip> | A Node.js server and React UI that manage a team of agents, with org charts, budgets, and cost tracking. MIT. |
 | Super Simple Software Factory | <https://github.com/disler/super-simple-software-factory> | One skill that you copy into a repository. Python scripts own the workflow, and coding agents are steps in it. MIT. |
 
-## Track the landscape
+## Other lists of tools
 
 These pages list or compare many tools. Other people maintain them, and this page does not check their
 content.
@@ -560,4 +570,4 @@ Factory.ai:
 - <https://docs.factory.com/docs/missions/overview>
 - <https://factory.com/pricing>
 
-Other projects and the landscape: the links in the two sections above.
+Other projects and other lists of tools: the links in the two sections above.
