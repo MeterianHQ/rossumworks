@@ -1,6 +1,6 @@
 # How this factory compares to others
 
-This page compares RossumWorks with twelve other tools that give work to AI coding agents. It tells what each
+This page compares RossumWorks with thirteen other tools that give work to AI coding agents. It tells what each
 tool does, and where each tool is better or worse than RossumWorks. It does not recommend one tool. A short
 list of other projects and some links to other lists of tools are at the end.
 
@@ -53,6 +53,7 @@ flowchart LR
 - **Machinist:** pipelines of steps in YAML.
 - **Gas City:** formulas that run as graphs.
 - **RossumWorks:** the states, the transitions, and the prompts in `.factory`.
+- **AI-DLC:** 5 phases and 33 stages, with 11 workflow profiles that you can change.
 
 ### Swarm-driven
 
@@ -107,6 +108,7 @@ flowchart LR
 
 - **Ouroboros:** an interview, a specification, and an evaluation against it.
 - **OctopusGarden:** a specification and holdout scenarios, with a score from an LLM judge.
+- **AI-DLC:** an intent, then requirements, user stories, and a design, before the code.
 - **Loki Mode, in part:** a delivery contract and checks from the task, before the code.
 - **SWE-AF, in part:** a verifier checks the acceptance criteria of the plan.
 
@@ -127,6 +129,7 @@ The tables have short cells. The section of each tool gives the details and the 
 | Zeroshot | Open source, MIT, with a paid hosted Platform | Your computer, your Docker host, or the zeroshot Platform | A prompt in your agent or the CLI. A GitHub issue or pull request URL. | Claude Code, Codex, Copilot CLI, Pi, Antigravity, and others. One agent and model for each step. | GitHub, GitHub Enterprise, GitLab |
 | Ouroboros | Open source, MIT | Your computer (macOS, Linux, WSL 2). Native Windows is experimental. | A goal in plain words. An interview turns it into a specification. | 14 or more agent runtimes, for example Claude Code, Codex CLI, Gemini CLI, and Kiro CLI | Not documented in the core. Separate plugins for pull requests and Jira. |
 | OctopusGarden | Open source, MIT | Your computer, with Docker for the build | A specification in Markdown and holdout scenarios in YAML. An interview can draft the specification. | Its own calls to the Anthropic or OpenAI API, also Ollama. A cheap model first, a stronger model on a stall. | Not documented |
+| AI-DLC | Open source, MIT-0. By AWS Labs. | Inside your coding agent, on macOS, Linux, WSL, or Windows | A request to the `/aidlc` command, for example "Build a REST API". The agent asks you questions. | Claude Code, Kiro, Codex CLI, Cursor, opencode, and GitHub Copilot. The model of your agent. Claude Opus 4.8 is recommended. | Not documented |
 | OpenAI Symphony | Open source, Apache-2.0. A specification and a prototype implementation. | Your machine, as a long-running service | An issue in an active state on the tracker | Codex only, in app-server mode | Linear, GitHub Issues, Jira Cloud, Asana, GitLab |
 | Machinist | Open source, MIT | A control plane and runners on your machines: Mac, VM, Docker, or Kubernetes | The web app, the run API, MCP, a schedule, a GitHub issue label, or a Linear issue | `claude`, `codex`, `pi`, or `agy`. One agent and model for each step. | GitHub, Linear |
 | Open-Inspect | Open source, MIT | Your own cloud accounts: Cloudflare for the control plane, Modal, Daytona, E2B, or Boat for the sandboxes | The web UI, Slack, GitHub pull requests, Linear issues, webhooks, or a schedule | OpenCode or the Claude Agent harness. Claude, Codex, Grok, and OpenCode Zen models. | GitHub, GitLab, Linear, Slack |
@@ -145,6 +148,7 @@ The tables have short cells. The section of each tool gives the details and the 
 | Zeroshot | One SQLite file for each local run | A JSON graph that you write, or a template | Parallel steps. Optional git worktree. Docker or Platform targets. | Separate reviewer agents, script steps, end-to-end tests, and CI, as defined in the graph | Approval steps in the graph. Delivery can stop at a branch, a pull request, or a merge. |
 | Ouroboros | Event store in SQLite | A fixed loop: interview, specification, run, evaluate, evolve | Not documented in the README | An ambiguity gate before the code, and a 3-stage evaluation against the specification | You answer the interview. You can force the ambiguity gate. |
 | OctopusGarden | SQLite run history | A fixed loop: generate, build in Docker, validate, score, feed back | Not documented | Holdout scenarios that the coding agent does not see, with a score of 0 to 100 from an LLM judge. The default threshold is 95%. | No human code review, by design. You write the specification and the scenarios. |
+| AI-DLC | A state file and an audit trail, committed in the repository | 5 phases, 33 stages, and 11 workflow profiles. You can add stages, agents, and rules. | Units without dependencies build in parallel, each in its own git worktree, when the agent supports it | Reviewer agents, verification evidence, and a 134-event audit trail | Approval gates at each decision point. You answer the questions. Merge policy not documented. |
 | OpenAI Symphony | The tracker and the file system. The scheduler state is in memory. | `WORKFLOW.md` in the repository: settings and a prompt | 10 agents by default. One workspace folder for each issue. Codex sandbox settings. | Not enforced by Symphony. The prompt asks the agent for proof, for example CI results. | The agent moves the issue to a handoff state, for example "Human Review". |
 | Machinist | SQLite or PostgreSQL on the control plane | Pipelines of steps in YAML files that you can change | Runners with slots. Optional Docker with gVisor, or Kubernetes. | Test steps, a merge gate with a risk level, CI checks, and optional cross-model review | Auto-merge is on by default for low risk with passed checks. Approval steps. Observe mode. |
 | Open-Inspect | SQLite in Cloudflare Durable Objects, and Cloudflare D1 | Interactive sessions, automations, and shared skills. Not documented as a pipeline. | One cloud sandbox for each session. Parallel sub-tasks in separate sandboxes. | Not documented as fixed gates. A GitHub bot can review pull requests. | You work with the agent in the session. Not documented for the merge. |
@@ -163,6 +167,7 @@ The tables have short cells. The section of each tool gives the details and the 
 | Zeroshot | Shared graphs on the Platform | `zeroshot ui`, JSON CLI output, and event streams | Free locally on your agent subscription. The Platform price depends on the parallel runs. | Created 2025-12-25. v17.5.0 on 2026-12-01. 2,257 stars. |
 | Ouroboros | Not documented | A browser console and a terminal UI | Free. Your agent subscriptions or keys. | Created 2026-01-14. v0.65.7 on 2026-11-23. 6,395 stars. |
 | OctopusGarden | Not documented | Terminal output, and the run history | Free. Your Anthropic or OpenAI API key. | Created 2026-02-28. v2.73.5 on 2026-03-18. No commits after that date. 65 stars. |
+| AI-DLC | The state file and team knowledge in the repository. Questions for each role. A mob mode. | Your coding agent, the state file, and the audit trail | Free. The costs of your coding agent and model. | Created 2025-11-13. v2.11.5 on 2026-11-25. 6,347 stars. |
 | OpenAI Symphony | Through the shared tracker. A multi-tenant control plane is a non-goal. | Structured logs. An optional dashboard and JSON API. | Free. Your Codex usage. | Created 2026-02-26. v0.0.3 on 2026-09-15. 28,242 stars. "Engineering preview". |
 | Machinist | One control plane for the team, with invites and tokens | A web board, a spend dashboard, and Slack webhooks | Free. Your agent logins or API keys, and your machines. | Created 2026-07-16. v0.5.0 on 2026-11-22. 555 stars. "Early-access". |
 | Open-Inspect | Single-tenant, for one organization. Shared sessions. | A web UI, and Slack | Free. Your cloud accounts and your model costs. | Created 2026-01-25. No releases. 3,517 stars. |
@@ -279,6 +284,26 @@ LLM judge gives a score, and the failures go back to the generator until the sco
   stops.
 - **Limits:** No git host, pull request, or tracker in the README. It needs an Anthropic or OpenAI API key, and
   Docker. The last commit is from 2026-03-18, and the repository has 65 stars.
+
+### AI-DLC
+
+[AI-DLC](https://github.com/awslabs/aidlc-workflows) (AI-Driven Development Life Cycle) by AWS Labs is a set
+of workflow rules and an engine for a coding agent. One core runs inside Claude Code, Kiro, Codex CLI, Cursor,
+opencode, and GitHub Copilot ([README](https://github.com/awslabs/aidlc-workflows#readme)). You start it with
+`/aidlc` and a request. It takes the work from the intent through requirements, design, code, and operation.
+
+- **How it differs:** AI-DLC is interactive. It runs in a session of your coding agent, and it stops at
+  approval gates for your decisions. RossumWorks runs unattended. It polls GitHub, and it asks you only for a
+  change with risk
+  ([Interaction modes](https://github.com/awslabs/aidlc-workflows/blob/main/docs/guide/07-interaction-modes.md)).
+- **Strengths:** Many coding agents with one core. 11 workflow profiles, for example a bug fix or a proof of
+  concept. Requirements and a design before the code. A state file and an audit trail in the repository, so
+  teammates see the progress
+  ([State and audit](https://github.com/awslabs/aidlc-workflows/blob/main/docs/guide/10-state-and-audit.md)).
+  Team knowledge that the agents read. Windows support.
+- **Limits:** A person must be in the session to answer the questions and the gates. The documents name no
+  issue tracker and no merge policy. The method has many concepts to learn: spaces, intents, units, bolts, and
+  33 stages.
 
 ### OpenAI Symphony
 
@@ -419,6 +444,7 @@ app, a CLI, or a web app. Remote computers of Factory can run the work
   - A database: Machinist, Zeroshot, Fabro, Ouroboros, Open-Inspect, Open SWE, SWE-AF, and OctopusGarden.
   - A ledger: Gas Town and Gas City, in Beads.
   - Files and a local Control Plane: Loki Mode.
+  - A state file and an audit trail in the repository: AI-DLC.
   - The cloud of the vendor: Factory.
 - **Gates in the default workflow.** Each change passes the build command, four reviews in new sessions, and a
   risk check. Machinist has a similar risk merge gate. Fabro and Zeroshot can do more, but you must design the
@@ -441,6 +467,7 @@ app, a CLI, or a web app. Remote computers of Factory can run the work
 - **A machine must run the worker.** There is no hosted option. The documents do not recommend a cloud VM.
   Windows does not work. Fabro, Loki Mode, Zeroshot, Machinist, Open-Inspect, Open SWE, Gas City, and SWE-AF
   can run on a server, in Docker, or in the cloud. Factory and the zeroshot Platform are hosted services.
+  AI-DLC supports Windows, and Ouroboros supports it as experimental.
 - **Weaker isolation.** The agent works in a git worktree on your machine, as your user. Fabro, Loki Mode,
   Zeroshot, Machinist, Open-Inspect, Open SWE, Gas Town, and Gas City can run agents in containers, VMs, or
   cloud sandboxes. OctopusGarden builds and tests the code in Docker.
@@ -448,7 +475,7 @@ app, a CLI, or a web app. Remote computers of Factory can run the work
   states 20 to 30 agents. Symphony runs 10 by default. Open-Inspect and SWE-AF do changes across repositories.
 - **No shared team view.** Each person sees only the issues of their own factory. Fabro, Machinist,
   Open-Inspect, Open SWE, and Factory have one shared web view for the team. The zeroshot Platform shares
-  graphs.
+  graphs. AI-DLC commits its state file, so teammates see the progress in the repository.
 - **Young.** The first release is from 2026-11-15, the version is 0.x, and the repository has no stars on
   the research date.
 - **A legal question.** The use of a Claude subscription from a script has a risk. An API key removes it, but
@@ -541,6 +568,12 @@ OctopusGarden:
 
 - <https://github.com/foundatron/octopusgarden>
 - <https://github.com/foundatron/octopusgarden/blob/main/docs/architecture.md>
+
+AI-DLC:
+
+- <https://github.com/awslabs/aidlc-workflows>
+- <https://github.com/awslabs/aidlc-workflows/blob/main/docs/guide/07-interaction-modes.md>
+- <https://github.com/awslabs/aidlc-workflows/blob/main/docs/guide/10-state-and-audit.md>
 
 Open SWE (now Robin):
 
