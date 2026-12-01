@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
@@ -353,6 +354,50 @@ class HttpGitHubClientTest {
         client.squashMerge(5, "abc123");
 
         assertThat(requests.get(0).body()).contains("\"sha\":\"abc123\"");
+    }
+
+    @Test
+    void aForbiddenOrMissingReadOfTheCheckRunsIsARefusal() {
+        responder = request -> new Answer(403, "{\"message\":\"Resource not accessible by integration\"}");
+        assertThatThrownBy(() -> client.checkRuns("abc123")).isInstanceOfSatisfying(CheckRunsRefusedException.class,
+                exception -> assertThat(exception.statusCode()).isEqualTo(403));
+
+        responder = request -> new Answer(404, "{\"message\":\"Not Found\"}");
+        assertThatThrownBy(() -> client.checkRuns("abc123")).isInstanceOfSatisfying(CheckRunsRefusedException.class,
+                exception -> assertThat(exception.statusCode()).isEqualTo(404));
+    }
+
+    @Test
+    void aRateLimitOnTheReadOfTheCheckRunsIsNotARefusal() {
+        responder = request -> new Answer(403, "{}", Map.of("X-RateLimit-Remaining", "0",
+                "X-RateLimit-Reset", Long.toString(RESET.getEpochSecond())));
+
+        assertThatThrownBy(() -> client.checkRuns("abc123")).isInstanceOf(GitHubRateLimitException.class);
+    }
+
+    /** GitHub can send a secondary rate limit as a 403 without the headers of the rate limit. */
+    @Test
+    void aSecondaryRateLimitWithoutHeadersIsATransientFailure() {
+        responder = request -> new Answer(403,
+                "{\"message\":\"You have exceeded a secondary rate limit. Please wait a few minutes.\"}");
+
+        assertThatThrownBy(() -> client.checkRuns("abc123")).isExactlyInstanceOf(GitHubException.class);
+    }
+
+    @Test
+    void readsTheLatestCheckRunsAndTheTotalCountOfACommitWithOneRequest() {
+        responder = request -> new Answer(200, "{\"total_count\":101,\"check_runs\":["
+                + "{\"name\":\"build\",\"status\":\"completed\",\"conclusion\":\"failure\",\"html_url\":\"https://b\"},"
+                + "{\"name\":\"lint\",\"status\":\"queued\",\"conclusion\":null,\"html_url\":\"https://l\"}]}");
+
+        CheckRunPage page = client.checkRuns("abc123");
+
+        assertThat(page.totalCount()).isEqualTo(101);
+        assertThat(page.checkRuns()).containsExactly(
+                new CheckRun("build", "completed", Optional.of("failure"), "https://b"),
+                new CheckRun("lint", "queued", Optional.empty(), "https://l"));
+        assertThat(requests).singleElement().satisfies(request -> assertThat(request.target())
+                .isEqualTo("/repos/o/r/commits/abc123/check-runs?filter=latest&per_page=100"));
     }
 
     @Test

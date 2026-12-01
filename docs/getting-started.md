@@ -11,6 +11,8 @@ You need the items in the "Requirements" section of the README. You also need th
 - A GitHub account that can assign issues in your repository. The worker uses the token of this account.
   Without this permission, GitHub ignores the assignment, and the factory does not work on the issue. The
   worker then writes a warning in its log.
+- When `.factory/factory.yaml` sets `merge.required-checks`, the token also needs the permission "Checks: read".
+  See [Factory definition](factory-definition.md), section 12.3.
 
 ## Install the factory
 

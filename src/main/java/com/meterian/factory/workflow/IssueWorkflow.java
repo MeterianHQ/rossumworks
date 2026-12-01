@@ -68,14 +68,7 @@ public final class IssueWorkflow {
     /** The actions of each definition version, by version. Several issue threads read and fill this map. */
     private final Map<String, ActionSet> actionSets = new ConcurrentHashMap<>();
 
-    /**
-     * @param definitions     the definition version of each record
-     * @param mergeRetryDelay the wait between two attempts of a squash merge
-     * @param guard           the guard that tells when a new phase may start
-     * @param ownershipGuard  the check that this factory still owns the issue before a change on GitHub
-     * @param lostIssues      the issues that another account owns now
-     * @param events          the lines of the file events.jsonl, for a monitoring agent
-     */
+    /** The actions use the time of the system. */
     public IssueWorkflow(FactoryConfiguration configuration, GitHubClient gitHub, Git git, AgentRunner agentRunner,
                          DefinitionLookup definitions,
                          BuildRunner buildRunner, Duration mergeRetryDelay, PhaseGuard guard,
@@ -83,6 +76,27 @@ public final class IssueWorkflow {
                          LiveSessions liveSessions, BoardUpdates board, ContextTracker contexts,
                          PageRequests pageRequests, RetrySettings retrySettings, OwnershipGuard ownershipGuard,
                          LostIssues lostIssues, WorkerEvents events) {
+        this(configuration, gitHub, git, agentRunner, definitions, buildRunner, mergeRetryDelay, guard, layout,
+                workerLogin, liveSessions, board, contexts, pageRequests, retrySettings, ownershipGuard, lostIssues,
+                events, Clock.systemUTC());
+    }
+
+    /**
+     * @param definitions     the definition version of each record
+     * @param mergeRetryDelay the wait between two attempts of a squash merge
+     * @param guard           the guard that tells when a new phase may start
+     * @param ownershipGuard  the check that this factory still owns the issue before a change on GitHub
+     * @param lostIssues      the issues that another account owns now
+     * @param events          the lines of the file events.jsonl, for a monitoring agent
+     * @param clock           the time of the actions, for example the start of a wait for check runs
+     */
+    public IssueWorkflow(FactoryConfiguration configuration, GitHubClient gitHub, Git git, AgentRunner agentRunner,
+                         DefinitionLookup definitions,
+                         BuildRunner buildRunner, Duration mergeRetryDelay, PhaseGuard guard,
+                         WorkspaceLayout layout, String workerLogin,
+                         LiveSessions liveSessions, BoardUpdates board, ContextTracker contexts,
+                         PageRequests pageRequests, RetrySettings retrySettings, OwnershipGuard ownershipGuard,
+                         LostIssues lostIssues, WorkerEvents events, Clock clock) {
         this.gitHub = gitHub;
         this.moveRunner = new MoveRunner(events);
         this.limitCheck = new LimitCheck(moveRunner);
@@ -102,7 +116,7 @@ public final class IssueWorkflow {
                 new ForwardCheckFailure(statusPublisher, retrySettings.forwardChecks(), ownershipGuard);
         this.services = new ActionServices(configuration, gitHub, git, buildRunner, mergeRetryDelay, ownerApproval,
                 statusPublisher, forwardCheckFailure, phaseRunner, liveMode, liveSessions, reviewNotesToPublish,
-                retrySettings, ownershipGuard, events);
+                retrySettings, ownershipGuard, events, clock);
     }
 
     /** The review notes go to the pull request only after the record of their round is on GitHub. */

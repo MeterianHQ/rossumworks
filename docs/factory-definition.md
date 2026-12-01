@@ -262,22 +262,63 @@ Each new risk result replaces the reasons.
 
 | Mode | Checks | Then |
 |------|--------|------|
-| `risk` | The four checks below. | An automatic merge when the risk is `low` and the change is small. Else, the event is `needs-approval`. Without a `risk` state, the event is always `needs-approval`. |
-| `always-ask` | The four checks below. | The event is `needs-approval`, until you approve. |
-| `auto-merge` | Only the check of an open question. | An automatic merge. |
+| `risk` | The five checks below. | An automatic merge when the risk is `low` and the change is small. Else, the event is `needs-approval`. Without a `risk` state, the event is always `needs-approval`. |
+| `always-ask` | The five checks below. | The event is `needs-approval`, until you approve. |
+| `auto-merge` | Only the checks 1 and 5. | An automatic merge. |
 
-The four checks:
+The five checks:
 
 1. No question of the agent is open.
 2. Each review approves.
 3. The reviews are for the current files.
 4. The build is for the current files.
+5. The required check runs of the head commit of the pull request passed. This check applies only when
+   `merge.required-checks` gives a list (section 12.3).
 
 The checks 2 and 3 apply only when the workflow has a `reviews` state. A workflow with `merge-gate` always has
 a `build` state (section 14, rule 2). Only the action `build` pushes the branch and opens the pull request.
 
 A failed check refuses the merge. The issue goes to the block state, with the reason in a note, for
 example "the files changed after the reviews".
+
+The merge gate makes the check 5 immediately before the squash merge, with one request to GitHub. It reads the
+check runs of the commit that the squash merge takes. Only a check run with a name of the list counts:
+
+- A required check run that does not exist yet, or is not complete, stops the merge. The issue stays in the
+  merge state, and the merge gate tries again at the next poll. The newest note of the card is "The merge
+  waits for the required check runs:" with the names. The status comment keeps only the newest wait note.
+- When the merge waits for more than 6 hours on the same commit, the merge gate refuses the merge. The reason
+  names the required check runs that are missing or not complete. 6 hours is the maximum time of a job of
+  GitHub Actions. A move of the issue to another state ends the wait.
+- A check run that never comes has usual causes. One is a wrong name in the list. Another is a workflow of
+  GitHub that does not run on the branches `factory/issue-*`.
+- Two check runs of the commit can have the same name, for example from a workflow on push and on
+  `pull_request`. A skipped or cancelled check run then does not count next to a check run with another
+  result. Each other check run counts, so one failed check run refuses the merge.
+- A failed required check run refuses the merge. The reason names each failed check run and its link.
+- A check run with the conclusion `success`, `skipped`, or `neutral` passed.
+- When all the required check runs passed, the merge continues.
+- GitHub gives 100 check runs or less in one answer. A required check run that is not in that answer counts
+  as missing, so the merge waits. The limit of 6 hours ends this wait. When the commit has more check runs
+  than the answer holds, the wait note and the reason of the block tell it.
+- When GitHub refuses the request because of the rate limit, the worker waits for the reset. The issue does not
+  go to the block state.
+- When GitHub refuses the request with 403 or 404 for another cause, the merge gate refuses the merge. The
+  reason names the permission "Checks: read" of the token (section 12.3).
+
+When the target branch moved, the merge gate rebases the branch, builds it, and pushes the new commit. GitHub
+creates the check runs of a new commit some time after the push, so this attempt does not read them. The
+wait note names all the required check runs. The status comment keeps the new commit. The next attempts read
+the check runs of that commit. They do not rebase, build, or push again, while the target branch does not move.
+
+An attempt can end after the push and before the status comment keeps the new commit. Examples are a failure
+of GitHub, and a forward of the gatekeeper that does not arrive. The next attempt then rebases the reviewed
+commit again. Each rebase of the worker sets the committer date to the author date. So the same commits on the
+same target branch give the same commit hash. The new push does not change the branch, and the check runs of
+GitHub continue on that commit.
+
+Each move of the target branch starts a new rebase, a new local build, and a new wait for the check runs. When
+the target branch moves more often than the build of GitHub takes, the merge can wait for a long time.
 
 The events:
 
@@ -577,10 +618,19 @@ when `allowed-tools` names them.
 ```yaml
 merge:
   target-branch: main
+  required-checks: ["Build and test"]
 ```
 
 `target-branch` (required) is the branch that the pull requests of the factory go to. The worker never
 pushes to the default branch or to a tag directly. It merges a pull request into the target branch.
+
+`required-checks` (optional) is a list of check run names, for example the name of a job of GitHub Actions.
+Before the merge, these check runs must pass on the head commit of the pull request (section 6.6, check 5). A
+check run that is not in the list does not count. Without the key, the merge gate reads no check run.
+
+With `required-checks`, the token of the worker needs the permission "Checks: read". A fine-grained token
+does not have it by default. When GitHub refuses the read with 403 or 404, the issue goes to the block state.
+The reason names the permission.
 
 ## 13. How the worker reads `.factory`
 
@@ -631,6 +681,8 @@ The loader also refuses these values:
 - An unknown `mode` of `merge-gate`: `factory.yaml: the state merge has the unknown mode yolo`.
 - A column name or a review name with characters other than small letters, digits, and hyphens.
 - A column name with more than 39 characters.
+- A `merge.required-checks` that is not a list of texts, has an empty name, or has the same name two times:
+  `factory.yaml: key merge.required-checks has the name build two times`.
 - The state name `previous`: `factory.yaml: the state name previous is reserved`.
 
 ## 15. The default workflow
