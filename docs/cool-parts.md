@@ -11,7 +11,7 @@
   factory merges by itself only when the risk is low and the change is small. Otherwise, it waits for a human.
   Our research found no other system that does this.
 - **GitHub is the only database.** The worker keeps no state of its own. Labels, the assignee and a status
-  comment hold everything. You can restart the worker or move it to a cloud VM, and you lose nothing.
+  comment hold everything. You can restart the worker or move it to a different computer, and you lose nothing.
 - **More than one factory on one repository.** Each person runs a worker with their own token, and the
   assignee decides which factory owns an issue. To hand an issue to a colleague, you reassign it, and their
   factory continues from the branch. A local gatekeeper makes sure that one factory never overwrites another

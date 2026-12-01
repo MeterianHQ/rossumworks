@@ -58,10 +58,12 @@ labels. For Continue, type `/factory:continue` in the live conversation. See [We
 
 ### Do I install the factory on a server, or on the machine of each developer?
 
-You can do either. The worker runs on one Linux machine with a clone of the repository. One worker with an API
-key is enough for a team. Each developer can also run a worker on their own machine, with their own GitHub
-token. The assignee of an issue decides which factory works on it. See
-[More than one factory](multiple-factories.md).
+On the machine of each developer. Each developer runs a worker on their own computer, with a clone of the
+repository, their own GitHub token, and their own Claude subscription. The assignee of an issue decides which
+factory works on it. See [More than one factory](multiple-factories.md).
+
+A shared factory on a server is possible, but we do not recommend it. See
+[Why is there not one factory for the whole team, on a server?](#why-is-there-not-one-factory-for-the-whole-team-on-a-server)
 
 ### Why is there not one factory for the whole team, on a server?
 
@@ -80,14 +82,26 @@ reasons:
 - **GitHub shows the work of all the team.** The issues, the labels, the pull requests, and the status
   comments are on GitHub. Use GitHub to see the full project.
 
-To run one factory for the team, put the worker on a server, and use an API key as the provider. See
-[A worker on a cloud VM](cloud-worker.md) and [More than one factory](multiple-factories.md).
+If you must run one factory for the team, put the worker on a server, and use an API key as the provider. We
+do not recommend this setup. See [A worker on a cloud VM](cloud-worker.md) and
+[More than one factory](multiple-factories.md).
 
 ### Can I run the worker on a VM in the cloud?
 
-Yes. Use a Linux VM, and start the worker as a `systemd` service. Keep the board on `127.0.0.1`, and open it
-from your computer through an SSH tunnel. Use the button Browser for the live mode, because the VM has no
-desktop. See [A worker on a cloud VM](cloud-worker.md).
+Yes, but we do not recommend it. Run the worker on your own computer. A cloud VM gives you more work and fewer
+functions:
+
+- **You operate a server.** You install the tools of your build command again, and you start the worker as a
+  `systemd` service.
+- **The logins are more difficult.** The VM has no browser, so you log in to GitHub and Claude with a link
+  and a code.
+- **The board needs an SSH tunnel.** The board uses plain HTTP, so you keep it on `127.0.0.1`. You open it
+  from your computer through an SSH tunnel.
+- **The button Terminal does not work.** The VM has no desktop. For the live mode, use the button Browser, or
+  attach to tmux over SSH.
+- **The VM costs money.** Your own computer costs nothing more.
+
+If you must use a VM, see [A worker on a cloud VM](cloud-worker.md).
 
 ### Must I define the build and test pipeline in git, or can I use my local pipeline?
 

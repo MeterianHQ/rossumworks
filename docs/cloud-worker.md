@@ -3,6 +3,9 @@
 This page tells how you run the worker on a Linux VM in the cloud. The VM has no desktop. You use the board and
 the live mode from your own computer, through an SSH tunnel.
 
+We do not recommend this setup. Run the worker on your own computer when you can. See
+[Can I run the worker on a VM in the cloud?](faq.md#can-i-run-the-worker-on-a-vm-in-the-cloud)
+
 Read [Getting started](getting-started.md) first. This page gives only the steps that are different on a VM.
 
 ## Select the VM
