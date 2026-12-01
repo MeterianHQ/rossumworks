@@ -49,7 +49,9 @@ When a new document needs a new term, add the term to this page first.
 | status comment | The comment that the worker writes on each issue. It holds the state of the issue in the workflow. |
 | takeover | The moment when the factory of a new assignee starts its work on an issue. See [More than one factory](multiple-factories.md). |
 | target branch | The branch that the pull requests of the factory merge into: `merge.target-branch` in `.factory/factory.yaml`. |
+| task | One unit of work that a tool gets, for example an issue, a ticket, a prompt, or a specification. Only [How this factory compares to others](comparison.md) uses it. |
 | text-change state | The state where an issue goes when its text changed. In the default workflow, it is `text-changed`. |
+| type of factory | One of four architectures of the tools that give work to AI coding agents: workflow-driven, swarm-driven, backlog-driven, or specification-driven. Only [How this factory compares to others](comparison.md) uses it. |
 | usage window | A period of time, for example one week, with a limit on the use of the subscription. The worker reads the percent that you used. |
 | work folder | The folder of the worker, in `work-directory` of `worker.yaml`. The default is `~/.rossumworks/<owner>-<name>`. |
 | worker | The program that runs on your machine: the jar or the native program. It reads the issues on GitHub and does the work of the factory. |
