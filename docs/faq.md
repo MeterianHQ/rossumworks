@@ -23,7 +23,8 @@ that tells more.
   - [Does the factory try again? Can I set how many times? Are there gates?](#does-the-factory-try-again-can-i-set-how-many-times-are-there-gates)
 - Limits
   - [Can I set a budget or a limit?](#can-i-set-a-budget-or-a-limit)
-- Ask a new question
+
+[Ask a new question](#ask-a-new-question)
 
 ## General
 
