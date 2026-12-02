@@ -27,9 +27,10 @@ final class RestartPreparation {
 
     /**
      * A restart runs the action again from its start. Without the worktree, the issue goes back to the start state
-     * in a new session, and the results that belong to the old worktree go away. The counts of the limits stay. A
-     * pull request that GitHub merged makes the issue go to the finish state, so the change never gets made again.
-     * A record whose definition does not load stays as it is: the workflow blocks it with the reason.
+     * in a new session, and the results that belong to the old worktree go away. These include the reviews
+     * approved tree and the earlier findings, because the work folder can be lost too. The counts of the limits
+     * stay. A pull request that GitHub merged makes the issue go to the finish state, so the change never gets made
+     * again. A record whose definition does not load stays as it is: the workflow blocks it with the reason.
      */
     IssueRecord prepare(IssueRecord record) {
         boolean needsWorktree = record.action().filter(ActionType::needsWorktree).isPresent();
@@ -50,6 +51,8 @@ final class RestartPreparation {
                 .withoutConflictedPaths()
                 .withoutRisk()
                 .withoutBuiltTree()
+                .withoutReviewsApprovedTree()
+                .withoutEarlierFindingsHash()
                 .withoutLive();
         return workerMove.moveTo(workflow, cleared, workflow.state(workflow.start()));
     }

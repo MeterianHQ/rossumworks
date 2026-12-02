@@ -243,6 +243,10 @@ class IssueWorkflowTest {
         return temporaryDirectory.resolve("work").resolve("issue-" + ISSUE);
     }
 
+    private Path resolveEarlierFindingsFile() {
+        return temporaryDirectory.resolve("work").resolve("earlier-findings").resolve("issue-" + ISSUE + ".json");
+    }
+
     private List<IssueComment> statusComments() {
         return gitHub.commentsOf(ISSUE).stream()
                 .filter(comment -> comment.body().contains("<!-- factory-record"))
@@ -678,6 +682,163 @@ class IssueWorkflowTest {
         assertThat(secondImplement.sessionId()).isEqualTo(firstImplement.sessionId());
         assertThat(secondImplement.newSession()).isFalse();
         assertThat(firstImplement.newSession()).isTrue();
+    }
+
+    @Test
+    void givesTheEarlierFindingsToTheReviewsAfterARejectedRound() throws CredentialMismatchException {
+        agent.thenChangeFile()
+                .thenApproveReview().thenRejectReview("Missing input check").thenApproveReview().thenApproveReview()
+                .thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true);
+
+        IssueRecord record = advanceUntilWaiting(createWorkflow("true"), queuedRecord());
+
+        List<PhaseRequest> requests = agent.requests();
+        assertThat(record.state()).isEqualTo("done");
+        assertThat(requests.subList(1, 5)).allSatisfy(review -> assertThat(review.prompt())
+                .doesNotContain("FINDINGS START"));
+        assertThat(requests.subList(6, 10)).allSatisfy(review -> assertThat(review.prompt())
+                .contains("Missing input check: Fix it.", "FINDINGS START"));
+    }
+
+    @Test
+    void anApprovedRoundRemovesTheEarlierFindings() throws CredentialMismatchException {
+        agent.thenChangeFile()
+                .thenApproveReview().thenRejectReview("Missing input check").thenApproveReview().thenApproveReview()
+                .thenChangeFile().thenApproveAllReviews();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord beforeReview = advanceUntilState(workflow, queuedRecord(), "review");
+        IssueRecord rejected = advanceUntilState(workflow, beforeReview, "implement");
+
+        boolean keptAfterTheReject = Files.exists(resolveEarlierFindingsFile());
+
+        IssueRecord record = advanceUntilState(workflow, rejected, "risk");
+
+        assertThat(keptAfterTheReject).isTrue();
+        assertThat(rejected.earlierFindingsHash()).isPresent();
+        assertThat(record.earlierFindingsHash()).isEmpty();
+        assertThat(readRecordFromGitHub().earlierFindingsHash()).isEmpty();
+        assertThat(resolveEarlierFindingsFile()).doesNotExist();
+    }
+
+    @Test
+    void keepsTheEarlierFindingsOutOfTheStatusCommentAndOutOfTheWorktree() throws CredentialMismatchException {
+        agent.thenChangeFile()
+                .thenApproveReview().thenRejectReview("Missing input check").thenApproveReview().thenApproveReview();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord beforeReview = advanceUntilState(workflow, queuedRecord(), "review");
+
+        IssueRecord rejected = advanceUntilState(workflow, beforeReview, "implement");
+
+        assertThat(rejected.earlierFindingsHash()).isPresent();
+        assertThat(readRecordFromGitHub().earlierFindingsHash()).isEqualTo(rejected.earlierFindingsHash());
+        assertThat(statusComments()).allSatisfy(comment -> assertThat(comment.body())
+                .doesNotContain("Missing input check"));
+        assertThat(resolveEarlierFindingsFile()).content().contains("Missing input check");
+        assertThat(resolveEarlierFindingsFile().startsWith(worktree())).isFalse();
+    }
+
+    @Test
+    void blocksTheReviewsWhenTheEarlierFindingsChangedOutsideTheWorker()
+            throws CredentialMismatchException, IOException {
+        agent.thenChangeFile()
+                .thenApproveReview().thenRejectReview("Missing input check").thenApproveReview().thenApproveReview()
+                .thenChangeFile();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord beforeReview = advanceUntilState(workflow, queuedRecord(), "review");
+        IssueRecord rejected = advanceUntilState(workflow, beforeReview, "implement");
+        Files.writeString(resolveEarlierFindingsFile(), "[]");
+
+        IssueRecord record = advanceUntilWaiting(workflow, rejected);
+
+        assertThat(record.state()).isEqualTo("blocked");
+        assertThat(record.notes()).contains(ReviewsAction.CHANGED_EARLIER_FINDINGS_NOTE);
+        assertThat(agent.requests()).hasSize(6);
+    }
+
+    @Test
+    void aContinueAfterMissingEarlierFindingsReviewsTheFullChange() throws CredentialMismatchException, IOException {
+        agent.thenChangeFile()
+                .thenApproveReview().thenRejectReview("Missing input check").thenApproveReview().thenApproveReview()
+                .thenChangeFile().thenApproveAllReviews();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord beforeReview = advanceUntilState(workflow, queuedRecord(), "review");
+        IssueRecord rejected = advanceUntilState(workflow, beforeReview, "implement");
+        Files.delete(resolveEarlierFindingsFile());
+        IssueRecord blocked = advanceUntilWaiting(workflow, rejected);
+        liveSessions.requestContinue(ISSUE);
+
+        IssueRecord continued = workflow.advance(blocked);
+        IssueRecord record = advanceUntilState(workflow, continued, "risk");
+
+        assertThat(blocked.state()).isEqualTo("blocked");
+        assertThat(blocked.notes()).contains(ReviewsAction.CHANGED_EARLIER_FINDINGS_NOTE);
+        assertThat(blocked.earlierFindingsHash()).isEmpty();
+        assertThat(blocked.reviewsApprovedTree()).isEmpty();
+        assertThat(record.state()).isEqualTo("risk");
+        assertThat(agent.requests().subList(6, 10)).allSatisfy(review -> assertThat(review.prompt())
+                .contains("The reviews approved tree is \"\".").doesNotContain("FINDINGS START"));
+    }
+
+    @Test
+    void readsTheFullChangeWithoutAnEarlierApproval() throws CredentialMismatchException {
+        agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true);
+
+        IssueRecord record = advanceUntilWaiting(createWorkflow("true"), queuedRecord());
+
+        assertThat(agent.requests().subList(1, 5)).allSatisfy(review -> assertThat(review.prompt())
+                .contains("The reviews approved tree is \"\".","When this value is empty, read the full change."));
+        assertThat(record.reviewsApprovedTree()).isEqualTo(record.reviewedTreeHash());
+    }
+
+    @Test
+    void readsOnlyTheDifferenceAfterTheApprovalOfAConflictFix() throws CredentialMismatchException {
+        agent.then(writeFile("a.txt", "agent\n")).thenApproveAllReviews().thenAssessRisk("low", true)
+                .then(writeFile("a.txt", "agent and main\n")).thenApproveAllReviews().thenAssessRisk("low", true);
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord beforeMerge = advanceUntilState(workflow, queuedRecord(), "merge");
+        String approvedTree = beforeMerge.reviewsApprovedTree().orElseThrow();
+        moveTheBase("a.txt", "main\n");
+
+        IssueRecord record = advanceUntilWaiting(workflow, beforeMerge);
+
+        String newTree = record.reviewedTreeHash().orElseThrow();
+        assertThat(approvedTree).isEqualTo(beforeMerge.reviewedTreeHash().orElseThrow()).isNotEqualTo(newTree);
+        assertThat(agent.requests().subList(7, 11)).allSatisfy(review -> assertThat(review.prompt())
+                .contains("The reviews approved tree is \"" + approvedTree + "\".",
+                        "git diff " + approvedTree + " " + newTree));
+        assertThat(readRecordFromGitHub().reviewsApprovedTree()).contains(newTree);
+    }
+
+    @Test
+    void aChangeOfTheIssueTextRemovesTheApprovedTree() throws CredentialMismatchException {
+        agent.thenChangeFile().thenApproveAllReviews();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord beforeRisk = advanceUntilState(workflow, queuedRecord(), "risk");
+        gitHub.editIssue(ISSUE, "Change the greeting", "Change the greeting to hello.");
+
+        IssueRecord record = workflow.advance(beforeRisk);
+
+        assertThat(beforeRisk.reviewsApprovedTree()).isPresent();
+        assertThat(record.state()).isEqualTo("text-changed");
+        assertThat(record.reviewsApprovedTree()).isEmpty();
+        assertThat(readRecordFromGitHub().reviewsApprovedTree()).isEmpty();
+    }
+
+    @Test
+    void aChangeOfTheIssueTextRemovesTheEarlierFindings() throws CredentialMismatchException {
+        agent.thenChangeFile()
+                .thenApproveReview().thenRejectReview("Missing input check").thenApproveReview().thenApproveReview();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord beforeReview = advanceUntilState(workflow, queuedRecord(), "review");
+        IssueRecord rejected = advanceUntilState(workflow, beforeReview, "implement");
+        gitHub.editIssue(ISSUE, "Change the greeting", "Change the greeting to hello.");
+
+        IssueRecord record = workflow.advance(rejected);
+
+        assertThat(rejected.earlierFindingsHash()).isPresent();
+        assertThat(record.state()).isEqualTo("text-changed");
+        assertThat(record.earlierFindingsHash()).isEmpty();
+        assertThat(readRecordFromGitHub().earlierFindingsHash()).isEmpty();
     }
 
     private static FakeAgentRunner.Action changeFileAndDescribe(String description) {

@@ -381,7 +381,7 @@ The placeholders of each prompt:
 | `fix` | An entry with findings (section 6.2). | `{{findings}}` |
 | `resume` | An entry without findings (section 6.2). | `{{findings}}` |
 | `continue` | The session of the agent, after a live conversation with you. | none |
-| each review | The reviews. | `{{issue}}`, `{{tree}}`, `{{base}}` |
+| each review | The reviews. | `{{issue}}`, `{{tree}}`, `{{base}}`, `{{approved-tree}}`, `{{earlier-findings}}` |
 | `risk` | The risk check. | `{{issue}}`, `{{base}}` |
 
 The values of the placeholders:
@@ -391,6 +391,41 @@ The values of the placeholders:
   action that sends the issue back.
 - `{{tree}}`: the git tree hash of the files under review.
 - `{{base}}`: `origin/` and the target branch, for example `origin/main`.
+- `{{approved-tree}}`: the reviews approved tree, that is, the git tree hash of the last review round where all
+  the reviews approved. It is empty when no review round approved. With a value, the review can read only the
+  difference after the approval: `git diff {{approved-tree}} {{tree}}`. When the issue text changes, the worker
+  removes the reviews approved tree and the earlier findings, so the next review round reads the full change.
+
+  After a fix of a merge conflict, the difference after the approval can contain changes of `{{base}}`. These
+  changes are not part of the issue, so the review must not judge them. `git diff {{base}}...HEAD` shows which
+  changes are part of the issue.
+- `{{earlier-findings}}`: the earlier findings, that is, the findings of the last rejected review round. The
+  review checks that the change fixes each of them. It is empty when no review round rejected after the last
+  approval. The worker keeps them in `<work folder>/earlier-findings/`, and the status comment keeps only their
+  hash.
+
+  When this file is missing or changed, the issue goes to the block state, and the worker removes the hash and
+  the reviews approved tree. To leave the block state, click Continue. The next review round then reads the full
+  change without earlier findings. A restart of the worker without the worktree also removes the hash and the
+  reviews approved tree.
+
+A review prompt without `{{approved-tree}}` and `{{earlier-findings}}` reads the full change in each review
+round. The risk check always reads the full change.
+
+An example of the two placeholders, from the review prompts of the jar:
+
+```text
+The reviews approved tree is "{{approved-tree}}". When this value is not empty, an earlier review round approved
+that tree. Then read only the difference after the approval, with git diff {{approved-tree}} {{tree}}. Read the
+other files only to understand this difference. When this value is empty, read the full change.
+
+After a fix of a merge conflict, the difference after the approval can contain changes of {{base}}. These
+changes are not part of this issue: do not judge them. Compare with git diff {{base}}...HEAD to find them.
+
+The findings of the last rejected review round follow. There is no text when there are none.
+{{earlier-findings}}
+Check that the change fixes each of these earlier findings. Reject when the change does not fix one of them.
+```
 
 A prompt can use only the placeholders of its row. The loader refuses another placeholder, for example the
 typo `{{isue}}`.
