@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -266,6 +267,42 @@ public final class HttpGitHubClient implements GitHubClient {
         JsonNode mergeCommit = send("GET", repositoryPath + "/pulls/" + pullRequestNumber, null)
                 .path("merge_commit_sha");
         return mergeCommit.isTextual() ? Optional.of(mergeCommit.asText()) : Optional.empty();
+    }
+
+    @Override
+    public CheckRunPage checkRuns(String commit) {
+        String path = repositoryPath + "/commits/" + encode(commit) + "/check-runs?filter=latest&per_page="
+                + PAGE_SIZE;
+        HttpResponse<String> response = sendRaw("GET", path, null);
+        if (isPermanentRefusal(response)) {
+            throw new CheckRunsRefusedException("GitHub answered " + response.statusCode() + " for GET " + path,
+                    response.statusCode());
+        }
+        requireSuccess("GET", path, response);
+        JsonNode answer = parse(response.body());
+        List<CheckRun> checkRuns = new ArrayList<>();
+        for (JsonNode item : answer.path("check_runs")) {
+            JsonNode conclusion = item.path("conclusion");
+            checkRuns.add(new CheckRun(item.path("name").asText(), item.path("status").asText(),
+                    conclusion.isTextual() ? Optional.of(conclusion.asText()) : Optional.empty(),
+                    item.path("html_url").asText()));
+        }
+        return new CheckRunPage(answer.path("total_count").asInt(checkRuns.size()), checkRuns);
+    }
+
+    /**
+     * A 404, or a 403 whose message does not name a rate limit. GitHub can send a secondary rate limit as a 403
+     * without the headers of the rate limit, and a new attempt later passes.
+     */
+    private boolean isPermanentRefusal(HttpResponse<String> response) {
+        if (response.statusCode() == 404) {
+            return true;
+        }
+        if (response.statusCode() != 403) {
+            return false;
+        }
+        String message = parse(response.body()).path("message").asText("").toLowerCase(Locale.ROOT);
+        return !message.contains("rate limit");
     }
 
     @Override

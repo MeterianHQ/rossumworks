@@ -67,6 +67,15 @@ public interface GitHubClient {
     /** Returns the commit hash of the merge commit of a merged pull request. Empty when GitHub has no merge commit. */
     Optional<String> mergeCommit(int pullRequestNumber);
 
+    /**
+     * Returns the first page of the check runs of the commit, with one request. GitHub gives 100 check runs or
+     * less in one answer. The page also gives the total count, so that the caller can tell the owner when a check
+     * run can be after the first page.
+     *
+     * @throws CheckRunsRefusedException when GitHub answers 403 or 404, and not because of the rate limit
+     */
+    CheckRunPage checkRuns(String commit);
+
     /** Merges only if the head of the pull request is the expected commit. */
     MergeOutcome squashMerge(int pullRequestNumber, String expectedHeadSha);
 
