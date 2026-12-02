@@ -278,7 +278,8 @@ public final class IssueWorkflow {
 
     /**
      * The finish action always runs: its cleanup can be left from an earlier run. An action that uses the issue
-     * text does not start when the text changed.
+     * text does not start when the text changed. The earlier reviews read the old text, so the next review round
+     * reads the full change without the earlier findings.
      */
     private IssueRecord runAction(Issue issue, IssueRecord record, ActionSet actionSet, Path worktree)
             throws AgentException, CredentialMismatchException {
@@ -288,7 +289,8 @@ public final class IssueWorkflow {
             return applyResult(definition, actionEndReport.run(action, issue, record, worktree), worktree);
         }
         if (issueTextCheck.hasChanged(issue, record)) {
-            return onAnyStateMoves.moveToTextChangedTarget(record);
+            return onAnyStateMoves.moveToTextChangedTarget(
+                    record.withoutReviewsApprovedTree().withoutEarlierFindingsHash());
         }
         if (!record.actionStarted()) {
             return startAction(issue, record, actionSet, worktree);

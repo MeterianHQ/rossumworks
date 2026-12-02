@@ -1006,6 +1006,33 @@ class WorkerTest {
     }
 
     @Test
+    void aRestartWithoutTheWorkFolderAfterARejectedRoundDoesNotBlock() throws InterruptedException, IOException {
+        FakeAgentRunner firstAgent = new FakeAgentRunner().thenChangeFile()
+                .thenApproveReview().thenRejectReview("Missing input check").thenApproveReview().thenApproveReview()
+                .thenChangeFile()
+                .then(request -> {
+                    throw new GitHubException("GitHub answered 502 for GET /issues/7");
+                });
+        createWorker(firstAgent, 2).pollOnce();
+        waitForTheLoops();
+        IssueRecord stopped = readRecord(ISSUE).orElseThrow();
+        run(clone, "worktree", "remove", "--force", worktree().toString());
+        Path workFolder = temporaryDirectory.resolve("work");
+        Files.delete(workFolder.resolve("earlier-findings").resolve("issue-" + ISSUE + ".json"));
+        FakeAgentRunner secondAgent = new FakeAgentRunner()
+                .thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true);
+
+        createWorker(secondAgent, 2).pollOnce();
+        waitForTheLoops();
+
+        IssueRecord record = readRecord(ISSUE).orElseThrow();
+        assertThat(stopped.earlierFindingsHash()).isPresent();
+        assertThat(record.state()).isEqualTo("done");
+        assertThat(secondAgent.requests().subList(1, 5)).allSatisfy(review -> assertThat(review.prompt())
+                .contains("The reviews approved tree is \"\".").doesNotContain("Missing input check"));
+    }
+
+    @Test
     void keepsPollingAfterAnUnexpectedFailureOfOneIssue() {
         addLabeledIssue(8);
         gitHub.failTheCommentsOf(ISSUE);

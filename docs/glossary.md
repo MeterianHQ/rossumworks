@@ -21,6 +21,7 @@ When a new document needs a new term, add the term to this page first.
 | definition copy | A copy of one version of the definition folder, in `<work folder>/definitions/<hash>/`. The worker writes it, and an issue reads its definition from it. |
 | definition folder | A folder outside the repository that holds the definition. You give it with the option `--definition` of `run` and `create`. |
 | Enter | Your request to open a live conversation: the label `factory:enter`, or the button Terminal or Browser. |
+| earlier findings | The findings of the last rejected review round. The next review round checks that the change fixes each of them. |
 | enter state | The state where an issue goes when you open the live mode. In the default workflow, it is `live`. The error messages call it the enter target. |
 | event | The result of an action, for example `passed` or `failed`. The workflow uses the event to select the next state. |
 | factory | All the parts together: the worker, the board, the gatekeeper, the definition, and the `claude` sessions. |
@@ -43,6 +44,7 @@ When a new document needs a new term, add the term to this page first.
 | request label | A label that tells the factory what to do: `factory`, `factory:approve`, `factory:block`, `factory:enter`, or `factory:start-again`. See [Issues and labels](issues-and-labels.md). |
 | review | A `claude` session that checks the change of the agent. Each review is a new session. |
 | review round | One run of all the reviews of the workflow. |
+| reviews approved tree | The git tree hash of the last review round where all the reviews approved. The next review round reads only the difference after it. It is not the tree that you approve for the merge. See [Factory definition](factory-definition.md), section 7. |
 | risk check | A `claude` session that gives the risk of the change (low, medium, or high), and tells if the change is small. |
 | session | A conversation with `claude`. The worker can continue the session of the agent. |
 | slot | A place for one card in work. A card in Queued, a card in Done, and a blocked card hold no slot. `limits.parallel-issues` gives the number of slots. See [Configuration](configuration.md). |

@@ -9,8 +9,9 @@ import java.util.regex.Pattern;
 /** Checks rule 12 of the loader: a prompt uses only the placeholders that the factory fills for it. */
 final class PromptPlaceholders {
 
-    private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{(\\w+)}}");
-    private static final List<String> REVIEW_PLACEHOLDERS = List.of("issue", "tree", "base");
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([\\w-]+)}}");
+    private static final List<String> REVIEW_PLACEHOLDERS =
+            List.of("issue", "tree", "base", "approved-tree", "earlier-findings");
     private static final List<String> RISK_PLACEHOLDERS = List.of("issue", "base");
 
     private PromptPlaceholders() {

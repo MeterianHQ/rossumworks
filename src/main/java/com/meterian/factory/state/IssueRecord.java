@@ -24,6 +24,10 @@ import java.util.function.Consumer;
  * @param approvedTree  the tree that the owner approved for the merge; empty when no approval counts
  * @param handOver      the reason why the record passes to another factory or to a later action
  * @param conflictEntry true when a conflict of the merge gate entered the coding state, so the entry does not count
+ * @param reviewsApprovedTree the tree of the last review round where all the reviews approved; empty when no
+ *                            round approved, or when the issue text changed after the approval
+ * @param earlierFindingsHash the hash of the findings of the last rejected review round, which the worker keeps
+ *                            in its work folder; empty after an approved round, or when the issue text changed
  */
 public record IssueRecord(
         int issueNumber,
@@ -58,7 +62,9 @@ public record IssueRecord(
         Optional<String> approvedTree,
         Optional<HandOver> handOver,
         boolean conflictEntry,
-        Optional<CheckRunWait> checkRunWait) {
+        Optional<CheckRunWait> checkRunWait,
+        Optional<String> reviewsApprovedTree,
+        Optional<String> earlierFindingsHash) {
 
     private static final String QUEUED_COLUMN = "queued";
 
@@ -80,6 +86,8 @@ public record IssueRecord(
         approvedTree = approvedTree == null ? Optional.empty() : approvedTree;
         handOver = handOver == null ? Optional.empty() : handOver;
         checkRunWait = checkRunWait == null ? Optional.empty() : checkRunWait;
+        reviewsApprovedTree = reviewsApprovedTree == null ? Optional.empty() : reviewsApprovedTree;
+        earlierFindingsHash = earlierFindingsHash == null ? Optional.empty() : earlierFindingsHash;
     }
 
     /** A new issue in the start state, whose action is always prepare. previous is the start state. */
@@ -89,7 +97,7 @@ public record IssueRecord(
                 Optional.empty(), false, List.of(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), List.of(), false, 0, List.of(), Optional.empty(), Optional.empty(), 0,
                 Optional.empty(), Optional.empty(), false, Optional.empty(), Optional.empty(), Optional.empty(),
-                false, Optional.empty());
+                false, Optional.empty(), Optional.empty(), Optional.empty());
     }
 
     /** The count of the entries into the state, 0 when the issue did not enter it yet. */
@@ -226,6 +234,25 @@ public record IssueRecord(
 
     public IssueRecord withoutApprovedTree() {
         return copy(fields -> fields.approvedTree = Optional.empty());
+    }
+
+    /** The next review round reads only the change after this tree. */
+    public IssueRecord withReviewsApprovedTree(String treeHash) {
+        return copy(fields -> fields.reviewsApprovedTree = Optional.of(treeHash));
+    }
+
+    /** The next review round reads the full change. */
+    public IssueRecord withoutReviewsApprovedTree() {
+        return copy(fields -> fields.reviewsApprovedTree = Optional.empty());
+    }
+
+    /** The next review round checks that the change fixes each of the findings with this hash. */
+    public IssueRecord withEarlierFindingsHash(String hash) {
+        return copy(fields -> fields.earlierFindingsHash = Optional.of(hash));
+    }
+
+    public IssueRecord withoutEarlierFindingsHash() {
+        return copy(fields -> fields.earlierFindingsHash = Optional.empty());
     }
 
     public IssueRecord withBuiltTree(String treeHash) {
@@ -392,6 +419,8 @@ public record IssueRecord(
         private Optional<HandOver> handOver;
         private boolean conflictEntry;
         private Optional<CheckRunWait> checkRunWait;
+        private Optional<String> reviewsApprovedTree;
+        private Optional<String> earlierFindingsHash;
 
         private Fields(IssueRecord record) {
             issueNumber = record.issueNumber;
@@ -427,6 +456,8 @@ public record IssueRecord(
             handOver = record.handOver;
             conflictEntry = record.conflictEntry;
             checkRunWait = record.checkRunWait;
+            reviewsApprovedTree = record.reviewsApprovedTree;
+            earlierFindingsHash = record.earlierFindingsHash;
         }
 
         private IssueRecord toRecord() {
@@ -435,7 +466,7 @@ public record IssueRecord(
                     builtTreeHash, pullRequestNumber, statusCommentId, notes, agentSessionStarted,
                     failedReviewRounds, conflictedPaths, issueTextHash, reviewedHeadCommit, failedForwardChecks,
                     failedForwardTree, live, afterConversation, definitionVersion, approvedTree, handOver,
-                    conflictEntry, checkRunWait);
+                    conflictEntry, checkRunWait, reviewsApprovedTree, earlierFindingsHash);
         }
     }
 }

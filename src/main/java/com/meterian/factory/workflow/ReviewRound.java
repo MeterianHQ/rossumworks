@@ -8,6 +8,7 @@ import com.meterian.factory.prompt.Finding;
 import com.meterian.factory.prompt.PromptLibrary;
 import com.meterian.factory.prompt.ReviewResult;
 import com.meterian.factory.prompt.ReviewResultReader;
+import com.meterian.factory.prompt.ReviewScope;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.Verdict;
 import java.nio.file.Path;
@@ -64,9 +65,10 @@ final class ReviewRound {
         this.allowedTools = List.copyOf(allowedTools);
     }
 
-    Outcome review(Issue issue, IssueRecord record, Path worktree, String treeHash)
+    Outcome review(Issue issue, IssueRecord record, Path worktree, ReviewScope scope)
             throws AgentException, CredentialMismatchException {
         IssueRecord reviewed = statusPublisher.publish(issue, record, record.withoutReviews());
+        String treeHash = scope.tree();
         List<Finding> findings = new ArrayList<>();
         List<ReviewNote> notes = new ArrayList<>();
         Map<String, Integer> findingCounts = new LinkedHashMap<>();
@@ -75,7 +77,7 @@ final class ReviewRound {
             if (!phaseRunner.mayStartPhase()) {
                 return Outcome.guardStoppedReview(reviewed);
             }
-            SessionReport report = runReview(issue, reviewName, worktree, treeHash);
+            SessionReport report = runReview(issue, reviewName, worktree, scope);
             if (report.stopped()) {
                 return Outcome.stoppedSession(reviewed);
             }
@@ -103,10 +105,10 @@ final class ReviewRound {
         return reviewNames.getLast().equals(reviewName);
     }
 
-    private SessionReport runReview(Issue issue, String reviewName, Path worktree, String treeHash)
+    private SessionReport runReview(Issue issue, String reviewName, Path worktree, ReviewScope scope)
             throws AgentException, CredentialMismatchException {
         new FactoryFolder(worktree).deleteReviewResult(reviewName);
-        String prompt = prompts.review(reviewName, issue, treeHash);
+        String prompt = prompts.review(reviewName, issue, scope);
         return phaseRunner.runInNewSession(issue.number(), worktree, prompt, allowedTools);
     }
 

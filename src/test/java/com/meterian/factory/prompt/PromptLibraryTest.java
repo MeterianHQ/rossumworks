@@ -23,14 +23,56 @@ class PromptLibraryTest {
     void reviewPromptContainsTheTreeHash() {
         PromptLibrary library = builtInLibrary("main");
 
-        assertThat(library.review("security", ISSUE, "abc123def")).contains("abc123def");
+        assertThat(library.review("security", ISSUE, ReviewScope.createFullChangeScope("abc123def")))
+                .contains("abc123def");
     }
 
     @Test
     void reviewPromptNamesTheBase() {
         PromptLibrary library = builtInLibrary("develop");
 
-        assertThat(library.review("correctness", ISSUE, "abc123")).contains("git diff origin/develop...HEAD");
+        assertThat(library.review("correctness", ISSUE, ReviewScope.createFullChangeScope("abc123")))
+                .contains("git diff origin/develop...HEAD");
+    }
+
+    @Test
+    void reviewPromptReadsTheDifferenceAfterTheApprovedTree() {
+        PromptLibrary library = builtInLibrary("main");
+        ReviewScope scope = new ReviewScope("new123", Optional.of("approved456"), List.of());
+
+        assertThat(library.review("correctness", ISSUE, scope))
+                .contains("The reviews approved tree is \"approved456\".", "git diff approved456 new123",
+                        "the difference after the approval can contain changes of origin/main", "do not judge them");
+    }
+
+    @Test
+    void reviewPromptWithoutAnApprovalHasAnEmptyApprovedTree() {
+        PromptLibrary library = builtInLibrary("main");
+
+        assertThat(library.review("correctness", ISSUE, ReviewScope.createFullChangeScope("new123")))
+                .contains("The reviews approved tree is \"\".","When this value is empty, read the full change.")
+                .doesNotContain("FINDINGS START");
+    }
+
+    @Test
+    void reviewPromptListsTheEarlierFindings() {
+        PromptLibrary library = builtInLibrary("main");
+        ReviewScope scope = new ReviewScope("new123", Optional.empty(), List.of(new Finding("Bad name", "Rename x")));
+
+        String prompt = library.review("security", ISSUE, scope);
+
+        assertThat(prompt).contains("- Bad name: Rename x",
+                "Check that the change fixes each of these earlier findings.");
+        assertThat(prompt.indexOf("- Bad name: Rename x")).isGreaterThan(prompt.indexOf("--- FINDINGS START "))
+                .isLessThan(prompt.indexOf("--- FINDINGS END "));
+    }
+
+    @Test
+    void reviewPromptWithoutTheNewPlaceholdersStaysAsBefore() throws Exception {
+        PromptLibrary library = libraryWithPrompt("prompts/review-quality.md", "Review {{tree}} against {{base}}.");
+        ReviewScope scope = new ReviewScope("new123", Optional.of("approved456"), List.of(new Finding("T", "D")));
+
+        assertThat(library.review("quality", ISSUE, scope)).isEqualTo("Review new123 against origin/main.");
     }
 
     @Test
@@ -63,7 +105,7 @@ class PromptLibraryTest {
         List<String> prompts = new java.util.ArrayList<>(List.of(
                 library.implement(ISSUE), library.fix(List.of(new Finding("T", "D"))), library.risk(ISSUE)));
         for (String reviewName : RecordStates.REVIEW_NAMES) {
-            prompts.add(library.review(reviewName, ISSUE, "abc"));
+            prompts.add(library.review(reviewName, ISSUE, ReviewScope.createFullChangeScope("abc")));
         }
 
         assertThat(prompts).hasSize(7).allSatisfy(prompt -> assertThat(prompt.toLowerCase()).contains("do not push"));
@@ -85,7 +127,8 @@ class PromptLibraryTest {
         PromptLibrary library = builtInLibrary("main");
         Issue issue = new Issue(7, "T", "use {{tree}} here", Set.of());
 
-        assertThat(library.review("quality", issue, "abc123")).contains("use {{tree}} here");
+        assertThat(library.review("quality", issue, ReviewScope.createFullChangeScope("abc123")))
+                .contains("use {{tree}} here");
     }
 
     @Test
@@ -93,7 +136,8 @@ class PromptLibraryTest {
         PromptLibrary library = builtInLibrary("main");
 
         for (String reviewName : RecordStates.REVIEW_NAMES) {
-            assertThat(library.review(reviewName, ISSUE, "abc")).contains("When you cannot decide, write reject.");
+            assertThat(library.review(reviewName, ISSUE, ReviewScope.createFullChangeScope("abc")))
+                    .contains("When you cannot decide, write reject.");
         }
     }
 
@@ -102,7 +146,7 @@ class PromptLibraryTest {
         PromptLibrary library = builtInLibrary("main");
 
         for (String reviewName : RecordStates.REVIEW_NAMES) {
-            assertThat(library.review(reviewName, ISSUE, "abc")).contains(
+            assertThat(library.review(reviewName, ISSUE, ReviewScope.createFullChangeScope("abc"))).contains(
                     "\"notes\": [{\"title\": \"...\", \"detail\": \"...\"}]",
                     "A finding is a problem that must be fixed before the merge. Put information, minor points, and"
                             + " ideas that do not block the merge in \"notes\", not in \"findings\". Write reject when"
@@ -127,7 +171,7 @@ class PromptLibraryTest {
     void qualityReviewPromptRejectsAChangeThatTheIssueDoesNotNeed() {
         PromptLibrary library = builtInLibrary("main");
 
-        assertThat(library.review("quality", ISSUE, "abc123"))
+        assertThat(library.review("quality", ISSUE, ReviewScope.createFullChangeScope("abc123")))
                 .contains("Reject a change of text or code that the issue does not need");
     }
 
@@ -153,7 +197,7 @@ class PromptLibraryTest {
                 texts.continueAfterConversation(), texts.resume(), Map.of("security", "text"), texts.risk());
         PromptLibrary library = new PromptLibrary(withoutQuality, "main");
 
-        assertThatThrownBy(() -> library.review("quality", ISSUE, "abc"))
+        assertThatThrownBy(() -> library.review("quality", ISSUE, ReviewScope.createFullChangeScope("abc")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("no prompt for the review quality");
     }
