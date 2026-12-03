@@ -129,7 +129,7 @@ After `/factory:continue`:
 - `/factory:continue` is never a merge approval. Only the label `factory:approve` approves a merge.
 - The workflow can limit how many times an issue enters a state. The worker counts these entries. A return from
   the enter state does not set the counts to 0. A `continue` or an Enter from the [block state](glossary.md) sets
-  them to 0. See [Factory definition](factory-definition.md).
+  them to 0. The return with `continue` to a [paused entry](glossary.md) does not count again. See [Factory definition](factory-definition.md).
 
 The button Continue of the board does the same as `/factory:continue`.
 
