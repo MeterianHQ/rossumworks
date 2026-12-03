@@ -252,12 +252,8 @@ public final class HttpGitHubClient implements GitHubClient {
     }
 
     @Override
-    public Optional<String> mergeCommitTree(int pullRequestNumber) {
-        Optional<String> mergeCommit = mergeCommit(pullRequestNumber);
-        if (mergeCommit.isEmpty()) {
-            return Optional.empty();
-        }
-        JsonNode tree = send("GET", repositoryPath + "/git/commits/" + mergeCommit.get(), null)
+    public Optional<String> findCommitTree(String commit) {
+        JsonNode tree = send("GET", repositoryPath + "/git/commits/" + encode(commit), null)
                 .path("tree").path("sha");
         return tree.isTextual() ? Optional.of(tree.asText()) : Optional.empty();
     }

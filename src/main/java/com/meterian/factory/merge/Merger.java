@@ -227,7 +227,9 @@ public final class Merger {
             ownershipGuard.verifyStillOwner(record.issueNumber());
             MergeOutcome outcome = gitHub.squashMerge(pullRequestNumber, headCommit);
             if (outcome == MergeOutcome.MERGED) {
-                return new MergeResult.Merged(builtTreeHash, describeMergedTree(pullRequestNumber, builtTreeHash));
+                Optional<String> mergeCommit = gitHub.mergeCommit(pullRequestNumber);
+                return new MergeResult.Merged(builtTreeHash, mergeCommit,
+                        describeMergedTree(mergeCommit, builtTreeHash));
             }
             if (outcome == MergeOutcome.HEAD_CHANGED) {
                 throw new GitHubException("GitHub has another head for the pull request #" + pullRequestNumber + ".");
@@ -281,8 +283,8 @@ public final class Merger {
     }
 
     /** The merge is done, so a failure here must not become a failed merge. */
-    private Optional<String> describeMergedTree(int pullRequestNumber, String builtTreeHash) {
-        return gitHub.mergeCommitTree(pullRequestNumber)
+    private Optional<String> describeMergedTree(Optional<String> mergeCommit, String builtTreeHash) {
+        return mergeCommit.flatMap(gitHub::findCommitTree)
                 .filter(mergedTreeHash -> !mergedTreeHash.equals(builtTreeHash))
                 .map(mergedTreeHash -> "The tree on " + mergeTargetBranch
                         + " after the merge differs from the built tree.");

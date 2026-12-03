@@ -5,6 +5,7 @@ import com.meterian.factory.definition.FactoryDefinition;
 import com.meterian.factory.definition.MergeMode;
 import com.meterian.factory.definition.StateDefinition;
 import com.meterian.factory.github.GitHubException;
+import com.meterian.factory.github.GitHubRateLimitException;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.merge.MergeChecks;
 import com.meterian.factory.merge.MergeDecision;
@@ -44,7 +45,7 @@ final class MergeGateAction implements Action {
     public ActionResult run(Issue issue, IssueRecord recordOfTheLastRun, Path worktree) {
         IssueRecord record = recordOfTheLastRun.withoutNotesStartingWith(CHECK_RUN_WAIT_NOTE);
         if (isMergedOnGitHub(record)) {
-            reportMerge(record);
+            reportMerge(record, readMergeCommit(record));
             return ActionResult.endWith(
                     record.withNote(MERGED_NOTE).withBuiltTree(services.git().treeHash(worktree)), "merged");
         }
@@ -89,7 +90,7 @@ final class MergeGateAction implements Action {
         MergeResult result = version.merger().merge(worktree, record);
         return switch (result) {
             case MergeResult.Merged merged -> {
-                reportMerge(record);
+                reportMerge(record, merged.mergeCommit());
                 yield ActionResult.endWith(withMergedNotes(record, merged)
                         .withoutFailedForwardChecks().withBuiltTree(merged.builtTreeHash()), "merged");
             }
@@ -151,15 +152,22 @@ final class MergeGateAction implements Action {
         return services.git().changesPath(worktree, version.mergeTargetReference(), DEFINITION_FOLDER);
     }
 
-    /** The merge is final, so a failure to read the merge commit only leaves the commit out of the event. */
-    private void reportMerge(IssueRecord record) {
-        int pullRequestNumber = record.pullRequestNumber().orElseThrow();
-        Optional<String> mergeCommit;
+    /**
+     * The merge is final, so a failure to read the merge commit only leaves the commit out of the event. The rate
+     * limit leaves the action, so that the worker waits for the reset. The next run finds the merge on GitHub again.
+     */
+    private Optional<String> readMergeCommit(IssueRecord record) {
         try {
-            mergeCommit = services.gitHub().mergeCommit(pullRequestNumber);
+            return services.gitHub().mergeCommit(record.pullRequestNumber().orElseThrow());
+        } catch (GitHubRateLimitException exception) {
+            throw exception;
         } catch (GitHubException exception) {
-            mergeCommit = Optional.empty();
+            return Optional.empty();
         }
+    }
+
+    private void reportMerge(IssueRecord record, Optional<String> mergeCommit) {
+        int pullRequestNumber = record.pullRequestNumber().orElseThrow();
         String url = "https://github.com/" + services.configuration().repository().fullName() + "/pull/"
                 + pullRequestNumber;
         services.events().writePullRequestMerge(record.issueNumber(), url, mergeCommit);
