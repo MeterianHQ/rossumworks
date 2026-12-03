@@ -3,6 +3,8 @@ package com.meterian.factory.workflow;
 import com.meterian.factory.agent.AgentException;
 import com.meterian.factory.agent.CredentialMismatchException;
 import com.meterian.factory.agent.SessionReport;
+import com.meterian.factory.github.GitHubException;
+import com.meterian.factory.github.GitHubRateLimitException;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.prompt.Finding;
 import com.meterian.factory.prompt.PromptLibrary;
@@ -20,9 +22,12 @@ import java.util.Map;
 /**
  * Runs the reviews of the definition on one tree, each in a new session. A result for another tree is a reject. The
  * record goes to GitHub at the start of the round and after each review except the last, so the card shows each
- * verdict at once. The workflow publishes the result of the action, and this result has the last verdict.
+ * verdict at once. The workflow publishes the result of the action, and this result has the last verdict. A failed
+ * write after a review does not stop the round, but a rate limit of GitHub does.
  */
 final class ReviewRound {
+
+    private static final System.Logger LOGGER = System.getLogger(ReviewRound.class.getName());
 
     /**
      * The record with the verdicts, the findings of the rejecting reviews, and the notes of all reviews, or a
@@ -87,8 +92,7 @@ final class ReviewRound {
             ReviewResult result = ReviewResultReader.read(worktree, reviewName);
             Verdict verdict = judge(result, treeHash);
             IssueRecord judged = reviewed.withReview(reviewName, verdict);
-            reviewed = isLastReview(reviewNames, reviewName) ? judged
-                    : statusPublisher.publish(issue, reviewed, judged);
+            reviewed = isLastReview(reviewNames, reviewName) ? judged : publishVerdict(issue, reviewed, judged);
             if (isForThisTree(result, treeHash)) {
                 result.notes().forEach(note -> notes.add(new ReviewNote(reviewName, note)));
             }
@@ -98,6 +102,22 @@ final class ReviewRound {
             findingCounts.put(reviewName, rejection.size());
         }
         return new Outcome(reviewed, findings, notes, reviewNames, findingCounts, false, false, false);
+    }
+
+    /**
+     * A failure of GitHub loses only this write, so the round continues and the workflow writes the full record at
+     * the end. A rate limit stops the round, so the worker waits.
+     */
+    private IssueRecord publishVerdict(Issue issue, IssueRecord before, IssueRecord judged) {
+        try {
+            return statusPublisher.publish(issue, before, judged);
+        } catch (GitHubRateLimitException exception) {
+            throw exception;
+        } catch (GitHubException exception) {
+            LOGGER.log(System.Logger.Level.WARNING, "The verdict of a review of the issue #{0} is not on GitHub: {1}",
+                    issue.number(), exception.getMessage());
+            return judged;
+        }
     }
 
     /** The workflow publishes the result of the action, so the last verdict needs no write of its own. */
