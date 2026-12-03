@@ -54,10 +54,11 @@ final class MoveRunner {
     private IssueRecord enter(WorkflowDefinition workflow, IssueRecord record, StateDefinition source,
             Optional<ActionResult.Event> event, Target target, Path worktree) {
         StateDefinition destination = resolve(workflow, record, target);
+        IssueRecord paused = markPausedEntry(record, source, event, destination);
         IssueRecord prompted = destination.actionType().equals(Optional.of(ActionType.CODING))
-                ? markConflictEntry(workflow, choosePendingPrompt(workflow, record, source, event, target, worktree),
+                ? markConflictEntry(workflow, choosePendingPrompt(workflow, paused, source, event, target, worktree),
                         source, event, target)
-                : record;
+                : paused;
         IssueRecord moved = prompted.withMove(destination.name(), destination.actionType(), destination.column())
                 .withoutFailedReviewRounds().withoutFailedForwardChecks();
         IssueRecord withPrevious = destination.waitsForYou() ? moved : moved.withPreviousState(destination.name());
@@ -122,6 +123,26 @@ final class MoveRunner {
         return record.withConflictEntry(isConflictOfTheMergeGate(source, event));
     }
 
+    /**
+     * A live conversation, after a question or an Enter, pauses the started action of the state that previous
+     * names. The return with continue to this state continues the entry, so it keeps the mark. Each other move
+     * removes it.
+     */
+    private static IssueRecord markPausedEntry(IssueRecord record, StateDefinition source,
+            Optional<ActionResult.Event> event, StateDefinition destination) {
+        if (destination.actionType().equals(Optional.of(ActionType.CONVERSATION))) {
+            return record.withPausedEntry(record.actionStarted() && !source.waitsForYou());
+        }
+        boolean isReturnToThePausedState = isConversationContinue(source, event)
+                && record.previousState().equals(Optional.of(destination.name()));
+        return record.withPausedEntry(isReturnToThePausedState && record.pausedEntry());
+    }
+
+    private static boolean isConversationContinue(StateDefinition source, Optional<ActionResult.Event> event) {
+        return source.actionType().equals(Optional.of(ActionType.CONVERSATION))
+                && event.filter(found -> found.event().equals(CONTINUE_EVENT)).isPresent();
+    }
+
     private static boolean isConflictOfTheMergeGate(StateDefinition source, Optional<ActionResult.Event> event) {
         return source.actionType().equals(Optional.of(ActionType.MERGE_GATE))
                 && event.filter(found -> found.event().equals(CONFLICT_EVENT)).isPresent();
@@ -136,8 +157,7 @@ final class MoveRunner {
     /** Only the next coding action after the conversation gets the prompt continue. */
     private static boolean isReturnFromConversation(StateDefinition source, Optional<ActionResult.Event> event,
             StateDefinition destination) {
-        return source.actionType().equals(Optional.of(ActionType.CONVERSATION))
-                && event.filter(found -> found.event().equals(CONTINUE_EVENT)).isPresent()
+        return isConversationContinue(source, event)
                 && destination.actionType().equals(Optional.of(ActionType.CODING));
     }
 }
