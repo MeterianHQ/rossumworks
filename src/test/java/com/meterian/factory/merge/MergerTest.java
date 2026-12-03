@@ -137,7 +137,7 @@ class MergerTest {
 
         MergeResult result = merger.merge(worktree, record);
 
-        assertThat(result).isEqualTo(new MergeResult.Merged(record.builtTreeHash().orElseThrow()));
+        assertThat(result).isEqualTo(mergedWithoutNote(pullRequest, record.builtTreeHash().orElseThrow()));
         assertThat(gitHub.squashMergeCalls()).containsExactly(pullRequest.number());
         assertThat(gitHub.squashMergeShas()).containsExactly(run(worktree, "rev-parse", "HEAD"));
         assertThat(buildCount()).isZero();
@@ -184,7 +184,7 @@ class MergerTest {
 
         MergeResult result = merger.merge(worktree, record);
 
-        assertThat(result).isEqualTo(new MergeResult.Merged(git.treeHash(worktree)));
+        assertThat(result).isEqualTo(mergedWithoutNote(pullRequest, git.treeHash(worktree)));
         assertThat(((MergeResult.Merged) result).builtTreeHash()).isNotEqualTo(record.builtTreeHash().orElseThrow());
         assertThat(buildCount()).isEqualTo(1);
         assertThat(gitHub.squashMergeCalls()).hasSize(1);
@@ -341,7 +341,7 @@ class MergerTest {
         MergeResult result = merger.merge(worktree, record);
 
         String head = run(worktree, "rev-parse", "HEAD");
-        assertThat(result).isEqualTo(new MergeResult.Merged(git.treeHash(worktree)));
+        assertThat(result).isEqualTo(mergedWithoutNote(pullRequest, git.treeHash(worktree)));
         assertThat(run(gatekeeper, "rev-parse", "refs/heads/" + BRANCH)).isEqualTo(head);
         assertThat(run(github, "rev-parse", "refs/heads/" + BRANCH)).isEqualTo(head);
         assertThat(gitHub.squashMergeShas()).containsExactly(head);
@@ -489,7 +489,7 @@ class MergerTest {
         secondMerge.join(Duration.ofSeconds(30));
 
         assertThat(firstResult).isInstanceOf(MergeResult.Merged.class);
-        assertThat(secondResult.get()).isEqualTo(new MergeResult.Merged(git.treeHash(secondWorktree)));
+        assertThat(secondResult.get()).isEqualTo(mergedWithoutNote(secondPullRequest, git.treeHash(secondWorktree)));
         assertThat(run(secondWorktree, "rev-parse", "HEAD^")).isEqualTo(firstSquashCommit);
         assertThat(buildCount()).isEqualTo(1);
         assertThat(gitHub.squashMergeShas()).containsExactly(run(worktree, "rev-parse", "HEAD"),
@@ -505,7 +505,7 @@ class MergerTest {
 
         MergeResult result = movingMerger.merge(worktree, record);
 
-        assertThat(result).isEqualTo(new MergeResult.Merged(git.treeHash(worktree)));
+        assertThat(result).isEqualTo(mergedWithoutNote(pullRequest, git.treeHash(worktree)));
         assertThat(buildCount()).isEqualTo(2);
         assertThat(run(worktree, "rev-parse", "HEAD^")).isEqualTo(run(origin, "rev-parse", "main^"));
         assertThat(run(worktree, "log", "-1", "--format=%s", "HEAD^")).isEqualTo("Person");
@@ -537,7 +537,24 @@ class MergerTest {
         MergeResult result = merger.merge(worktree, record);
 
         assertThat(result).isEqualTo(new MergeResult.Merged(record.builtTreeHash().orElseThrow(),
+                Optional.of(FakeGitHubClient.mergeCommitOf(pullRequest.number())),
                 Optional.of("The tree on main after the merge differs from the built tree.")));
+    }
+
+    @Test
+    void readsTheMergeCommitOnceAfterTheMerge() {
+        commitFile(worktree, "b.txt", "feature\n", "Feature");
+
+        MergeResult result = merger.merge(worktree, reviewedRecord());
+
+        assertThat(((MergeResult.Merged) result).mergeCommit())
+                .contains(FakeGitHubClient.mergeCommitOf(pullRequest.number()));
+        assertThat(gitHub.mergeCommitReads()).isEqualTo(1);
+    }
+
+    private static MergeResult.Merged mergedWithoutNote(PullRequest mergedPullRequest, String builtTreeHash) {
+        return new MergeResult.Merged(builtTreeHash,
+                Optional.of(FakeGitHubClient.mergeCommitOf(mergedPullRequest.number())), Optional.empty());
     }
 
     @Test

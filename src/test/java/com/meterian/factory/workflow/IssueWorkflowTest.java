@@ -310,6 +310,7 @@ class IssueWorkflowTest {
         assertThat(events.ofType("pr").getLast().path("url").asText()).isEqualTo("https://github.com/"
                 + createRepositoryName().fullName() + "/pull/" + pullRequestNumber);
         assertThat(events.ofType("pr").getLast().path("commit").asText()).isEqualTo("merge-of-" + pullRequestNumber);
+        assertThat(gitHub.mergeCommitReads()).isEqualTo(1);
         assertThat(findMoveTo("done").path("event").asText()).isEqualTo("merged");
     }
 
@@ -531,6 +532,25 @@ class IssueWorkflowTest {
         assertThat(record.state()).isEqualTo("done");
         assertThat(gitHub.squashMergeCalls()).isEmpty();
         assertThat(record.notes()).last().isEqualTo("The pull request is merged.");
+    }
+
+    @Test
+    void aRateLimitInTheReadOfTheMergeCommitLeavesTheActionAndDoesNotBlock() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord waiting = waitForApprovalOfAMediumRisk(workflow);
+        int pullRequestNumber = waiting.pullRequestNumber().orElseThrow();
+        gitHub.mergeByAPerson(pullRequestNumber);
+        gitHub.addLabel(ISSUE, APPROVE_LABEL);
+        gitHub.refuseTheNextMergeCommitReadWithTheRateLimit(Instant.parse("2026-11-01T10:20:00Z"));
+
+        assertThatThrownBy(() -> advanceUntilWaiting(workflow, waiting))
+                .isInstanceOf(GitHubRateLimitException.class);
+
+        assertThat(events.ofType("blocked")).isEmpty();
+        assertThat(events.ofType("pr")).extracting(line -> line.path("event").asText()).doesNotContain("merged");
+        IssueRecord record = advanceUntilWaiting(workflow, readRecordFromGitHub());
+        assertThat(record.state()).isEqualTo("done");
+        assertThat(events.ofType("pr").getLast().path("commit").asText()).isEqualTo("merge-of-" + pullRequestNumber);
     }
 
     private static FakeAgentRunner.Action writeFactoryFile() {
