@@ -28,6 +28,8 @@ import java.util.function.Consumer;
  *                            round approved, or when the issue text changed after the approval
  * @param earlierFindingsHash the hash of the findings of the last rejected review round, which the worker keeps
  *                            in its work folder; empty after an approved round, or when the issue text changed
+ * @param pausedEntry true when a live conversation paused the started action of the previous state, so the return
+ *                    with continue continues this entry and does not count it again
  */
 public record IssueRecord(
         int issueNumber,
@@ -64,7 +66,8 @@ public record IssueRecord(
         boolean conflictEntry,
         Optional<CheckRunWait> checkRunWait,
         Optional<String> reviewsApprovedTree,
-        Optional<String> earlierFindingsHash) {
+        Optional<String> earlierFindingsHash,
+        boolean pausedEntry) {
 
     private static final String QUEUED_COLUMN = "queued";
 
@@ -97,7 +100,7 @@ public record IssueRecord(
                 Optional.empty(), false, List.of(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), List.of(), false, 0, List.of(), Optional.empty(), Optional.empty(), 0,
                 Optional.empty(), Optional.empty(), false, Optional.empty(), Optional.empty(), Optional.empty(),
-                false, Optional.empty(), Optional.empty(), Optional.empty());
+                false, Optional.empty(), Optional.empty(), Optional.empty(), false);
     }
 
     /** The count of the entries into the state, 0 when the issue did not enter it yet. */
@@ -140,6 +143,10 @@ public record IssueRecord(
 
     public IssueRecord withConflictEntry(boolean newConflictEntry) {
         return copy(fields -> fields.conflictEntry = newConflictEntry);
+    }
+
+    public IssueRecord withPausedEntry(boolean newPausedEntry) {
+        return copy(fields -> fields.pausedEntry = newPausedEntry);
     }
 
     public IssueRecord withPendingPrompt(PendingPrompt newPendingPrompt) {
@@ -421,6 +428,7 @@ public record IssueRecord(
         private Optional<CheckRunWait> checkRunWait;
         private Optional<String> reviewsApprovedTree;
         private Optional<String> earlierFindingsHash;
+        private boolean pausedEntry;
 
         private Fields(IssueRecord record) {
             issueNumber = record.issueNumber;
@@ -458,6 +466,7 @@ public record IssueRecord(
             checkRunWait = record.checkRunWait;
             reviewsApprovedTree = record.reviewsApprovedTree;
             earlierFindingsHash = record.earlierFindingsHash;
+            pausedEntry = record.pausedEntry;
         }
 
         private IssueRecord toRecord() {
@@ -466,7 +475,7 @@ public record IssueRecord(
                     builtTreeHash, pullRequestNumber, statusCommentId, notes, agentSessionStarted,
                     failedReviewRounds, conflictedPaths, issueTextHash, reviewedHeadCommit, failedForwardChecks,
                     failedForwardTree, live, afterConversation, definitionVersion, approvedTree, handOver,
-                    conflictEntry, checkRunWait, reviewsApprovedTree, earlierFindingsHash);
+                    conflictEntry, checkRunWait, reviewsApprovedTree, earlierFindingsHash, pausedEntry);
         }
     }
 }

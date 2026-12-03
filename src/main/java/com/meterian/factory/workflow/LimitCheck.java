@@ -9,7 +9,7 @@ import java.util.Optional;
 
 /**
  * The limit of the entries into a state. An entry counts only when the action of the state starts. An entry from a
- * conflict of the merge gate does not count.
+ * conflict of the merge gate does not count. A return from a live conversation to a paused entry does not count.
  */
 final class LimitCheck {
 
@@ -23,7 +23,7 @@ final class LimitCheck {
     Optional<IssueRecord> refuseEntry(FactoryDefinition definition, IssueRecord record, Path worktree) {
         StateDefinition state = definition.workflow().state(record.state());
         Optional<LimitDefinition> limit = state.limit();
-        if (limit.isEmpty() || record.conflictEntry()
+        if (limit.isEmpty() || record.conflictEntry() || isReturnToThePausedEntry(record)
                 || record.entriesOf(state.name()) + 1 <= limit.get().entries()) {
             return Optional.empty();
         }
@@ -32,12 +32,23 @@ final class LimitCheck {
         return Optional.of(moveRunner.moveTo(definition, noted, limit.get().then(), worktree));
     }
 
-    /** Only a state with a limit keeps a count. The start of the action uses up the mark of a conflict entry. */
+    /**
+     * Only a state with a limit keeps a count. The start of the action uses up the mark of a paused entry or of a
+     * conflict entry.
+     */
     static IssueRecord countEntry(FactoryDefinition definition, IssueRecord record) {
+        if (isReturnToThePausedEntry(record)) {
+            return record.withPausedEntry(false);
+        }
         if (record.conflictEntry()) {
             return record.withConflictEntry(false);
         }
         StateDefinition state = definition.workflow().state(record.state());
         return state.limit().isPresent() ? record.withEntryCounted(state.name()) : record;
+    }
+
+    /** The mark of a paused entry belongs to the state that previous names, not to the conversation. */
+    private static boolean isReturnToThePausedEntry(IssueRecord record) {
+        return record.pausedEntry() && record.previousState().equals(Optional.of(record.state()));
     }
 }
