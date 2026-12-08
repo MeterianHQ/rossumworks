@@ -324,4 +324,46 @@ class MoveRunnerTest {
         assertThat(changed.afterConversation()).isFalse();
         assertThat(continuedToCheck.afterConversation()).isFalse();
     }
+
+    @Test
+    void aQuestionPausesTheStartedEntryUntilTheReturnWithContinue() {
+        IssueRecord live = move(recordIn("code", "code").withActionStarted(), "question");
+
+        IssueRecord continued = move(live.withActionStarted(), "continue");
+
+        assertThat(live.pausedEntry()).isTrue();
+        assertThat(continued.state()).isEqualTo("code");
+        assertThat(continued.pausedEntry()).isTrue();
+    }
+
+    @Test
+    void anEnterPausesOnlyAStartedActionOfAStateThatDoesNotWait() {
+        Target talk = new Target.ToState("talk");
+
+        IssueRecord fromStartedCheck = moveRunner.moveTo(definition, recordIn("check", "check").withActionStarted(),
+                talk, worktree);
+        IssueRecord fromCheckBeforeTheStart = moveRunner.moveTo(definition, recordIn("check", "check"), talk,
+                worktree);
+        IssueRecord fromStartedSign = moveRunner.moveTo(definition, recordIn("sign", "ship").withActionStarted(),
+                talk, worktree);
+
+        assertThat(fromStartedCheck.pausedEntry()).isTrue();
+        assertThat(fromCheckBeforeTheStart.pausedEntry()).isFalse();
+        assertThat(fromStartedSign.pausedEntry()).isFalse();
+    }
+
+    @Test
+    void eachOtherMoveOutOfTheConversationRemovesThePausedEntry() {
+        IssueRecord live = recordIn("talk", "code").withPausedEntry(true).withActionStarted();
+
+        IssueRecord changed = move(live, "changed");
+        IssueRecord blocked = moveRunner.moveTo(definition, live, new Target.ToState("stuck"), worktree);
+        IssueRecord continuedFromTheBlock = move(blocked, "continue");
+
+        assertThat(changed.state()).isEqualTo("check");
+        assertThat(changed.pausedEntry()).isFalse();
+        assertThat(blocked.pausedEntry()).isFalse();
+        assertThat(continuedFromTheBlock.state()).isEqualTo("code");
+        assertThat(continuedFromTheBlock.pausedEntry()).isFalse();
+    }
 }

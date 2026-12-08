@@ -3083,6 +3083,67 @@ class IssueWorkflowTest {
     }
 
     @Test
+    void theAnswerToAQuestionAtTheLimitContinuesTheEntry() throws CredentialMismatchException {
+        agent.thenChangeFile().thenChangeFile().thenAskQuestion("Which greeting do you want?").thenChangeFile();
+        IssueWorkflow workflow = createWorkflow("false");
+        IssueRecord live = advanceUntilWaiting(workflow, queuedRecord());
+        liveSessions.requestContinue(ISSUE);
+
+        IssueRecord continued = workflow.advance(live);
+        IssueRecord implemented = workflow.advance(continued);
+
+        assertThat(live.state()).isEqualTo("live");
+        assertThat(live.entriesOf("implement")).isEqualTo(3);
+        assertThat(continued.state()).isEqualTo("implement");
+        assertThat(implemented.state()).isEqualTo("build");
+        assertThat(implemented.entriesOf("implement")).isEqualTo(3);
+        assertThat(implemented.pausedEntry()).isFalse();
+        assertThat(agent.requests()).hasSize(4);
+    }
+
+    @Test
+    void aReturnAfterAnEnterDuringTheActionAtTheLimitContinuesTheEntry() throws CredentialMismatchException {
+        agent.thenChangeFile().thenChangeFile().thenChangeFile();
+        IssueWorkflow workflow = createWorkflow("false");
+        IssueRecord record = queuedRecord();
+        for (int advance = 0; advance < 10
+                && (record.entriesOf("implement") < 2 || !record.state().equals("implement")); advance++) {
+            record = workflow.advance(record);
+        }
+        IssueRecord startedAtTheLimit = record.withEntryCounted("implement").withActionStarted();
+        IssueRecord live = workflow.enter(startedAtTheLimit);
+        liveSessions.requestContinue(ISSUE);
+
+        IssueRecord continued = workflow.advance(live);
+        IssueRecord implemented = workflow.advance(continued);
+
+        assertThat(live.state()).isEqualTo("live");
+        assertThat(implemented.state()).isEqualTo("build");
+        assertThat(implemented.entriesOf("implement")).isEqualTo(3);
+        assertThat(agent.requests()).hasSize(3);
+    }
+
+    @Test
+    void aReturnAfterAnEnterBeforeTheActionStartsCountsTheEntry() throws CredentialMismatchException {
+        agent.thenChangeFile().thenChangeFile().thenChangeFile();
+        IssueWorkflow workflow = createWorkflow("false");
+        IssueRecord record = queuedRecord();
+        for (int advance = 0; advance < 10
+                && (record.entriesOf("implement") < 3 || !record.state().equals("implement")); advance++) {
+            record = workflow.advance(record);
+        }
+        IssueRecord live = workflow.enter(record);
+        liveSessions.requestContinue(ISSUE);
+
+        IssueRecord continued = workflow.advance(live);
+        IssueRecord blocked = workflow.advance(continued);
+
+        assertThat(blocked.state()).isEqualTo("blocked");
+        assertThat(blocked.newestNote()).contains("The state implement reached its limit of 3 entries.");
+        assertThat(agent.requests()).hasSize(3);
+    }
+
+    @Test
     void waitsInTheApprovalStateUntilTheLabel() throws CredentialMismatchException {
         IssueWorkflow workflow = createWorkflow("true");
         IssueRecord waiting = waitForApprovalOfAMediumRisk(workflow);
