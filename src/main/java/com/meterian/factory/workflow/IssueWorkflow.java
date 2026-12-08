@@ -10,8 +10,11 @@ import com.meterian.factory.build.BuildRunner;
 import com.meterian.factory.configuration.FactoryConfiguration;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.DefinitionVersionText;
+import com.meterian.factory.definition.StateDefinition;
+import com.meterian.factory.definition.DefinitionVersion;
 import com.meterian.factory.definition.FactoryDefinition;
 import com.meterian.factory.definition.Target;
+import com.meterian.factory.definition.WorkflowDefinition;
 import com.meterian.factory.events.WorkerEvents;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.GitException;
@@ -23,6 +26,7 @@ import com.meterian.factory.ownership.LostIssues;
 import com.meterian.factory.ownership.OwnershipGuard;
 import com.meterian.factory.state.ActionType;
 import com.meterian.factory.state.IssueRecord;
+import com.meterian.factory.state.HandOver;
 import com.meterian.factory.usage.ContextTracker;
 import com.meterian.factory.usage.PhaseGuard;
 import java.io.UncheckedIOException;
@@ -44,6 +48,8 @@ public final class IssueWorkflow {
     private static final System.Logger LOGGER = System.getLogger(IssueWorkflow.class.getName());
     /** The key of the built-in version: a record without a version uses it. A version is never this text. */
     private static final String BUILT_IN_VERSION = "built-in";
+    private static final String CONTINUE_HINT =
+            " Push Continue to use the current definition, or add the label factory:start-again.";
     private static final String TOO_EARLY_NOTE =
             "The factory opens a live conversation only after the first coding action.";
     private static final String DONE_NOTE = "The issue is done; a live conversation has no effect.";
@@ -239,9 +245,68 @@ public final class IssueWorkflow {
         try {
             actionSet = actionSetOf(known);
         } catch (IllegalStateException exception) {
-            return stopOnAnUnloadableDefinition(known, exception);
+            return continueWithTheCurrentDefinition(issue, known, exception);
+        }
+        if (needsTheMissingWorktree(known)) {
+            return continueFromThePushedBranch(issue, known, actionSet);
         }
         return runActionAndCatchFailures(issue, known, actionSet);
+    }
+
+    /** The actions after prepare work in the worktree. The finish action ends the issue without it. */
+    private boolean needsTheMissingWorktree(IssueRecord record) {
+        boolean usesTheWorktree = record.action()
+                .filter(type -> type != ActionType.PREPARE && type != ActionType.FINISH).isPresent();
+        return usesTheWorktree && !Files.isDirectory(layout.worktree(record.issueNumber()));
+    }
+
+    /**
+     * Another machine or work folder made the worktree. The start state makes it again from the branch on GitHub,
+     * and the build and the reviews prove the change on this machine. The build withdraws an earlier approval.
+     */
+    private IssueRecord continueFromThePushedBranch(Issue issue, IssueRecord record, ActionSet actionSet)
+            throws CredentialMismatchException {
+        String branch = WorkspaceLayout.branch(record.issueNumber());
+        if (gitHub.findBranchHead(branch).isEmpty()) {
+            return onAnyStateMoves.moveToBlockTarget(record, "This machine has no worktree of the issue, and GitHub "
+                    + "has no branch " + branch + ". Add the label factory:start-again.");
+        }
+        WorkflowDefinition workflow = actionSet.definition().workflow();
+        StateDefinition start = workflow.state(workflow.start());
+        IssueRecord continuing = record.withHandOver(HandOver.CONTINUES_PUSHED_BRANCH)
+                .withMove(start.name(), start.actionType(), start.column())
+                .withNewestNote("This machine has no worktree of the issue. The worker makes it from the branch "
+                        + branch + ", and builds and reviews the change again.");
+        return runActionAndCatchFailures(issue, continuing, actionSet);
+    }
+
+    /**
+     * Your Continue on an issue whose definition does not load is your permission to use the current definition.
+     * The issue keeps its work, and its state must exist in the current definition.
+     */
+    private IssueRecord continueWithTheCurrentDefinition(Issue issue, IssueRecord record,
+                                                         IllegalStateException loadFailure)
+            throws CredentialMismatchException {
+        Optional<DefinitionVersion> current = definitions.current();
+        if (!isContinueRequested(record) || current.isEmpty()) {
+            return stopOnAnUnloadableDefinition(record, loadFailure);
+        }
+        String currentText = DefinitionVersionText.shorten(current.get().identifier());
+        Map<String, StateDefinition> states = current.get().definition().workflow().states();
+        StateDefinition state = states.get(record.state());
+        if (state == null) {
+            return record.withNewestNote("Continue cannot use the current definition " + currentText
+                    + ": it has no state " + record.state() + ". Add the label factory:start-again.");
+        }
+        IssueRecord adopted = record.withDefinitionVersion(current.get().identifier())
+                .withMove(state.name(), state.actionType(), state.column())
+                .withNewestNote("The worker continues the issue with the current definition " + currentText
+                        + ", because the definition " + shortenVersionOf(record) + " of the issue does not load.");
+        return runActionAndCatchFailures(issue, adopted, actionSetOf(adopted));
+    }
+
+    private static String shortenVersionOf(IssueRecord record) {
+        return DefinitionVersionText.shorten(record.definitionVersion().orElse(BUILT_IN_VERSION));
     }
 
     /** The definition is the same for all records with the same version, so each version builds its actions once. */
@@ -252,12 +317,12 @@ public final class IssueWorkflow {
 
     /** A merged change is final: the record keeps its state and gets the note. Any other issue blocks. */
     private IssueRecord stopOnAnUnloadableDefinition(IssueRecord record, IllegalStateException exception) {
-        String commit = DefinitionVersionText.shorten(record.definitionVersion().orElse(BUILT_IN_VERSION));
-        String note = "The definition " + commit + " of the issue does not load: " + exception.getMessage() + ".";
+        String note = "The definition " + shortenVersionOf(record) + " of the issue does not load: "
+                + exception.getMessage() + ".";
         if (isInTheFinishState(record)) {
             return MergedIssue.noteFailureInTheFinishState(record, exception).withNote(note);
         }
-        return onAnyStateMoves.moveToBlockTarget(record, note);
+        return onAnyStateMoves.moveToBlockTarget(record, note + CONTINUE_HINT);
     }
 
     /** A refused agent session keeps the record from before the action: the worker shuts down. */

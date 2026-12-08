@@ -42,6 +42,8 @@ There are two ways to continue a blocked issue:
 - **Continue keeps the work.** In the default workflow, the issue continues in the action where it stopped.
   Use the button Continue of the board. With the subscription, you can also open a live conversation, and type
   `/factory:continue` there.
+  When the definition of the issue does not load, Continue uses the current definition of the worker. See
+  [Continue with the current definition](factory-definition.md#continue-with-the-current-definition).
 - **Start again discards the work.** The worker resets the status comment, removes the worktree, resets the
   branch, and starts a new agent. The issue uses the current version of `.factory`. An open pull request stays
   open and gets the new commit. If GitHub merged the pull request, the issue moves to Done, so the change does

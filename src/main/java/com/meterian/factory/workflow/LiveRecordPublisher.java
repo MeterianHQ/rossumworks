@@ -29,12 +29,17 @@ final class LiveRecordPublisher {
         return published;
     }
 
-    /** A state without an action and a conversation state end with a continue request. */
+    /**
+     * A state without an action and a conversation state end with a continue request. A Continue with the current
+     * definition keeps the state, but the issue gets its action back.
+     */
     private static boolean leavesAStateThatWaitsForContinue(IssueRecord before, IssueRecord after) {
         boolean waitsForContinue = before.action().isEmpty()
                 || before.action().equals(Optional.of(ActionType.CONVERSATION));
+        boolean leftTheWait = !after.state().equals(before.state())
+                || before.action().isEmpty() && after.action().isPresent();
         boolean closedTheSession = before.live().isPresent() && after.live().isEmpty();
-        return (waitsForContinue && !after.state().equals(before.state())) || closedTheSession;
+        return (waitsForContinue && leftTheWait) || closedTheSession;
     }
 
     private IssueRecord publishOrCloseTheNewSession(Issue issue, IssueRecord before, IssueRecord after) {

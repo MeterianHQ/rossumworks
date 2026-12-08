@@ -2,6 +2,7 @@ package com.meterian.factory.definition;
 
 import com.meterian.factory.state.IssueRecord;
 import java.util.List;
+import java.util.Optional;
 
 /** Finds the workflow definition that an issue follows. */
 @FunctionalInterface
@@ -13,6 +14,11 @@ public interface DefinitionLookup {
     /** The state of the definition where the issue is now. */
     default StateDefinition currentStateOf(IssueRecord record) {
         return definitionOf(record).workflow().state(record.state());
+    }
+
+    /** The version that a new issue gets. Empty when the lookup has no version. */
+    default Optional<DefinitionVersion> current() {
+        return Optional.empty();
     }
 
     /** The columns of the newest good version, in the order of the workflow. Empty when the lookup has no version. */

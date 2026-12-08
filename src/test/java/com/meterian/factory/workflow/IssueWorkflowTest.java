@@ -34,6 +34,7 @@ import com.meterian.factory.definition.DefinitionException;
 import com.meterian.factory.definition.DefinitionFiles;
 import com.meterian.factory.definition.DefinitionLoader;
 import com.meterian.factory.definition.DefinitionLookup;
+import com.meterian.factory.definition.DefinitionVersion;
 import com.meterian.factory.definition.FactoryDefinition;
 import com.meterian.factory.ownership.LostIssues;
 import com.meterian.factory.ownership.OwnershipGuard;
@@ -42,6 +43,7 @@ import com.meterian.factory.prompt.PromptLibrary;
 import com.meterian.factory.prompt.PromptTexts;
 import com.meterian.factory.state.CheckRunWait;
 import com.meterian.factory.state.HandOver;
+import com.meterian.factory.state.ActionType;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.testing.CollectedEvents;
 import com.meterian.factory.testing.RecordStates;
@@ -164,8 +166,18 @@ class IssueWorkflowTest {
                 temporaryDirectory.resolve("live"), WorkerLimits.createDefaults(), Map.of(),
                 IsolationMode.SAME_USER, ClaudeSettings.createDefaults(), Optional.empty(),
                 FactoryConfiguration.DEFAULT_TERMINAL_COMMAND);
-        DefinitionLookup withTheBuildOfTheTest =
-                record -> DefinitionCommits.withBuild(definitions.definitionOf(record), buildCommand);
+        DefinitionLookup withTheBuildOfTheTest = new DefinitionLookup() {
+            @Override
+            public FactoryDefinition definitionOf(IssueRecord record) {
+                return DefinitionCommits.withBuild(definitions.definitionOf(record), buildCommand);
+            }
+
+            @Override
+            public Optional<DefinitionVersion> current() {
+                return definitions.current().map(version -> new DefinitionVersion(version.identifier(),
+                        DefinitionCommits.withBuild(version.definition(), buildCommand)));
+            }
+        };
         return new IssueWorkflow(configuration, gitHub, git, agent, withTheBuildOfTheTest,
                 buildRunner, Duration.ZERO, usage,
                 new WorkspaceLayout(temporaryDirectory.resolve("work")), WORKER_LOGIN, liveSessions,
@@ -392,7 +404,8 @@ class IssueWorkflowTest {
         assertThat(events.ofType("blocked")).singleElement().satisfies(line -> {
             assertThat(line.path("issue").asInt()).isEqualTo(ISSUE);
             assertThat(line.path("reason").asText()).isEqualTo(
-                    "The definition 0123456 of the issue does not load: factory.yaml: unknown key workflow.x.");
+                    "The definition 0123456 of the issue does not load: factory.yaml: unknown key workflow.x."
+                            + " Push Continue to use the current definition, or add the label factory:start-again.");
         });
     }
 
@@ -1037,7 +1050,8 @@ class IssueWorkflowTest {
         assertThat(record.state()).isEqualTo("prepare");
         assertThat(record.column()).isEqualTo("blocked");
         assertThat(record.notes()).contains(
-                "The definition 0123456 of the issue does not load: factory.yaml: unknown key workflow.x.");
+                "The definition 0123456 of the issue does not load: factory.yaml: unknown key workflow.x."
+                        + " Push Continue to use the current definition, or add the label factory:start-again.");
         assertThat(agent.requests()).isEmpty();
     }
 
@@ -3248,5 +3262,128 @@ class IssueWorkflowTest {
                 .isEqualTo(live.live().map(LiveSession::startHeadCommit));
         assertThat(liveSessions.openCalls()).hasSize(2);
     }
-}
 
+    private static final String MISSING_VERSION = "local:1fff69e0000000000000000000000000000000000000000000000000000000";
+    private static final String CURRENT_VERSION = "local:a2c19c60000000000000000000000000000000000000000000000000000000";
+
+    /** The version of the record has no definition copy. The current version is the built-in definition. */
+    private static DefinitionLookup createLookupWithCurrentVersion() {
+        FactoryDefinition current = BuiltInDefinition.load();
+        return new DefinitionLookup() {
+            @Override
+            public FactoryDefinition definitionOf(IssueRecord record) {
+                if (record.definitionVersion().equals(Optional.of(MISSING_VERSION))) {
+                    throw new IllegalStateException("The version local:1fff69e of the record has no definition copy");
+                }
+                return current;
+            }
+
+            @Override
+            public Optional<DefinitionVersion> current() {
+                return Optional.of(new DefinitionVersion(CURRENT_VERSION, current));
+            }
+        };
+    }
+
+    @Test
+    void continuesWithTheCurrentDefinitionAfterContinue() throws Exception {
+        agent.thenChangeFile();
+        IssueWorkflow workflow = createWorkflow("true", createLookupWithCurrentVersion());
+        IssueRecord blocked = workflow.advance(queuedRecord().withDefinitionVersion(MISSING_VERSION));
+        liveSessions.requestContinue(ISSUE);
+
+        IssueRecord continued = workflow.advance(blocked);
+
+        assertThat(blocked.column()).isEqualTo("blocked");
+        assertThat(continued.definitionVersion()).contains(CURRENT_VERSION);
+        assertThat(continued.notes()).contains("The worker continues the issue with the current definition local:a2c19c6, "
+                + "because the definition local:1fff69e of the issue does not load.");
+        assertThat(continued.state()).isEqualTo("implement");
+        assertThat(continued.column()).isEqualTo("in-progress");
+        assertThat(liveSessions.isContinueRequested(ISSUE)).isFalse();
+        workflow.advance(continued);
+        assertThat(agent.requests()).isNotEmpty();
+    }
+
+    @Test
+    void keepsTheBlockWithoutContinue() throws Exception {
+        IssueWorkflow workflow = createWorkflow("true", createLookupWithCurrentVersion());
+        IssueRecord blocked = workflow.advance(
+                RecordStates.move(queuedRecord(), "implement").withDefinitionVersion(MISSING_VERSION));
+
+        assertThat(workflow.advance(blocked)).isEqualTo(blocked);
+        assertThat(agent.requests()).isEmpty();
+    }
+
+    @Test
+    void keepsTheBlockWhenTheCurrentDefinitionHasNoSuchState() throws Exception {
+        IssueWorkflow workflow = createWorkflow("true", createLookupWithCurrentVersion());
+        IssueRecord blocked = workflow.advance(queuedRecord()
+                .withMove("old-state", Optional.of(ActionType.CODING), "in-progress")
+                .withDefinitionVersion(MISSING_VERSION));
+        liveSessions.requestContinue(ISSUE);
+
+        IssueRecord record = workflow.advance(blocked);
+
+        assertThat(record.definitionVersion()).contains(MISSING_VERSION);
+        assertThat(record.column()).isEqualTo("blocked");
+        assertThat(record.notes()).contains("Continue cannot use the current definition local:a2c19c6: it has no state "
+                + "old-state. Add the label factory:start-again.");
+        assertThat(agent.requests()).isEmpty();
+    }
+
+    @Test
+    void clearsTheContinueRequestWhenTheStateStaysTheSame() throws Exception {
+        agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("medium", false);
+        IssueWorkflow builtInWorkflow = createWorkflow("true");
+        IssueRecord waiting = advanceUntilState(builtInWorkflow, queuedRecord(), "waits-for-approval");
+        IssueWorkflow workflow = createWorkflow("true", createLookupWithCurrentVersion());
+        IssueRecord blocked = workflow.advance(waiting.withDefinitionVersion(MISSING_VERSION)
+                .withMove("waits-for-approval", Optional.of(ActionType.CODING), "in-progress"));
+        liveSessions.requestContinue(ISSUE);
+
+        IssueRecord continued = workflow.advance(blocked);
+
+        assertThat(continued.state()).isEqualTo("waits-for-approval");
+        assertThat(continued.definitionVersion()).contains(CURRENT_VERSION);
+        assertThat(liveSessions.isContinueRequested(ISSUE)).isFalse();
+    }
+
+    private void removeTheWorktree() {
+        run(clone, "worktree", "remove", "--force", worktree().toString());
+    }
+
+    @Test
+    void continuesFromThePushedBranchWhenTheWorktreeIsMissing() throws Exception {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord waiting = waitForApprovalOfAMediumRisk(workflow);
+        run(worktree(), "push", "-q", origin.toString(), "HEAD:refs/heads/factory/issue-7");
+        String pushedCommit = git.headCommit(worktree());
+        gitHub.addBranchHead("factory/issue-7", pushedCommit);
+        removeTheWorktree();
+        gitHub.addLabel(ISSUE, APPROVE_LABEL);
+
+        IssueRecord record = workflow.advance(waiting);
+
+        assertThat(record.state()).isEqualTo("build");
+        assertThat(record.handOver()).isEmpty();
+        assertThat(record.notes()).contains("This machine has no worktree of the issue. The worker makes it from "
+                + "the branch factory/issue-7, and builds and reviews the change again.");
+        assertThat(git.headCommit(worktree())).isEqualTo(pushedCommit);
+    }
+
+    @Test
+    void blocksWhenTheWorktreeAndThePushedBranchAreMissing() throws Exception {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord waiting = waitForApprovalOfAMediumRisk(workflow);
+        removeTheWorktree();
+        run(githubRepository, "branch", "-q", "-D", "factory/issue-7");
+        gitHub.addLabel(ISSUE, APPROVE_LABEL);
+
+        IssueRecord record = workflow.advance(waiting);
+
+        assertThat(record.column()).isEqualTo("blocked");
+        assertThat(record.notes()).contains("This machine has no worktree of the issue, and GitHub has no branch "
+                + "factory/issue-7. Add the label factory:start-again.");
+    }
+}
