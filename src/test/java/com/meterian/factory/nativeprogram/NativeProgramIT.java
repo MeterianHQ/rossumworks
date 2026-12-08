@@ -43,7 +43,7 @@ class NativeProgramIT {
         ProgramResult result = runProgram();
 
         assertThat(result.exitCode()).isEqualTo(1);
-        assertThat(result.text()).startsWith("Usage: rossumworks run [--config <file>]");
+        assertThat(result.text()).startsWith("Usage: rossumworks run [--config <file> | --defaults]");
     }
 
     @Test
