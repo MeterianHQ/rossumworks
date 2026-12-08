@@ -63,6 +63,7 @@ public final class FakeGitHubClient implements GitHubClient {
     private Runnable assigningAction;
     private int nextPullRequestNumber = 500;
     private boolean failsTheNextCommentEdit;
+    private Instant commentEditRateLimitReset;
     private boolean failsTheNextCommentCreate;
     private boolean failsTheNextPullRequestCreation;
     private boolean failsTheNextAssignment;
@@ -191,6 +192,11 @@ public final class FakeGitHubClient implements GitHubClient {
     /** The next editComment throws a GitHubException, as a lost connection does. */
     public synchronized void failTheNextCommentEdit() {
         failsTheNextCommentEdit = true;
+    }
+
+    /** The next editComment throws a GitHubRateLimitException with this reset time. */
+    public synchronized void refuseTheNextCommentEditWithTheRateLimit(Instant resetTime) {
+        commentEditRateLimitReset = resetTime;
     }
 
     /** The first editComment after a successful squash merge throws a GitHubException. */
@@ -359,6 +365,11 @@ public final class FakeGitHubClient implements GitHubClient {
         if (failsTheNextCommentEdit) {
             failsTheNextCommentEdit = false;
             throw new GitHubException("GitHub answered 502 for PATCH /issues/comments/" + commentId);
+        }
+        if (commentEditRateLimitReset != null) {
+            Instant resetTime = commentEditRateLimitReset;
+            commentEditRateLimitReset = null;
+            throw new GitHubRateLimitException("The GitHub rate limit is reached.", resetTime);
         }
         editedBodies.add(body);
         for (List<IssueComment> comments : commentsByIssue.values()) {

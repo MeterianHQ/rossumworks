@@ -1196,6 +1196,34 @@ class IssueWorkflowTest {
     }
 
     @Test
+    void aFailedWriteAfterAReviewDoesNotStopTheRound() throws Exception {
+        agent.thenChangeFile().thenApproveReviewAnd(request -> gitHub.failTheNextCommentEdit()).thenApproveReview();
+        DefinitionLookup definitions = DefinitionLookup.builtInOnly(loadBuiltInWithSecurityAndStyleReviews());
+        IssueWorkflow workflow = createWorkflow("true", definitions);
+        IssueRecord ready = advanceUntilState(workflow, queuedRecord(), "review");
+
+        IssueRecord record = workflow.advance(ready);
+
+        assertThat(agent.requests()).hasSize(3);
+        Map<String, Verdict> allApprove = Map.of("security", Verdict.APPROVE, "style", Verdict.APPROVE);
+        assertThat(record.reviews()).isEqualTo(allApprove);
+        assertThat(readRecordFromGitHub().reviews()).isEqualTo(allApprove);
+    }
+
+    @Test
+    void aRateLimitAfterAReviewStopsTheRound() throws Exception {
+        agent.thenChangeFile().thenApproveReviewAnd(request -> gitHub.refuseTheNextCommentEditWithTheRateLimit(
+                Instant.now().plus(Duration.ofMinutes(10)))).thenApproveReview();
+        DefinitionLookup definitions = DefinitionLookup.builtInOnly(loadBuiltInWithSecurityAndStyleReviews());
+        IssueWorkflow workflow = createWorkflow("true", definitions);
+        IssueRecord ready = advanceUntilState(workflow, queuedRecord(), "review");
+
+        assertThatThrownBy(() -> workflow.advance(ready)).isInstanceOf(GitHubRateLimitException.class);
+
+        assertThat(agent.requests()).hasSize(2);
+    }
+
+    @Test
     void startsNoMoreReviewsWhenTheGuardClosesInTheRound() throws Exception {
         Instant now = Instant.now();
         agent.thenChangeFile().thenApproveReviewAnd(request -> usage.record(List.of(
