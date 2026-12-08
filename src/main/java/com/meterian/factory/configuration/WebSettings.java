@@ -8,4 +8,6 @@ public record WebSettings(String address, int port, Optional<PasswordHash> passw
 
     public static final String DEFAULT_ADDRESS = "127.0.0.1";
     public static final int DEFAULT_PORT = 8090;
+    /** The port 0: the operating system gives a free port. */
+    public static final int FREE_PORT = 0;
 }

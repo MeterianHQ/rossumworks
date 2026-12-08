@@ -120,13 +120,32 @@ the same time, and the others wait in Queued. See [Configuration](docs/configura
 [Web page](docs/web-page.md) tells all about the board and its buttons.
 [Issues and labels](docs/issues-and-labels.md) tells how you control an issue with the labels.
 
+## Quick factory without configuration
+
+Use this procedure when you need a quick factory, and you do not want to keep a configuration.
+
+1. Log in to GitHub with `gh auth login`.
+2. Go to the folder that hosts a clone of your repository.
+3. Run `<path of the native program> run --defaults`. With the jar, run `java -jar <path of the jar> run --defaults`.
+4. Read the configuration that the worker writes, and the address of the board, for example
+   `The web page is at http://127.0.0.1:41873/`.
+
+The worker uses the default values. The board has no password. If the default branch has no `.factory`, the
+worker uses the built-in definition, with the build that it finds. The worker writes files only in its work
+folder, `~/.rossumworks/<owner>-<name>/`. To remove the quick factory, stop the worker and delete this folder.
+See [The default mode](docs/configuration.md#the-default-mode).
+
+A quick factory can find an issue that another factory started with another definition. The worker blocks such an
+issue. Push Continue on its card to continue with the current definition, and keep the work. If this machine has
+no worktree of the issue, the worker makes it from the pushed branch, and builds and reviews the change again.
+
 ## Documents
 
 | Page | Read it when you want to |
 |---|---|
 | [Tutorial](docs/tutorial.md) | try the factory on a sample project |
 | [Getting started](docs/getting-started.md) | install the factory on a repository, and start the worker |
-| [Configuration](docs/configuration.md) | change `worker.yaml`: the limits, the build environment, and the retries |
+| [Configuration](docs/configuration.md) | change `worker.yaml`: the limits, the build environment, and the retries; or run a quick factory with `run --defaults` |
 | [Providers](docs/providers.md) | select the subscription or an API key, and set the daily budget |
 | [Issues and labels](docs/issues-and-labels.md) | give work to the factory, and control an issue with the labels |
 | [Live mode](docs/live-mode.md) | talk to the agent of an issue |

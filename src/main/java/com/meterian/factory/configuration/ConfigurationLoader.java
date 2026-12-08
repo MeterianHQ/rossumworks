@@ -10,6 +10,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 
 public final class ConfigurationLoader {
 
@@ -38,13 +40,31 @@ public final class ConfigurationLoader {
                 RepositoryName.parse(root.requireText("repository")),
                 workDirectory,
                 root.requirePath("gatekeeper-directory"),
-                root.findPath("live-directory").orElse(workDirectory.resolve("live")),
+                root.findPath("live-directory").orElse(FactoryConfiguration.defaultLiveDirectory(workDirectory)),
                 limits,
                 readBuildEnvironment(root),
                 readIsolationMode(root),
                 claude,
                 readWebSettings(root),
                 readTerminalCommand(root));
+    }
+
+    /** The dotted paths of all the keys of the file, for example limits and limits.parallel-issues. */
+    public static Set<String> listKeyPaths(Path file) throws ConfigurationException {
+        Set<String> keyPaths = new TreeSet<>();
+        addKeyPaths(readTree(file), "", keyPaths);
+        return keyPaths;
+    }
+
+    private static void addKeyPaths(JsonNode node, String prefix, Set<String> keyPaths) {
+        node.fieldNames().forEachRemaining(key -> {
+            String keyPath = prefix + key;
+            keyPaths.add(keyPath);
+            JsonNode child = node.get(key);
+            if (child.isObject()) {
+                addKeyPaths(child, keyPath + ".", keyPaths);
+            }
+        });
     }
 
     private static void verifyNewForm(Path file, JsonNode tree) throws ConfigurationException {

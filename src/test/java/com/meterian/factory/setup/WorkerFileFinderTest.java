@@ -29,6 +29,18 @@ class WorkerFileFinderTest {
     }
 
     @Test
+    void findsTheRepositoryOfTheClone() throws StartupException {
+        assertThat(new WorkerFileFinder(home, () -> Optional.of(REPOSITORY)).findRepository()).isEqualTo(REPOSITORY);
+    }
+
+    @Test
+    void refusesToFindTheRepositoryOutsideAClone() {
+        assertThatThrownBy(new WorkerFileFinder(home, Optional::empty)::findRepository)
+                .isInstanceOf(StartupException.class)
+                .hasMessageStartingWith("The current folder is not a clone of a GitHub repository.");
+    }
+
+    @Test
     void refusesAFolderThatIsNotACloneOfAGitHubRepository() {
         WorkerFileFinder finder = new WorkerFileFinder(home, Optional::empty);
 

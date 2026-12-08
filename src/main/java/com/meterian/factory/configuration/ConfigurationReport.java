@@ -1,0 +1,88 @@
+package com.meterian.factory.configuration;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+
+/** The lines that tell the owner the configuration of the worker, and the source of each value. No secret. */
+public final class ConfigurationReport {
+
+    private static final String FILE_SOURCE = "worker.yaml";
+    private static final String DEFAULT_SOURCE = "default";
+    private static final String ORIGIN_SOURCE = "origin remote";
+
+    private final FactoryConfiguration configuration;
+    private final Set<String> keysFromFile;
+    private final List<String> lines = new ArrayList<>();
+
+    private ConfigurationReport(FactoryConfiguration configuration, Set<String> keysFromFile) {
+        this.configuration = configuration;
+        this.keysFromFile = keysFromFile;
+    }
+
+    /**
+     * The lines of the report.
+     *
+     * @param configuration the configuration of the worker
+     * @param keysFromFile  the key paths that worker.yaml gives, for example limits.parallel-issues; empty in the
+     *                      default mode
+     */
+    public static List<String> describe(FactoryConfiguration configuration, Set<String> keysFromFile) {
+        return new ConfigurationReport(configuration, keysFromFile).writeLines();
+    }
+
+    private List<String> writeLines() {
+        lines.add("The configuration of the worker:");
+        addRepository();
+        addLine("work-directory", configuration.workDirectory().toString());
+        addLine("gatekeeper-directory", configuration.gatekeeperDirectory().toString());
+        addLine("live-directory", configuration.liveDirectory().toString());
+        addLine("claude.provider", configuration.claude().provider().configurationValue());
+        addLimits(configuration.limits());
+        addLine("isolation.mode", configuration.isolationMode().name().toLowerCase(Locale.ROOT).replace('_', '-'));
+        addLine("claude.command", configuration.claude().command());
+        addLine("build.environment", describeEnvironmentNames());
+        addLine("web", describeWeb(configuration.web()));
+        return List.copyOf(lines);
+    }
+
+    private void addRepository() {
+        String source = keysFromFile.contains("repository") ? FILE_SOURCE : ORIGIN_SOURCE;
+        lines.add("  repository: " + configuration.repository().fullName() + " (" + source + ")");
+    }
+
+    private void addLimits(WorkerLimits limits) {
+        limits.dailyBudgetUsd().ifPresent(budget -> addLine("limits.daily-budget-usd", budget.toPlainString()));
+        addLine("limits.parallel-issues", String.valueOf(limits.parallelIssues()));
+        addLine("limits.poll-interval", limits.pollInterval().toSeconds() + "s");
+        addLine("limits.usage-threshold", String.valueOf(limits.usageThreshold()));
+    }
+
+    private void addLine(String key, String value) {
+        lines.add("  " + key + ": " + value + " (" + findSource(key) + ")");
+    }
+
+    private String findSource(String key) {
+        return keysFromFile.contains(key) ? FILE_SOURCE : DEFAULT_SOURCE;
+    }
+
+    /** Only the names: a value can hold a secret. */
+    private String describeEnvironmentNames() {
+        Set<String> names = new TreeSet<>(configuration.buildEnvironment().keySet());
+        return names.isEmpty() ? "none" : String.join(", ", names);
+    }
+
+    /** Never the password hash. */
+    private static String describeWeb(Optional<WebSettings> web) {
+        if (web.isEmpty()) {
+            return "no web page";
+        }
+        WebSettings settings = web.get();
+        String port = settings.port() == WebSettings.FREE_PORT ? "a free port" : "port " + settings.port();
+        String password = settings.passwordHash().isPresent() ? "password" : "no password";
+        return settings.address() + ", " + port + ", " + password;
+    }
+}

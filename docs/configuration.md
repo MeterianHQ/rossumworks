@@ -27,6 +27,29 @@ The file holds only the facts of the machine of the worker:
 | `live.terminal-command` | The terminal command of the live mode. See [Live mode](live-mode.md). |
 | `web` | The address, the port, and the password hash of the board. See [Web page](web-page.md). |
 
+### The printed configuration
+
+At each start, the worker writes its configuration to stderr. Each line gives a key, its value, and the source of
+the value: `worker.yaml`, `default`, or `origin remote`. Then the worker writes its definition: the source, the
+version, the build command, and the target branch. For example:
+
+```
+The configuration of the worker:
+  repository: octocat/hello-world (worker.yaml)
+  work-directory: /home/user/.rossumworks/octocat-hello-world (worker.yaml)
+  limits.parallel-issues: 2 (default)
+  build.environment: JAVA_HOME (worker.yaml)
+  web: 127.0.0.1, port 8090, password (worker.yaml)
+The definition:
+  source: .factory of the default branch
+  version: 4f2a9c1e...
+  build command: ./mvnw verify
+  target branch: main
+```
+
+The worker never writes a secret. For the board, it writes only "password" or "no password". For
+`build.environment`, it writes only the names of the variables.
+
 ### The limits
 
 | Key | Value | Default |
@@ -60,6 +83,70 @@ An earlier version of the factory had more keys in this file. The worker does no
 these keys: `target`, `merge`, `accounts`, `prompts-directory`, `limits.fix-loops`, or `claude.allowed-tools`.
 These settings are now in `.factory`. The message tells you to run `create`, which writes the new
 configuration.
+
+## The default mode
+
+The default mode is a quick factory without a configuration file. Go to a clone of your GitHub repository, and run
+`<path of the native program> run --defaults`. With the jar, run `java -jar <path of the jar> run --defaults`.
+You give `--defaults` or `--config`, not both. You can add `--definition <folder>`.
+
+The worker reads no `worker.yaml`. When the default work folder has a `worker.yaml`, the worker ignores it, and
+it tells you so. The default mode writes no `worker.yaml`, no file in your clone, and no commit on GitHub.
+
+### The default values
+
+| Key | Default value |
+|---|---|
+| `repository` | The `origin` remote of the current folder. |
+| `work-directory` | `~/.rossumworks/<owner>-<name>`, the same folder as `create`. |
+| `gatekeeper-directory` | `<work folder>/gatekeeper.git` |
+| `live-directory` | `<work folder>/live` |
+| `limits` | The defaults of "The limits". |
+| `build.environment` | No variable. |
+| `claude.provider` | `subscription`. The API key needs a daily budget, so the default mode cannot use it. |
+| `claude.command`, `claude.disallowed-tools` | The defaults. |
+| `isolation.mode` | `same-user` |
+| `web` | The address `127.0.0.1`, a free port that the operating system gives, and no password. |
+
+The worker writes the address of the board with its port, for example
+`The web page is at http://127.0.0.1:41873/`. So you can run more than one quick factory on the same machine.
+
+### The definition of the default mode
+
+At start, the worker fetches the default branch, and it looks for the folder `.factory`:
+
+1. **The folder `.factory` exists.** The worker uses it, as without `--defaults`.
+2. **The folder `.factory` does not exist.** The worker finds the build of the repository from `mvnw`, `gradlew`,
+   or `package.json`. It writes the built-in definition with this build to `<work folder>/default-definition/`,
+   and it uses this folder as a definition folder. At each start, the worker deletes the folder and writes it
+   again.
+3. **The folder `.factory` exists, but it does not load.** For example, it has no `factory.yaml`. The worker takes
+   no new issue, and the board shows the reason.
+4. **The folder `.factory` does not exist, and the worker finds no build.** The worker stops. Run `create`: it
+   asks for the build command.
+5. **The fetch fails.** The worker stops, and it writes the message of git.
+
+The worker selects the definition only at start. When a `.factory` arrives on the default branch, restart the
+worker.
+
+### After a quick factory, create a real factory
+
+`create` uses the same work folder. It keeps the clone, the gatekeeper, and the state of the board.
+
+The issues that the quick factory started without `.factory` have a local version in their status comment. The
+real factory reads only `.factory` of the default branch, so it blocks these issues. For such an issue, you have
+two ways:
+
+- Push the button Continue of the card. The factory continues the issue with its current definition, and keeps
+  the earlier work. If this machine has no worktree of the issue, the factory makes it from the pushed branch,
+  and builds and reviews the change again.
+- Add the label `factory:start-again`. The factory deletes the earlier work and starts the issue again.
+
+The issues in Done have no problem. See
+[Continue with the current definition](factory-definition.md#continue-with-the-current-definition).
+
+Do not run a quick factory and a real factory for the same repository at the same time. They use the same work
+folder.
 
 ## The retries
 

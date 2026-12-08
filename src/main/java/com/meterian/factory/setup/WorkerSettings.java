@@ -35,6 +35,10 @@ public record WorkerSettings(
     }
 
     public Path gatekeeperDirectory() {
+        return gatekeeperDirectoryIn(workDirectory);
+    }
+
+    public static Path gatekeeperDirectoryIn(Path workDirectory) {
         return workDirectory.resolve("gatekeeper.git");
     }
 }
