@@ -1,0 +1,69 @@
+package com.meterian.factory.configuration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.meterian.factory.setup.DefaultConfiguration;
+import com.meterian.factory.web.login.PasswordHash;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class ConfigurationReportTest {
+
+    private static final RepositoryName REPOSITORY = new RepositoryName("octocat", "hello-world");
+    private static final FactoryConfiguration DEFAULTS =
+            DefaultConfiguration.forRepository(REPOSITORY, Path.of("/home/user"));
+
+    @Test
+    void marksEachValueOfTheDefaultModeAsDefault() {
+        List<String> lines = ConfigurationReport.describe(DEFAULTS, Set.of());
+
+        assertThat(lines.getFirst()).isEqualTo("The configuration of the worker:");
+        assertThat(lines).contains("  repository: octocat/hello-world (origin remote)",
+                "  work-directory: /home/user/.rossumworks/octocat-hello-world (default)",
+                "  claude.provider: subscription (default)",
+                "  limits.parallel-issues: 2 (default)",
+                "  limits.poll-interval: 60s (default)",
+                "  build.environment: none (default)",
+                "  web: 127.0.0.1, a free port, no password (default)");
+        assertThat(lines.subList(2, lines.size())).allMatch(line -> line.endsWith("(default)"));
+    }
+
+    @Test
+    void marksTheValuesOfTheFile() {
+        List<String> lines = ConfigurationReport.describe(DEFAULTS,
+                Set.of("repository", "limits", "limits.parallel-issues"));
+
+        assertThat(lines).contains("  repository: octocat/hello-world (worker.yaml)",
+                "  limits.parallel-issues: 2 (worker.yaml)",
+                "  limits.poll-interval: 60s (default)");
+    }
+
+    @Test
+    void neverShowsASecret() {
+        PasswordHash hash = PasswordHash.create("a long password for the test".toCharArray(), 100_000);
+        FactoryConfiguration configuration = new FactoryConfiguration(REPOSITORY, DEFAULTS.workDirectory(),
+                DEFAULTS.gatekeeperDirectory(), DEFAULTS.liveDirectory(), DEFAULTS.limits(),
+                Map.of("JAVA_HOME", "/secret/path"), DEFAULTS.isolationMode(), DEFAULTS.claude(),
+                Optional.of(new WebSettings("127.0.0.1", 8090, Optional.of(hash))), DEFAULTS.terminalCommand());
+
+        String text = String.join("\n", ConfigurationReport.describe(configuration, Set.of("web", "web.password-hash", "build", "build.environment")));
+
+        assertThat(text).contains("  web: 127.0.0.1, port 8090, password (worker.yaml)")
+                .contains("  build.environment: JAVA_HOME (worker.yaml)")
+                .doesNotContain(hash.format())
+                .doesNotContain("/secret/path");
+    }
+
+    @Test
+    void tellsWhenThereIsNoPage() {
+        FactoryConfiguration configuration = new FactoryConfiguration(REPOSITORY, DEFAULTS.workDirectory(),
+                DEFAULTS.gatekeeperDirectory(), DEFAULTS.liveDirectory(), DEFAULTS.limits(), Map.of(),
+                DEFAULTS.isolationMode(), DEFAULTS.claude(), Optional.empty(), DEFAULTS.terminalCommand());
+
+        assertThat(ConfigurationReport.describe(configuration, Set.of())).contains("  web: no web page (default)");
+    }
+}

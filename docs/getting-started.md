@@ -198,9 +198,14 @@ With a definition folder, give it with `--definition`, for example
 `<path of the native program> run --config <work folder>/worker.yaml --definition <folder>`. With the jar, write
 `java -jar <path of the jar>` in place of the native program. The order of the options has no effect.
 
+For a quick factory without a configuration file, run `run --defaults` in the clone. See
+[The default mode](configuration.md#the-default-mode).
+
 ### When the worker starts
 
-At start, the worker writes one line that names the provider. When the board is on, it also writes the address
+At start, the worker writes its configuration and its definition. See
+[The printed configuration](configuration.md#the-printed-configuration). Then it writes one line that names the
+provider. When the board is on, it also writes the address
 of the board, for example `The web page is at http://127.0.0.1:8090/`.
 
 The worker creates its labels in your repository at its first poll. See [Issues and labels](issues-and-labels.md).

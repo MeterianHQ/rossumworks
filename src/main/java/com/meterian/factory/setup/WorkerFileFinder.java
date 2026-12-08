@@ -28,14 +28,27 @@ public final class WorkerFileFinder {
     }
 
     public Path find() throws StartupException {
-        RepositoryName repository = currentRepository.get().orElseThrow(() -> new StartupException(
-                "The current folder is not a clone of a GitHub repository. "
-                        + "Run the command in a clone of the repository, or give the file with --config <file>."));
-        Path workerFile = WorkerSettings.configurationFileIn(WorkerSettings.defaultWorkDirectory(home, repository));
+        Path workerFile = findDefaultConfigurationFile(findRepository());
         if (!Files.exists(workerFile)) {
             throw new StartupException("The file " + workerFile + " does not exist. Run "
                     + RunningProgram.findStartCommand() + " create in this folder.");
         }
         return workerFile;
+    }
+
+    /** The GitHub repository of the current folder. */
+    public RepositoryName findRepository() throws StartupException {
+        return currentRepository.get().orElseThrow(() -> new StartupException(
+                "The current folder is not a clone of a GitHub repository. "
+                        + "Run the command in a clone of the repository, or give the file with --config <file>."));
+    }
+
+    /** The worker.yaml of the repository in its default work folder. The file can be missing. */
+    public Path findDefaultConfigurationFile(RepositoryName repository) {
+        return WorkerSettings.configurationFileIn(WorkerSettings.defaultWorkDirectory(home, repository));
+    }
+
+    public Path home() {
+        return home;
     }
 }

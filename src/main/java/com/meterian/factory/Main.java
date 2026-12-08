@@ -12,10 +12,14 @@ import com.meterian.factory.board.FactorySwitch;
 import com.meterian.factory.build.BuildRunner;
 import com.meterian.factory.configuration.ConfigurationException;
 import com.meterian.factory.configuration.ConfigurationLoader;
+import com.meterian.factory.configuration.ConfigurationReport;
 import com.meterian.factory.configuration.FactoryConfiguration;
+import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.configuration.WebSettings;
 import com.meterian.factory.definition.BuiltInDefinition;
+import com.meterian.factory.definition.DefinitionChoice;
 import com.meterian.factory.definition.DefinitionCopies;
+import com.meterian.factory.definition.DefinitionReport;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.DefinitionSource;
 import com.meterian.factory.definition.FolderDefinitionVersions;
@@ -38,6 +42,8 @@ import com.meterian.factory.provider.Providers;
 import com.meterian.factory.provider.SubscriptionProvider;
 import com.meterian.factory.setup.CreateCommand;
 import com.meterian.factory.setup.CreateOptions;
+import com.meterian.factory.setup.DefaultConfiguration;
+import com.meterian.factory.setup.DefaultDefinitionChooser;
 import com.meterian.factory.setup.RunningProgram;
 import com.meterian.factory.setup.SystemSetupConsole;
 import com.meterian.factory.setup.WorkerFileFinder;
@@ -80,6 +86,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.IntSupplier;
@@ -234,7 +241,7 @@ public final class Main {
     @FunctionalInterface
     interface WorkerStarter {
         int start(FactoryConfiguration configuration, Provider provider, RetrySettings retries, String token,
-                  PrintStream errors, Optional<Path> definitionFolder)
+                  PrintStream errors, DefinitionChoice definition)
                 throws InterruptedException, StartupException;
     }
 
@@ -256,18 +263,20 @@ public final class Main {
                    WorkerStarter workerStarter, Git git, WorkerFileFinder finder) {
         try {
             RunOptions options = readRunOptions(arguments);
-            Path configurationFile = options.findConfigurationFile(finder);
+            LoadedConfiguration loaded = readConfiguration(options, finder, errors);
+            FactoryConfiguration configuration = loaded.configuration();
+            ConfigurationReport.describe(configuration, loaded.keysFromFile()).forEach(errors::println);
             Optional<Path> definitionFolder = options.verifyDefinitionFolder();
             RetrySettings retries = readRetrySettings();
-            FactoryConfiguration configuration = ConfigurationLoader.load(configurationFile);
             StartChecks.verifyCredential(environment, configuration.claude().provider());
             verifyCommands(configuration, environment.getOrDefault("PATH", ""));
             Gatekeeper.ensure(configuration.gatekeeperDirectory().toAbsolutePath(), configuration.repository().sshUrl());
             String token = StartChecks.readToken(environment, ghToken);
             cloneRepositoryIfMissing(configuration, git);
+            DefinitionChoice definition = chooseDefinition(options, definitionFolder, configuration, git);
             Provider provider = Providers.create(configuration, environment);
             errors.println(provider.describe());
-            return workerStarter.start(configuration, provider, retries, token, errors, definitionFolder);
+            return workerStarter.start(configuration, provider, retries, token, errors, definition);
         } catch (StartupException | ConfigurationException | GitException | GitHubException exception) {
             errors.println(exception.getMessage());
             return EXIT_FAILURE;
@@ -276,6 +285,43 @@ public final class Main {
             errors.println("The factory was interrupted.");
             return EXIT_FAILURE;
         }
+    }
+
+    /**
+     * A configuration, and the key paths that its worker.yaml gives.
+     *
+     * @param keysFromFile empty in the default mode
+     */
+    record LoadedConfiguration(FactoryConfiguration configuration, Set<String> keysFromFile) {
+    }
+
+    /** With --defaults, the default configuration of the repository of the current folder. Else, worker.yaml. */
+    static LoadedConfiguration readConfiguration(RunOptions options, WorkerFileFinder finder, PrintStream errors)
+            throws StartupException, ConfigurationException {
+        if (!options.defaults()) {
+            Path file = options.findConfigurationFile(finder);
+            return new LoadedConfiguration(ConfigurationLoader.load(file), ConfigurationLoader.listKeyPaths(file));
+        }
+        RepositoryName repository = finder.findRepository();
+        Path ignoredFile = finder.findDefaultConfigurationFile(repository);
+        if (Files.exists(ignoredFile)) {
+            errors.println("The worker ignores the file " + ignoredFile + ", because of the option --defaults.");
+        }
+        return new LoadedConfiguration(DefaultConfiguration.forRepository(repository, finder.home()), Set.of());
+    }
+
+    /** --definition wins. In the default mode, the default branch decides. Else, .factory of the default branch. */
+    private static DefinitionChoice chooseDefinition(RunOptions options, Optional<Path> definitionFolder,
+                                                     FactoryConfiguration configuration, Git git)
+            throws StartupException {
+        if (definitionFolder.isPresent()) {
+            return DefinitionChoice.ofFolder(definitionFolder.get());
+        }
+        if (options.defaults()) {
+            return new DefaultDefinitionChooser(git).choose(configuration.cloneDirectory(),
+                    configuration.workDirectory());
+        }
+        return DefinitionChoice.ofDefaultBranch();
     }
 
     /** Only a wrong system property is a startup failure. Another IllegalArgumentException is a defect. */
@@ -323,7 +369,7 @@ public final class Main {
 
     private static int runWorker(FactoryConfiguration configuration, Provider provider, RetrySettings retries,
                                  String token, PrintStream errors,
-                                 Optional<Path> definitionFolder)
+                                 DefinitionChoice definition)
             throws InterruptedException, StartupException {
         LiveFiles liveFiles = installLiveFiles(configuration);
         GitHubClient gitHub = new HttpGitHubClient(GITHUB_API, token, configuration.repository(), createHttpClient());
@@ -333,7 +379,9 @@ public final class Main {
         ClaudeAgentRunner agentRunner = new ClaudeAgentRunner(configuration.claude(), Clock.systemUTC(), claudeHome,
                 provider);
         Git git = new ProcessGit();
-        DefinitionSource definitions = createDefinitionSource(git, configuration, definitionFolder);
+        DefinitionSource definitions = createDefinitionSource(git, configuration, definition.folder());
+        definitions.refresh();
+        DefinitionReport.describe(definition, definitions).forEach(errors::println);
         BuildRunner buildRunner = new BuildRunner();
         LiveSessions liveSessions = createLiveSessions(configuration, provider, liveFiles);
         IssueWorkflow workflow = createWorkflow(configuration, gitHub, git, agentRunner, buildRunner,

@@ -6,14 +6,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 
-/** The arguments of the command run: --config <file> and --definition <folder>, in any order. */
-public record RunOptions(Optional<Path> configurationFile, Optional<Path> definitionFolder) {
+/**
+ * The arguments of the command run: --config <file> or --defaults, and --definition <folder>, in any order.
+ *
+ * @param defaults true with --defaults: the worker uses the default configuration and reads no worker.yaml
+ */
+public record RunOptions(Optional<Path> configurationFile, Optional<Path> definitionFolder, boolean defaults) {
 
-    public static final String USAGE = "Usage: rossumworks run [--config <file>] "
+    public static final String USAGE = "Usage: rossumworks run [--config <file> | --defaults] "
             + "[--definition <folder>]";
     private static final String COMMAND = "run";
     private static final String CONFIG_OPTION = "--config";
     private static final String DEFINITION_OPTION = "--definition";
+    private static final String DEFAULTS_OPTION = "--defaults";
     private static final String OPTION_PREFIX = "--";
 
     public static RunOptions parse(String[] arguments) throws StartupException {
@@ -22,15 +27,33 @@ public record RunOptions(Optional<Path> configurationFile, Optional<Path> defini
         }
         Optional<Path> configurationFile = Optional.empty();
         Optional<Path> definitionFolder = Optional.empty();
-        for (int index = 1; index < arguments.length; index += 2) {
+        boolean defaults = false;
+        int index = 1;
+        while (index < arguments.length) {
+            if (arguments[index].equals(DEFAULTS_OPTION)) {
+                defaults = acceptFlagOnce(defaults);
+                index += 1;
+                continue;
+            }
             Path value = Path.of(readValue(arguments, index + 1));
             switch (arguments[index]) {
                 case CONFIG_OPTION -> configurationFile = acceptOnce(configurationFile, value);
                 case DEFINITION_OPTION -> definitionFolder = acceptOnce(definitionFolder, value);
                 default -> throw new StartupException(USAGE);
             }
+            index += 2;
         }
-        return new RunOptions(configurationFile, definitionFolder);
+        if (defaults && configurationFile.isPresent()) {
+            throw new StartupException(USAGE);
+        }
+        return new RunOptions(configurationFile, definitionFolder, defaults);
+    }
+
+    private static boolean acceptFlagOnce(boolean earlier) throws StartupException {
+        if (earlier) {
+            throw new StartupException(USAGE);
+        }
+        return true;
     }
 
     /** A value that is empty or that is the next option is not a path. */

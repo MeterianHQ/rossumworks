@@ -943,6 +943,32 @@ When another person takes over the issue, their factory writes a new record with
 [More than one factory](multiple-factories.md). When the same account runs the worker on a machine without the
 definition copy, the worker blocks the issue.
 
+#### Continue with the current definition
+
+When the definition of an issue does not load, the worker blocks the issue, and the note tells you what to do.
+You have two ways to continue:
+
+- **Continue keeps the work.** Push the button Continue of the card. The worker then uses its current definition
+  for the issue, and writes the new version in the record. The state of the issue must exist in the current
+  definition. If it does not exist, the issue stays blocked, and the note tells you to use `factory:start-again`.
+- **Start again discards the work.** Add the label `factory:start-again`.
+
+Push Continue only when the current definition fits the issue. The worker does not compare the two definitions.
+For example, the current definition can have another build command or other reviews.
+
+#### An issue without a worktree on this machine
+
+An issue can come from another machine or another work folder. Then this machine has no worktree for it. When
+the issue must run an action after `prepare`, the worker makes the worktree again:
+
+- If GitHub has the branch `factory/issue-<number>`, the worker moves the issue to the start state, and makes the
+  worktree from this branch. Then it goes to the first state with `build`, and builds and reviews the change
+  again. The build removes an earlier approval, so the merge needs a new approval. A workflow without a `build`
+  state continues with the event `done` of the start state.
+- An issue that waits for the merge approval stays in its wait, and the worker runs nothing. After your approval,
+  the worker moves the issue to the start state, as above.
+- If GitHub does not have the branch, the worker blocks the issue. Add the label `factory:start-again`.
+
 With `--definition`, a pull request that changes `.factory` still ends with the event `factory-changed`, and the
 merge needs your approval. The worker does not use that `.factory`. A change of the definition folder never gives
 `factory-changed`, because the folder is not in the repository.

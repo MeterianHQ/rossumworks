@@ -30,6 +30,47 @@ class RunOptionsTest {
 
         assertThat(options.findConfigurationFile(refusingFinder())).isEqualTo(Path.of("worker.yaml"));
         assertThat(options.definitionFolder()).isEmpty();
+        assertThat(options.defaults()).isFalse();
+    }
+
+    @Test
+    void readsTheOptionDefaults() throws Main.StartupException {
+        RunOptions options = RunOptions.parse(new String[] {"run", "--defaults"});
+
+        assertThat(options.defaults()).isTrue();
+        assertThat(options.configurationFile()).isEmpty();
+        assertThat(options.definitionFolder()).isEmpty();
+    }
+
+    @Test
+    void readsTheOptionDefaultsWithTheDefinitionFolderInEachOrder() throws Main.StartupException {
+        RunOptions first = RunOptions.parse(new String[] {"run", "--defaults", "--definition", "my-factory"});
+        RunOptions second = RunOptions.parse(new String[] {"run", "--definition", "my-factory", "--defaults"});
+
+        assertThat(first.defaults()).isTrue();
+        assertThat(first.definitionFolder()).contains(Path.of("my-factory"));
+        assertThat(second.defaults()).isTrue();
+        assertThat(second.definitionFolder()).contains(Path.of("my-factory"));
+    }
+
+    @Test
+    void refusesTheOptionDefaultsWithTheOptionConfig() {
+        for (String[] arguments : List.of(new String[] {"run", "--defaults", "--config", "worker.yaml"},
+                new String[] {"run", "--config", "worker.yaml", "--defaults"})) {
+            assertThatThrownBy(() -> RunOptions.parse(arguments)).hasMessage(RunOptions.USAGE);
+        }
+    }
+
+    @Test
+    void refusesTheOptionDefaultsTwoTimes() {
+        assertThatThrownBy(() -> RunOptions.parse(new String[] {"run", "--defaults", "--defaults"}))
+                .hasMessage(RunOptions.USAGE);
+    }
+
+    @Test
+    void showsTheOptionDefaultsInTheUsage() {
+        assertThat(RunOptions.USAGE)
+                .isEqualTo("Usage: rossumworks run [--config <file> | --defaults] [--definition <folder>]");
     }
 
     @Test

@@ -10,6 +10,7 @@ import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.configuration.WorkerLimits;
 import com.meterian.factory.configuration.WebSettings;
 import com.meterian.factory.definition.BuiltInDefinition;
+import com.meterian.factory.definition.DefinitionChoice;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.events.EventsFile;
 import com.meterian.factory.events.FactoryVersion;
@@ -19,6 +20,8 @@ import com.meterian.factory.process.ProcessGroupLauncher;
 import com.meterian.factory.provider.ApiKeyProvider;
 import com.meterian.factory.provider.Provider;
 import com.meterian.factory.setup.CreateOptions;
+import com.meterian.factory.setup.DefaultConfiguration;
+import com.meterian.factory.setup.WorkerFileFinder;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.testing.FakeGitHubClient;
 import com.meterian.factory.testing.FakeLiveSessions;
@@ -59,7 +62,7 @@ class MainTest {
     private static final DefinitionLookup BUILT_IN = DefinitionLookup.builtInOnly(BuiltInDefinition.load());
     private static final String PROCESS_GROUP_PROGRAM = ProcessGroupLauncher.createForThisSystem().program();
 
-    private static final String USAGE = "Usage: rossumworks run [--config <file>] [--definition <folder>]\n"
+    private static final String USAGE = "Usage: rossumworks run [--config <file> | --defaults] [--definition <folder>]\n"
             + "       rossumworks hash-password\n"
             + "       rossumworks create [--repository owner/name]\n"
             + "       [--work-directory <path>] [--web <address:port> | --no-web]\n"
@@ -83,7 +86,7 @@ class MainTest {
                 () -> {
                     throw new AssertionError("The test reached the token");
                 },
-                (configuration, provider, retries, token, errorStream, definitionFolder) -> {
+                (configuration, provider, retries, token, errorStream, definition) -> {
                     throw new AssertionError("The test reached the worker");
                 }, createRecordingGit(new ArrayList<>()));
     }
@@ -122,7 +125,7 @@ class MainTest {
                 () -> {
                     throw new AssertionError("The test reached gh");
                 },
-                (loaded, provider, retries, token, errorStream, definitionFolder) -> {
+                (loaded, provider, retries, token, errorStream, definition) -> {
                     startedWithClone.add(loaded.cloneDirectory());
                     assertThat(clone).isDirectory();
                     return 0;
@@ -144,7 +147,7 @@ class MainTest {
                 () -> {
                     throw new AssertionError("The test reached gh");
                 },
-                (loaded, provider, retries, token, errorStream, definitionFolder) -> 0, createRecordingGit(clones));
+                (loaded, provider, retries, token, errorStream, definition) -> 0, createRecordingGit(clones));
 
         assertThat(exitCode).isZero();
         assertThat(clones).isEmpty();
@@ -177,7 +180,7 @@ class MainTest {
                     () -> {
                         throw new AssertionError("The test reached gh");
                     },
-                    (loaded, provider, retries, token, errorStream, definitionFolder) -> {
+                    (loaded, provider, retries, token, errorStream, definition) -> {
                         throw new AssertionError("The test reached the worker");
                     }, createRecordingGit(new ArrayList<>()));
 
@@ -200,7 +203,7 @@ class MainTest {
                     () -> {
                         throw new AssertionError("The test reached gh");
                     },
-                    (loaded, provider, retries, token, errorStream, definitionFolder) -> {
+                    (loaded, provider, retries, token, errorStream, definition) -> {
                         startedWith.add(retries);
                         return 0;
                     }, createRecordingGit(new ArrayList<>()));
@@ -223,7 +226,7 @@ class MainTest {
                 () -> {
                     throw new AssertionError("The test reached gh");
                 },
-                (loaded, provider, retries, token, errorStream, definitionFolder) -> {
+                (loaded, provider, retries, token, errorStream, definition) -> {
                     throw new IllegalArgumentException("A defect of the worker");
                 }, createRecordingGit(new ArrayList<>())))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("A defect of the worker");
@@ -284,7 +287,7 @@ class MainTest {
                 () -> {
                     throw new AssertionError("The test reached gh");
                 },
-                (loaded, provider, retries, token, errorStream, definitionFolder) -> {
+                (loaded, provider, retries, token, errorStream, definition) -> {
                     started.add(provider);
                     return 0;
                 }, createRecordingGit(new ArrayList<>()));
@@ -303,7 +306,7 @@ class MainTest {
                 () -> {
                     throw new AssertionError("The test reached gh");
                 },
-                (loaded, provider, retries, token, errorStream, definitionFolder) -> 0,
+                (loaded, provider, retries, token, errorStream, definition) -> 0,
                 createRecordingGit(new ArrayList<>()));
 
         assertThat(exitCode).isZero();
@@ -315,7 +318,7 @@ class MainTest {
     void givesTheDefinitionFolderToTheWorker() throws IOException {
         Path configuration = writeConfiguration("claude");
         Path folder = Files.createDirectories(temporaryDirectory.resolve("definition"));
-        List<Optional<Path>> startedWithFolder = new ArrayList<>();
+        List<DefinitionChoice> startedWithFolder = new ArrayList<>();
 
         int exitCode = Main.run(new String[] {"run", "--config", configuration.toString(), "--definition",
                         folder.toString()},
@@ -323,13 +326,13 @@ class MainTest {
                 () -> {
                     throw new AssertionError("The test reached gh");
                 },
-                (loaded, provider, retries, token, errorStream, definitionFolder) -> {
-                    startedWithFolder.add(definitionFolder);
+                (loaded, provider, retries, token, errorStream, definition) -> {
+                    startedWithFolder.add(definition);
                     return Main.EXIT_SUCCESS;
                 }, createRecordingGit(new ArrayList<>()));
 
         assertThat(exitCode).isEqualTo(Main.EXIT_SUCCESS);
-        assertThat(startedWithFolder).containsExactly(Optional.of(folder.toAbsolutePath()));
+        assertThat(startedWithFolder).containsExactly(DefinitionChoice.ofFolder(folder.toAbsolutePath()));
     }
 
     @Test
@@ -344,7 +347,7 @@ class MainTest {
                 () -> {
                     throw new AssertionError("The test reached gh");
                 },
-                (loaded, provider, retries, token, errorStream, definitionFolder) -> {
+                (loaded, provider, retries, token, errorStream, definition) -> {
                     throw new AssertionError("The test reached the worker");
                 }, createRecordingGit(clones));
 
@@ -625,6 +628,39 @@ class MainTest {
     }
 
     @Test
+    void startsThePageOnAFreePortAboveTheLimit() throws Exception {
+        WebServer server = startPageOnFreePort();
+        try {
+            assertThat(server.port()).isGreaterThan(1024);
+            assertThat(errorText()).contains("The web page is at http://127.0.0.1:" + server.port() + "/");
+        } finally {
+            server.stop();
+        }
+    }
+
+    @Test
+    void givesTwoFreePortsToTwoPages() throws Exception {
+        WebServer first = startPageOnFreePort();
+        WebServer second = startPageOnFreePort();
+        try {
+            assertThat(first.port()).isNotEqualTo(second.port());
+        } finally {
+            first.stop();
+            second.stop();
+        }
+    }
+
+    private WebServer startPageOnFreePort() throws Exception {
+        WebSettings settings = new WebSettings("127.0.0.1", WebSettings.FREE_PORT, Optional.empty());
+        FactoryConfiguration configuration = configuration(Optional.of(settings));
+        WebServer server = Main.createWebServer(configuration, Main.SharedState.create(configuration),
+                new FakeLiveSessions(), true, Main.createLabelWriter(new FakeGitHubClient()), BUILT_IN,
+                Optional::empty, () -> 0, () -> 0, () -> { }, temporaryDirectory.resolve("claude-home")).orElseThrow();
+        Main.startWebServer(server, settings, errors);
+        return server;
+    }
+
+    @Test
     void aPortInUseStopsTheStart() throws Exception {
         try (ServerSocket occupied = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             int port = occupied.getLocalPort();
@@ -680,5 +716,145 @@ class MainTest {
                 HttpResponse.BodyHandlers.ofString());
         String setCookie = login.headers().firstValue("Set-Cookie").orElseThrow();
         return setCookie.substring(0, setCookie.indexOf(';'));
+    }
+
+    private static final RepositoryName DEFAULT_MODE_REPOSITORY = new RepositoryName("octocat", "hello-world");
+
+    /** A git for the default mode: the default branch main has a .factory. It records each path that it checks. */
+    private static Git createDefaultModeGit(List<String> checkedPaths) {
+        return (Git) Proxy.newProxyInstance(Git.class.getClassLoader(), new Class<?>[] {Git.class},
+                (proxy, method, arguments) -> switch (method.getName()) {
+                    case "cloneRepository" -> {
+                        Files.createDirectories((Path) arguments[1]);
+                        yield null;
+                    }
+                    case "defaultBranch" -> "main";
+                    case "fetch" -> null;
+                    case "resolveCommit" -> "0123456789abcdef";
+                    case "hasPath" -> {
+                        checkedPaths.add((String) arguments[2]);
+                        yield arguments[2].equals(".factory");
+                    }
+                    default -> throw new AssertionError("The test used git." + method.getName());
+                });
+    }
+
+    private record StartedWorker(FactoryConfiguration configuration, DefinitionChoice definition) {
+    }
+
+    private int runDefaultMode(String[] arguments, Map<String, String> environment,
+                               Optional<RepositoryName> repository, List<StartedWorker> started,
+                               List<String> checkedPaths) {
+        Path home = temporaryDirectory.resolve("home");
+        return Main.run(arguments, environment, errors,
+                () -> {
+                    throw new AssertionError("The test reached gh");
+                },
+                (configuration, provider, retries, token, errorStream, definition) -> {
+                    started.add(new StartedWorker(configuration, definition));
+                    return Main.EXIT_SUCCESS;
+                }, createDefaultModeGit(checkedPaths), new WorkerFileFinder(home, () -> repository));
+    }
+
+    @Test
+    void startsWithTheDefaultConfiguration() throws IOException {
+        List<StartedWorker> started = new ArrayList<>();
+
+        int exitCode = runDefaultMode(new String[] {"run", "--defaults"}, createEnvironmentWithAllCommands(),
+                Optional.of(DEFAULT_MODE_REPOSITORY), started, new ArrayList<>());
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_SUCCESS);
+        assertThat(started).extracting(StartedWorker::configuration).containsExactly(
+                DefaultConfiguration.forRepository(DEFAULT_MODE_REPOSITORY, temporaryDirectory.resolve("home")));
+    }
+
+    @Test
+    void givesTheFactoryFolderOfTheDefaultBranchInTheDefaultMode() throws IOException {
+        List<StartedWorker> started = new ArrayList<>();
+
+        runDefaultMode(new String[] {"run", "--defaults"}, createEnvironmentWithAllCommands(),
+                Optional.of(DEFAULT_MODE_REPOSITORY), started, new ArrayList<>());
+
+        assertThat(started).extracting(StartedWorker::definition).containsExactly(DefinitionChoice.ofDefaultBranch());
+    }
+
+    @Test
+    void givesTheDefinitionFolderInTheDefaultMode() throws IOException {
+        Path folder = Files.createDirectories(temporaryDirectory.resolve("definition"));
+        List<StartedWorker> started = new ArrayList<>();
+        List<String> checkedPaths = new ArrayList<>();
+
+        runDefaultMode(new String[] {"run", "--defaults", "--definition", folder.toString()},
+                createEnvironmentWithAllCommands(), Optional.of(DEFAULT_MODE_REPOSITORY), started, checkedPaths);
+
+        assertThat(started).extracting(StartedWorker::definition)
+                .containsExactly(DefinitionChoice.ofFolder(folder.toAbsolutePath()));
+        assertThat(checkedPaths).isEmpty();
+    }
+
+    @Test
+    void ignoresTheWorkerFileInTheDefaultMode() throws IOException {
+        Path workFolder = Files.createDirectories(temporaryDirectory.resolve("home/.rossumworks/octocat-hello-world"));
+        Path workerFile = Files.writeString(workFolder.resolve("worker.yaml"), "repository: octocat/other\n");
+        List<StartedWorker> started = new ArrayList<>();
+
+        runDefaultMode(new String[] {"run", "--defaults"}, createEnvironmentWithAllCommands(),
+                Optional.of(DEFAULT_MODE_REPOSITORY), started, new ArrayList<>());
+
+        assertThat(errorText()).contains("The worker ignores the file " + workerFile
+                + ", because of the option --defaults.");
+        assertThat(started).extracting(started1 -> started1.configuration().repository())
+                .containsExactly(DEFAULT_MODE_REPOSITORY);
+    }
+
+    @Test
+    void stopsTheDefaultModeOutsideAClone() throws IOException {
+        int exitCode = runDefaultMode(new String[] {"run", "--defaults"}, createEnvironmentWithAllCommands(),
+                Optional.empty(), new ArrayList<>(), new ArrayList<>());
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_FAILURE);
+        assertThat(errorText()).contains("The current folder is not a clone of a GitHub repository.");
+    }
+
+    @Test
+    void stopsTheDefaultModeWithAnApiKey() throws IOException {
+        Map<String, String> environment = new HashMap<>(createEnvironmentWithAllCommands());
+        environment.put("ANTHROPIC_API_KEY", "sk-test");
+
+        int exitCode = runDefaultMode(new String[] {"run", "--defaults"}, environment,
+                Optional.of(DEFAULT_MODE_REPOSITORY), new ArrayList<>(), new ArrayList<>());
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_FAILURE);
+        assertThat(errorText()).contains("Remove ANTHROPIC_API_KEY: the provider is subscription. ");
+    }
+
+    @Test
+    void keepsTheMessageWithoutWorkerFileAndWithoutDefaults() throws IOException {
+        int exitCode = runDefaultMode(new String[] {"run"}, createEnvironmentWithAllCommands(),
+                Optional.of(DEFAULT_MODE_REPOSITORY), new ArrayList<>(), new ArrayList<>());
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_FAILURE);
+        assertThat(errorText()).contains("/.rossumworks/octocat-hello-world/worker.yaml does not exist. Run ")
+                .contains(" create in this folder.");
+    }
+
+    @Test
+    void printsTheConfigurationAtStart() throws IOException {
+        runDefaultMode(new String[] {"run", "--defaults"}, createEnvironmentWithAllCommands(),
+                Optional.of(DEFAULT_MODE_REPOSITORY), new ArrayList<>(), new ArrayList<>());
+
+        assertThat(errorText()).contains("The configuration of the worker:")
+                .contains("  repository: octocat/hello-world (origin remote)");
+    }
+
+    @Test
+    void printsTheSourceOfTheValuesOfTheFile() throws IOException {
+        Path configuration = writeConfiguration("claude");
+
+        Main.run(new String[] {"run", "--config", configuration.toString()}, createEnvironmentWithAllCommands(),
+                errors, () -> Optional.of("token"), (loaded, provider, retries, token, errorStream, definition) -> 0,
+                createRecordingGit(new ArrayList<>()));
+
+        assertThat(errorText()).contains("  repository: MeterianHQ/sample (worker.yaml)");
     }
 }

@@ -21,6 +21,12 @@ public record FactoryConfiguration(
     public static final List<String> DEFAULT_TERMINAL_COMMAND = List.of("gnome-terminal", "--");
 
     private static final String CLONE_FOLDER = "repository";
+    private static final String LIVE_FOLDER = "live";
+
+    /** The live folder when the configuration gives none. */
+    public static Path defaultLiveDirectory(Path workDirectory) {
+        return workDirectory.resolve(LIVE_FOLDER);
+    }
 
     public Path cloneDirectory() {
         return workDirectory.resolve(CLONE_FOLDER);

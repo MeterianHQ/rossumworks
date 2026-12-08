@@ -358,4 +358,14 @@ class ConfigurationLoaderTest {
         Files.writeString(file, content);
         return ConfigurationLoader.load(file);
     }
+
+    @Test
+    void listsTheKeyPathsOfTheFile() throws Exception {
+        Path file = java.nio.file.Files.writeString(temporaryDirectory.resolve("keys.yaml"),
+                "repository: octocat/hello-world\nwork-directory: /w\ngatekeeper-directory: /g\n"
+                        + "limits:\n  parallel-issues: 3\n");
+
+        assertThat(ConfigurationLoader.listKeyPaths(file)).containsExactlyInAnyOrder("repository",
+                "work-directory", "gatekeeper-directory", "limits", "limits.parallel-issues");
+    }
 }
