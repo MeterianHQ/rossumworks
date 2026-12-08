@@ -92,7 +92,7 @@ import java.util.concurrent.Executors;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
-/** The command line: run [--config <file>] [--definition <folder>], hash-password, or create. */
+/** The command line: run [--config <file> | --defaults] [--definition <folder>], hash-password, or create. */
 public final class Main {
 
     public static final int EXIT_SUCCESS = 0;
