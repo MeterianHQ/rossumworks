@@ -9,12 +9,11 @@ import com.meterian.factory.board.BoardUpdates;
 import com.meterian.factory.build.BuildRunner;
 import com.meterian.factory.configuration.FactoryConfiguration;
 import com.meterian.factory.definition.DefinitionLookup;
-import com.meterian.factory.definition.DefinitionVersionText;
-import com.meterian.factory.definition.StateDefinition;
 import com.meterian.factory.definition.DefinitionVersion;
+import com.meterian.factory.definition.DefinitionVersionText;
 import com.meterian.factory.definition.FactoryDefinition;
+import com.meterian.factory.definition.StateDefinition;
 import com.meterian.factory.definition.Target;
-import com.meterian.factory.definition.WorkflowDefinition;
 import com.meterian.factory.events.WorkerEvents;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.GitException;
@@ -25,8 +24,8 @@ import com.meterian.factory.github.Issue;
 import com.meterian.factory.ownership.LostIssues;
 import com.meterian.factory.ownership.OwnershipGuard;
 import com.meterian.factory.state.ActionType;
-import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.HandOver;
+import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.usage.ContextTracker;
 import com.meterian.factory.usage.PhaseGuard;
 import java.io.UncheckedIOException;
@@ -248,7 +247,7 @@ public final class IssueWorkflow {
             return continueWithTheCurrentDefinition(issue, known, exception);
         }
         if (needsTheMissingWorktree(known)) {
-            return continueFromThePushedBranch(issue, known, actionSet);
+            return continueWithoutWorktree(issue, known, actionSet);
         }
         return runActionAndCatchFailures(issue, known, actionSet);
     }
@@ -262,22 +261,38 @@ public final class IssueWorkflow {
 
     /**
      * Another machine or work folder made the worktree. The start state makes it again from the branch on GitHub,
-     * and the build and the reviews prove the change on this machine. The build withdraws an earlier approval.
+     * and the build and the reviews prove the change on this machine. An approval wait stays: after the approval,
+     * the approval action moves the issue to the start state.
      */
-    private IssueRecord continueFromThePushedBranch(Issue issue, IssueRecord record, ActionSet actionSet)
+    private IssueRecord continueWithoutWorktree(Issue issue, IssueRecord record, ActionSet actionSet)
             throws CredentialMismatchException {
         String branch = WorkspaceLayout.branch(record.issueNumber());
         if (gitHub.findBranchHead(branch).isEmpty()) {
             return onAnyStateMoves.moveToBlockTarget(record, "This machine has no worktree of the issue, and GitHub "
                     + "has no branch " + branch + ". Add the label factory:start-again.");
         }
-        WorkflowDefinition workflow = actionSet.definition().workflow();
-        StateDefinition start = workflow.state(workflow.start());
+        if (record.action().equals(Optional.of(ActionType.APPROVAL))) {
+            return runActionAndCatchFailures(issue, markApprovalWaitToContinue(record, branch), actionSet);
+        }
+        return moveToTheStartState(record, branch, actionSet);
+    }
+
+    private static IssueRecord markApprovalWaitToContinue(IssueRecord record, String branch) {
+        if (record.handOver().equals(Optional.of(HandOver.CONTINUES_PUSHED_BRANCH))) {
+            return record;
+        }
+        return record.withHandOver(HandOver.CONTINUES_PUSHED_BRANCH)
+                .withNewestNote("This machine has no worktree of the issue. After the approval, the worker makes it "
+                        + "from the branch " + branch + ", and builds and reviews the change again.");
+    }
+
+    private IssueRecord moveToTheStartState(IssueRecord record, String branch, ActionSet actionSet) {
+        FactoryDefinition definition = actionSet.definition();
         IssueRecord continuing = record.withHandOver(HandOver.CONTINUES_PUSHED_BRANCH)
-                .withMove(start.name(), start.actionType(), start.column())
                 .withNewestNote("This machine has no worktree of the issue. The worker makes it from the branch "
                         + branch + ", and builds and reviews the change again.");
-        return runActionAndCatchFailures(issue, continuing, actionSet);
+        return moveRunner.moveTo(definition, continuing, new Target.ToState(definition.workflow().start()),
+                layout.worktree(record.issueNumber()));
     }
 
     /**
@@ -295,6 +310,7 @@ public final class IssueWorkflow {
         Map<String, StateDefinition> states = current.get().definition().workflow().states();
         StateDefinition state = states.get(record.state());
         if (state == null) {
+            liveSessions.clearContinueRequest(record.issueNumber());
             return record.withNewestNote("Continue cannot use the current definition " + currentText
                     + ": it has no state " + record.state() + ". Add the label factory:start-again.");
         }

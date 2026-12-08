@@ -962,8 +962,11 @@ An issue can come from another machine or another work folder. Then this machine
 the issue must run an action after `prepare`, the worker makes the worktree again:
 
 - If GitHub has the branch `factory/issue-<number>`, the worker moves the issue to the start state, and makes the
-  worktree from this branch. Then it builds and reviews the change again. The build removes an earlier approval,
-  so the merge needs a new approval.
+  worktree from this branch. Then it goes to the first state with `build`, and builds and reviews the change
+  again. The build removes an earlier approval, so the merge needs a new approval. A workflow without a `build`
+  state continues with the event `done` of the start state.
+- An issue that waits for the merge approval stays in its wait, and the worker runs nothing. After your approval,
+  the worker moves the issue to the start state, as above.
 - If GitHub does not have the branch, the worker blocks the issue. Add the label `factory:start-again`.
 
 With `--definition`, a pull request that changes `.factory` still ends with the event `factory-changed`, and the

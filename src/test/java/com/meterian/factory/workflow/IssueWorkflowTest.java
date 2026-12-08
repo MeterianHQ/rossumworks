@@ -3329,6 +3329,7 @@ class IssueWorkflowTest {
         assertThat(record.column()).isEqualTo("blocked");
         assertThat(record.notes()).contains("Continue cannot use the current definition local:a2c19c6: it has no state "
                 + "old-state. Add the label factory:start-again.");
+        assertThat(liveSessions.isContinueRequested(ISSUE)).isFalse();
         assertThat(agent.requests()).isEmpty();
     }
 
@@ -3353,22 +3354,69 @@ class IssueWorkflowTest {
         run(clone, "worktree", "remove", "--force", worktree().toString());
     }
 
-    @Test
-    void continuesFromThePushedBranchWhenTheWorktreeIsMissing() throws Exception {
-        IssueWorkflow workflow = createWorkflow("true");
-        IssueRecord waiting = waitForApprovalOfAMediumRisk(workflow);
+    private String pushTheBranchOfTheIssue() {
         run(worktree(), "push", "-q", origin.toString(), "HEAD:refs/heads/factory/issue-7");
         String pushedCommit = git.headCommit(worktree());
         gitHub.addBranchHead("factory/issue-7", pushedCommit);
+        return pushedCommit;
+    }
+
+    @Test
+    void keepsTheApprovalWaitWhenTheWorktreeIsMissing() throws Exception {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord waiting = waitForApprovalOfAMediumRisk(workflow);
+        pushTheBranchOfTheIssue();
+        removeTheWorktree();
+        int requestsBefore = agent.requests().size();
+
+        IssueRecord record = workflow.advance(waiting.withMove("waits-for-approval",
+                Optional.of(ActionType.APPROVAL), "waits-for-you"));
+
+        assertThat(record.state()).isEqualTo("waits-for-approval");
+        assertThat(record.handOver()).contains(HandOver.CONTINUES_PUSHED_BRANCH);
+        assertThat(record.notes()).contains("This machine has no worktree of the issue. After the approval, the "
+                + "worker makes it from the branch factory/issue-7, and builds and reviews the change again.");
+        assertThat(agent.requests()).hasSize(requestsBefore);
+    }
+
+    @Test
+    void continuesFromThePushedBranchAfterTheApproval() throws Exception {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord waiting = waitForApprovalOfAMediumRisk(workflow);
+        String pushedCommit = pushTheBranchOfTheIssue();
         removeTheWorktree();
         gitHub.addLabel(ISSUE, APPROVE_LABEL);
 
-        IssueRecord record = workflow.advance(waiting);
+        IssueRecord approved = workflow.advance(waiting);
+        IssueRecord prepared = workflow.advance(approved);
 
-        assertThat(record.state()).isEqualTo("build");
-        assertThat(record.handOver()).isEmpty();
-        assertThat(record.notes()).contains("This machine has no worktree of the issue. The worker makes it from "
+        assertThat(approved.state()).isEqualTo("prepare");
+        assertThat(approved.handOver()).contains(HandOver.CONTINUES_PUSHED_BRANCH);
+        assertThat(prepared.state()).isEqualTo("build");
+        assertThat(git.headCommit(worktree())).isEqualTo(pushedCommit);
+    }
+
+    @Test
+    void movesAnActionWithoutWorktreeToTheStartState() throws Exception {
+        agent.thenChangeFile();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord inReview = advanceUntilState(workflow, queuedRecord(), "review");
+        String pushedCommit = pushTheBranchOfTheIssue();
+        removeTheWorktree();
+
+        IssueRecord moved = workflow.advance(inReview.withFailedReviewRound());
+        IssueRecord prepared = workflow.advance(moved);
+
+        assertThat(moved.state()).isEqualTo("prepare");
+        assertThat(moved.handOver()).contains(HandOver.CONTINUES_PUSHED_BRANCH);
+        assertThat(moved.failedReviewRounds()).isZero();
+        assertThat(moved.notes()).contains("This machine has no worktree of the issue. The worker makes it from "
                 + "the branch factory/issue-7, and builds and reviews the change again.");
+        assertThat(events.ofType("move")).anySatisfy(line -> {
+            assertThat(line.path("from").asText()).isEqualTo("review");
+            assertThat(line.path("to").asText()).isEqualTo("prepare");
+        });
+        assertThat(prepared.state()).isEqualTo("build");
         assertThat(git.headCommit(worktree())).isEqualTo(pushedCommit);
     }
 
