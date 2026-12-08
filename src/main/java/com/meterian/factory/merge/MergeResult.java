@@ -7,14 +7,13 @@ import java.util.Optional;
 public sealed interface MergeResult {
 
     /**
-     * The pull request is merged. The tree hash is the one that the last build checked. The note tells when
-     * the tree on the merge target after the merge is not the built tree.
+     * The pull request is merged.
+     *
+     * @param builtTreeHash the tree hash that the last build checked
+     * @param mergeCommit   the merge commit on GitHub. Empty when GitHub sends no merge commit
+     * @param note          a sentence when the tree on the merge target after the merge is not the built tree
      */
-    record Merged(String builtTreeHash, Optional<String> note) implements MergeResult {
-
-        public Merged(String builtTreeHash) {
-            this(builtTreeHash, Optional.empty());
-        }
+    record Merged(String builtTreeHash, Optional<String> mergeCommit, Optional<String> note) implements MergeResult {
     }
 
     /** The rebase changed the diff. The reviews do not apply to the new diff. */

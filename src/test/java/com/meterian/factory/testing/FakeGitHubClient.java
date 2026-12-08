@@ -42,12 +42,14 @@ public final class FakeGitHubClient implements GitHubClient {
     private final List<Integer> squashMergeCalls = new ArrayList<>();
     private final List<String> squashMergeShas = new ArrayList<>();
     private final Map<Integer, String> baseBranches = new TreeMap<>();
-    private final Map<Integer, String> mergeCommitTrees = new TreeMap<>();
+    private final Map<String, String> mergeCommitTrees = new TreeMap<>();
     private final Map<String, String> branchHeads = new TreeMap<>();
     private final Map<String, CheckRunPage> checkRunsByCommit = new TreeMap<>();
     private final List<String> checkRunReads = new ArrayList<>();
     private CheckRunPage checkRunsOfEachCommit = new CheckRunPage(0, List.of());
     private Instant checkRunsRateLimitReset;
+    private Instant mergeCommitRateLimitReset;
+    private int mergeCommitReads;
     private Integer checkRunsRefusalStatus;
     private SquashMergeSimulation squashMergeSimulation;
     private Path pullRequestRepository;
@@ -577,16 +579,36 @@ public final class FakeGitHubClient implements GitHubClient {
         }
     }
 
+    /** Only the merge commit of a simulated squash merge has a tree. */
     @Override
-    public synchronized Optional<String> mergeCommitTree(int pullRequestNumber) {
-        return Optional.ofNullable(mergeCommitTrees.get(pullRequestNumber));
+    public synchronized Optional<String> findCommitTree(String commit) {
+        return Optional.ofNullable(mergeCommitTrees.get(commit));
     }
 
     /** A merged pull request has the merge commit merge-of- and its number. */
     @Override
     public synchronized Optional<String> mergeCommit(int pullRequestNumber) {
-        return mergedPullRequests.contains(pullRequestNumber) ? Optional.of("merge-of-" + pullRequestNumber)
+        mergeCommitReads++;
+        if (mergeCommitRateLimitReset != null) {
+            Instant resetTime = mergeCommitRateLimitReset;
+            mergeCommitRateLimitReset = null;
+            throw new GitHubRateLimitException("The GitHub rate limit is reached.", resetTime);
+        }
+        return mergedPullRequests.contains(pullRequestNumber) ? Optional.of(mergeCommitOf(pullRequestNumber))
                 : Optional.empty();
+    }
+
+    public synchronized int mergeCommitReads() {
+        return mergeCommitReads;
+    }
+
+    /** The next read of the merge commit throws a GitHubRateLimitException with this reset time. */
+    public synchronized void refuseTheNextMergeCommitReadWithTheRateLimit(Instant resetTime) {
+        mergeCommitRateLimitReset = resetTime;
+    }
+
+    public static String mergeCommitOf(int pullRequestNumber) {
+        return "merge-of-" + pullRequestNumber;
     }
 
     /** Without a simulation, a merge always succeeds and leaves the origin as it is. */
@@ -595,7 +617,7 @@ public final class FakeGitHubClient implements GitHubClient {
             return true;
         }
         Optional<String> tree = squashMergeSimulation.squashMerge(headCommit, baseBranches.get(pullRequestNumber));
-        tree.ifPresent(mergedTree -> mergeCommitTrees.put(pullRequestNumber, mergedTree));
+        tree.ifPresent(mergedTree -> mergeCommitTrees.put(mergeCommitOf(pullRequestNumber), mergedTree));
         return tree.isPresent();
     }
 }

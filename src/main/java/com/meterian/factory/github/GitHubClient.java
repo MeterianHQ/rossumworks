@@ -61,8 +61,8 @@ public interface GitHubClient {
     /** Returns the commit hash of the head of the pull request on GitHub. */
     String pullRequestHead(int pullRequestNumber);
 
-    /** Returns the tree hash of the merge commit of a merged pull request. Empty when GitHub has no merge commit. */
-    Optional<String> mergeCommitTree(int pullRequestNumber);
+    /** Returns the tree hash of the commit. Empty when GitHub sends no tree. */
+    Optional<String> findCommitTree(String commit);
 
     /** Returns the commit hash of the merge commit of a merged pull request. Empty when GitHub has no merge commit. */
     Optional<String> mergeCommit(int pullRequestNumber);

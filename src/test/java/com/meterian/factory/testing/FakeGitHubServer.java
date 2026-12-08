@@ -230,7 +230,7 @@ public final class FakeGitHubServer implements AutoCloseable {
             return ok(toCheckRunsJson(gitHub.checkRuns(matcher.group(1))));
         }
         if ((matcher = MERGE_COMMIT.matcher(route)).matches()) {
-            return gitHub.mergeCommitTree(number(matcher))
+            return gitHub.findCommitTree(FakeGitHubClient.mergeCommitOf(number(matcher)))
                     .map(tree -> ok(mapper.createObjectNode().set("tree", mapper.createObjectNode().put("sha", tree))))
                     .orElseGet(this::notFound);
         }
@@ -382,8 +382,8 @@ public final class FakeGitHubServer implements AutoCloseable {
         int number = pullRequest.number();
         ObjectNode json = toPullRequestJson(pullRequest).put("merged", gitHub.isMerged(number));
         ((ObjectNode) json.get("head")).put("sha", gitHub.pullRequestHead(number));
-        if (gitHub.mergeCommitTree(number).isPresent()) {
-            json.put("merge_commit_sha", "merge-of-" + number);
+        if (gitHub.findCommitTree(FakeGitHubClient.mergeCommitOf(number)).isPresent()) {
+            json.put("merge_commit_sha", FakeGitHubClient.mergeCommitOf(number));
         } else {
             json.putNull("merge_commit_sha");
         }
