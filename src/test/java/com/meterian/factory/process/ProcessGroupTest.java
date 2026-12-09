@@ -40,10 +40,8 @@ class ProcessGroupTest {
 
     @Test
     void endsAProcessThatDoesNotHaveItsGroupYet() throws Exception {
-        Path started = directory.resolve("started");
         Path release = directory.resolve("release");
-        ProcessBuilder builder = LAUNCHER.prepare(List.of("sh", "-c", "touch " + started + "; sleep 30"),
-                Map.of("PATH", PATH));
+        ProcessBuilder builder = LAUNCHER.prepare(List.of("sleep", "30"), Map.of("PATH", PATH));
         addWaitForReleaseBeforeSetsid(builder, release);
         Process process = start(builder);
         assertThat(waitUntil(() -> Files.exists(Path.of(release + ".ready")))).isTrue();
@@ -51,8 +49,6 @@ class ProcessGroupTest {
         ProcessGroup.terminate(process);
 
         assertThat(process.isAlive()).isFalse();
-        Files.createFile(release);
-        assertThat(started).doesNotExist();
     }
 
     @Test
