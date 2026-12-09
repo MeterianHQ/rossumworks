@@ -2,8 +2,14 @@ package com.meterian.factory.process;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 
-/** Ends all processes of a process group: TERM first, then KILL after a grace time. */
+/**
+ * Ends a process that ProcessGroupLauncher starts, with all processes of its process group: TERM first, then KILL
+ * after a grace time. The process makes its group only when it calls setsid. Before that moment, a signal to the
+ * group finds no group, so the process and its descendants get KILL directly.
+ */
 public final class ProcessGroup {
 
     private static final System.Logger LOGGER = System.getLogger(ProcessGroup.class.getName());
@@ -13,7 +19,31 @@ public final class ProcessGroup {
     private ProcessGroup() {
     }
 
-    public static void terminate(long groupId) {
+    public static void terminate(Process process) {
+        long groupId = process.pid();
+        if (!isAlive(groupId) && process.isAlive()) {
+            killProcessWithoutGroup(process);
+        }
+        terminateGroup(groupId);
+    }
+
+    /** After KILL, the process cannot make its group. terminateGroup ends a group that it made before the KILL. */
+    private static void killProcessWithoutGroup(Process process) {
+        List<ProcessHandle> descendants = process.descendants().toList();
+        process.destroyForcibly();
+        descendants.forEach(ProcessHandle::destroyForcibly);
+        waitForExit(process);
+    }
+
+    private static void waitForExit(Process process) {
+        try {
+            process.waitFor(GRACE.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void terminateGroup(long groupId) {
         signal("-TERM", groupId);
         waitUntilEmpty(groupId);
         if (isAlive(groupId)) {

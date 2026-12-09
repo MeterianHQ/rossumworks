@@ -209,7 +209,7 @@ public final class ClaudeAgentRunner implements AgentRunner {
             if (process == null || !ended.compareAndSet(false, true)) {
                 return;
             }
-            ProcessGroup.terminate(process.pid());
+            ProcessGroup.terminate(process);
         }
     }
 }
