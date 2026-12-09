@@ -47,7 +47,7 @@ final class RunningBuilds {
             }
             stoppedWorktrees.add(toKey(worktree));
         }
-        ProcessGroup.terminate(process.pid());
+        ProcessGroup.terminate(process);
     }
 
     void stopAll() {

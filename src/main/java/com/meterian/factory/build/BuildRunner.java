@@ -91,7 +91,7 @@ public final class BuildRunner {
 
     private void endProcessGroup(Process process) {
         boolean wasInterrupted = Thread.interrupted();
-        ProcessGroup.terminate(process.pid());
+        ProcessGroup.terminate(process);
         if (wasInterrupted) {
             Thread.currentThread().interrupt();
         }
