@@ -81,7 +81,8 @@ The new factory keeps some waits of the earlier factory:
 A wait keeps the card on the board, so it holds a slot. See [Configuration](configuration.md). When no slot is
 free, the takeover waits, and the poll tries again later. The board shows the card with the note "The work of
 the earlier owner waits for a free slot of parallel-issues." The new factory writes no status comment
-before the takeover. A takeover into the start state or into the block state needs no slot.
+before the takeover. The board shows a new branch head or a new pull request of the waiting card within 10 polls.
+A takeover into the start state or into the block state needs no slot.
 
 A status comment of an account that was never an assignee of the issue never sets the state. A factory that
 gets an issue back continues as a new factory. This is also true when the factory was off while the issue had

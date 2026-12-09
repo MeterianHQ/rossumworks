@@ -36,6 +36,7 @@ import com.meterian.factory.definition.LocalVersion;
 import com.meterian.factory.github.GitHubException;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.github.IssueComment;
+import com.meterian.factory.github.PullRequest;
 import com.meterian.factory.ownership.GitHubOwnershipGuard;
 import com.meterian.factory.ownership.LostIssues;
 import com.meterian.factory.ownership.OwnershipGuard;
@@ -1994,6 +1995,23 @@ class WorkerTest {
         assertThat(readRecord(ISSUE)).isEmpty();
         assertThat(findCard(board, ISSUE).orElseThrow().record().newestNote())
                 .contains("The work of the earlier owner waits for a free slot of parallel-issues.");
+    }
+
+    @Test
+    void aTakeOverThatWaitsForASlotShowsAPullRequestThatOpensLater() {
+        gitHub.removeLabel(ISSUE, FACTORY_LABEL);
+        writeAWaitForTheApprovalOnTheOtherIssue();
+        writeATakeOverOfAWaitForTheApproval();
+        Worker worker = createWorker(new FakeAgentRunner(), 1);
+        worker.pollOnce();
+        PullRequest pullRequest = gitHub.createPullRequest(WorkspaceLayout.branch(ISSUE), "main", "Alice", "");
+
+        for (int poll = 0; poll < WaitingTakeOvers.POLLS_FOR_ONE_PREPARATION; poll++) {
+            worker.pollOnce();
+        }
+
+        assertThat(readRecord(ISSUE)).isEmpty();
+        assertThat(findCard(board, ISSUE).orElseThrow().record().pullRequestNumber()).contains(pullRequest.number());
     }
 
     @Test
