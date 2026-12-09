@@ -109,6 +109,7 @@ public final class Worker {
     private final WorkerMove workerMove;
     private final AtomicBoolean stopReported = new AtomicBoolean();
     private final PollSlotChecks pollSlotChecks = new PollSlotChecks();
+    private final WaitingTakeOvers waitingTakeOvers = new WaitingTakeOvers();
     private volatile boolean credentialMismatchFound;
     private boolean labelsEnsured;
 
@@ -165,11 +166,12 @@ public final class Worker {
             List<IssueRecord> startable = new ArrayList<>();
             List<Issue> labeledIssues = readLabeledIssues();
             cardSlots.forgetAllExcept(numbersOf(labeledIssues));
+            waitingTakeOvers.forgetAllExcept(numbersOf(labeledIssues));
             List<Issue> ownedIssues = claimOwnedIssues(labeledIssues);
             board.recordPoll(ownedIssues);
             Set<Integer> earlierLiveIssues = liveSessionSlots.startPoll();
             checkIssues(ownedIssues, startable);
-            checkIssues(pollSlotChecks.finishChecks(), startable);
+            checkDeferredIssues(pollSlotChecks.finishChecks(), startable);
             liveSessionSlots.finishPoll(earlierLiveIssues, liveSessions::isOpen);
             startIssues(orderForTheSlots(startable, earlierLiveIssues));
         } catch (GitHubException exception) {
@@ -185,6 +187,14 @@ public final class Worker {
         for (Issue issue : issues) {
             verifyEnoughRequestsRemain();
             checkIssue(issue).ifPresent(startable::add);
+        }
+    }
+
+    private void checkDeferredIssues(List<PollSlotChecks.DeferredCheck> deferredChecks,
+                                     List<IssueRecord> startable) {
+        for (PollSlotChecks.DeferredCheck deferredCheck : deferredChecks) {
+            verifyEnoughRequestsRemain();
+            checkDeferredIssue(deferredCheck).ifPresent(startable::add);
         }
     }
 
@@ -434,7 +444,13 @@ public final class Worker {
     }
 
     private Optional<IssueRecord> checkIssue(Issue issue) {
-        return checkOneIssue(issue, () -> findStartableRecord(issue));
+        return checkOneIssue(issue, () -> findStartableRecord(issue, () -> gitHub.comments(issue.number())));
+    }
+
+    /** The first check of the issue did no change, so its comments are still the current comments. */
+    private Optional<IssueRecord> checkDeferredIssue(PollSlotChecks.DeferredCheck deferredCheck) {
+        Issue issue = deferredCheck.issue();
+        return checkOneIssue(issue, () -> findStartableRecord(issue, deferredCheck::comments));
     }
 
     /** A failure keeps the issue out of work for this poll only. The next issue still gets its check. */
@@ -455,8 +471,12 @@ public final class Worker {
         }
     }
 
-    /** The factory does not check who added a request label, so each request label counts. */
-    private Optional<IssueRecord> findStartableRecord(Issue issue) {
+    /**
+     * The factory does not check who added a request label, so each request label counts.
+     *
+     * @param readComments gives the comments of the issue, from GitHub or from the first check of the poll
+     */
+    private Optional<IssueRecord> findStartableRecord(Issue issue, Supplier<List<IssueComment>> readComments) {
         int issueNumber = issue.number();
         if (isBlockInProgress(issueNumber) || isReleaseInProgress(issueNumber)) {
             return Optional.empty();
@@ -472,7 +492,7 @@ public final class Worker {
             }
             return Optional.empty();
         }
-        List<IssueComment> comments = gitHub.comments(issueNumber);
+        List<IssueComment> comments = readComments.get();
         if (StatusComment.hasBrokenRecord(comments, workerLogin)) {
             blockBrokenRecord(issue);
             return Optional.empty();
@@ -483,7 +503,7 @@ public final class Worker {
         IssueRecord record;
         if (isTakeOverNeeded(ownRecord, newerRecordOfAnotherOwner)) {
             if (!pollSlotChecks.areAllCardsChecked()) {
-                return deferToTheEndOfTheChecks(issue);
+                return deferToTheEndOfTheChecks(issue, comments);
             }
             Optional<IssueRecord> takenOver = takeOver(issue, newerRecordOfAnotherOwner.or(() -> ownRecord));
             if (takenOver.isEmpty()) {
@@ -496,7 +516,7 @@ public final class Worker {
             record = ownRecord.get();
         }
         if (EnterRequests.isRequested(issue) && mayOpenANewSession(record) && !pollSlotChecks.areAllCardsChecked()) {
-            return deferToTheEndOfTheChecks(issue);
+            return deferToTheEndOfTheChecks(issue, comments);
         }
         IssueRecord afterStartAgain = StartAgainRequests.isRequested(issue)
                 ? startAgainRequests.startAgain(issue, record) : record;
@@ -512,8 +532,8 @@ public final class Worker {
     }
 
     /** The deferral comes before any change, so the second check of the issue does each change one time only. */
-    private Optional<IssueRecord> deferToTheEndOfTheChecks(Issue issue) {
-        pollSlotChecks.deferToTheEndOfTheChecks(issue);
+    private Optional<IssueRecord> deferToTheEndOfTheChecks(Issue issue, List<IssueComment> comments) {
+        pollSlotChecks.deferToTheEndOfTheChecks(issue, comments);
         return Optional.empty();
     }
 
@@ -564,16 +584,32 @@ public final class Worker {
      * again.
      */
     private Optional<IssueRecord> takeOver(Issue issue, Optional<IssueRecord> earlierRecord) {
-        Optional<IssueRecord> prepared = createQueuedRecord(issue.number())
-                .map(queued -> ownershipTakeover.prepare(issue, queued, earlierRecord));
-        if (prepared.isEmpty()) {
+        Optional<IssueRecord> queued = createQueuedRecord(issue.number());
+        if (queued.isEmpty()) {
             return Optional.empty();
         }
-        if (cardSlots.holdsASlot(prepared.get()) && !mayTakeANewSlot(issue.number())) {
-            showTheTakeOverThatWaits(issue, prepared.get());
+        Optional<IssueRecord> stillWaiting = findTheTakeOverThatStillWaits(queued.get(), earlierRecord);
+        if (stillWaiting.isPresent()) {
+            showTheTakeOverThatWaits(issue, stillWaiting.get());
             return Optional.empty();
         }
-        return Optional.of(ownershipTakeover.publish(issue, prepared.get()));
+        IssueRecord prepared = ownershipTakeover.prepare(issue, queued.get(), earlierRecord);
+        if (cardSlots.holdsASlot(prepared) && !mayTakeANewSlot(issue.number())) {
+            waitingTakeOvers.remember(queued.get(), earlierRecord, prepared);
+            showTheTakeOverThatWaits(issue, prepared);
+            return Optional.empty();
+        }
+        waitingTakeOvers.forget(issue.number());
+        return Optional.of(ownershipTakeover.publish(issue, prepared));
+    }
+
+    /** Without a free slot, a takeover that waits needs no new preparation, so it sends no GitHub request. */
+    private Optional<IssueRecord> findTheTakeOverThatStillWaits(IssueRecord queued,
+                                                                Optional<IssueRecord> earlierRecord) {
+        if (mayTakeANewSlot(queued.issueNumber())) {
+            return Optional.empty();
+        }
+        return waitingTakeOvers.find(queued, earlierRecord);
     }
 
     /** The board shows the card with a note. GitHub gets no record of the worker before the takeover. */
