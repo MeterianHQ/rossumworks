@@ -1424,6 +1424,36 @@ class WorkerTest {
     }
 
     @Test
+    void aLiveSessionWhoseStateTheWorkerCannotReadKeepsItsSlotAndThePollContinues() throws InterruptedException {
+        enterTheWaitingIssue();
+        addLabeledIssue(OTHER_ISSUE);
+        liveSessions.failEveryIsOpenOf(ISSUE);
+        Worker worker = createWorker(
+                new FakeAgentRunner().thenChangeFile().thenApproveAllReviews().thenAssessRisk("medium", true), 2);
+        List<String> logLines = new CopyOnWriteArrayList<>();
+        Handler logHandler = collectLogLines(logLines);
+        WORKER_LOGGER.addHandler(logHandler);
+        WORKER_LOGGER.setLevel(Level.ALL);
+        try {
+            worker.pollOnce();
+            waitForTheLoops();
+            worker.pollOnce();
+        } finally {
+            WORKER_LOGGER.removeHandler(logHandler);
+            WORKER_LOGGER.setLevel(Level.OFF);
+        }
+
+        assertThat(readRecord(OTHER_ISSUE).orElseThrow().state()).isEqualTo("waits-for-approval");
+        assertThat(readLiveLink()).contains("https://claude.ai/code/session_test" + ISSUE);
+        assertThat(worker.countRunningWork()).isEqualTo(1);
+        assertThat(worker.countUsedSlots()).isEqualTo(2);
+        assertThat(logLines).anySatisfy(line -> assertThat(line)
+                .contains("#" + ISSUE + ", so it keeps its slot")
+                .contains("tmux cannot read the session of issue " + ISSUE));
+        assertThat(logLines).noneSatisfy(line -> assertThat(line).contains("failed"));
+    }
+
+    @Test
     void anEndedLiveSessionIsNotRunningWork() throws InterruptedException {
         Worker worker = enterTheWaitingIssue();
         liveSessions.endSession(ISSUE);

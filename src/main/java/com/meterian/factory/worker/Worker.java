@@ -178,7 +178,7 @@ public final class Worker {
             Set<Integer> earlierLiveIssues = liveSessionSlots.startPoll();
             checkIssues(ownedIssues, startable);
             checkDeferredIssues(pollSlotChecks.finishChecks(), startable);
-            liveSessionSlots.finishPoll(earlierLiveIssues, liveSessions::isOpen);
+            liveSessionSlots.finishPoll(earlierLiveIssues, liveRecordCheck::isSessionOpen);
             startIssues(orderForTheSlots(startable, earlierLiveIssues));
         } catch (GitHubException exception) {
             logGitHubFailure("The poll", exception);

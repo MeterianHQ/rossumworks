@@ -21,6 +21,7 @@ public final class FakeLiveSessions implements LiveSessions {
     private final Set<Integer> openIssues = ConcurrentHashMap.newKeySet();
     private final Set<Integer> continueRequests = ConcurrentHashMap.newKeySet();
     private final List<Integer> openedTerminals = new CopyOnWriteArrayList<>();
+    private final Set<Integer> issuesWithAFailingIsOpen = ConcurrentHashMap.newKeySet();
     private volatile LiveSessionException terminalFailure;
     private volatile boolean failsTheNextOpen;
     private volatile boolean failsTheNextClose;
@@ -47,6 +48,9 @@ public final class FakeLiveSessions implements LiveSessions {
 
     @Override
     public boolean isOpen(int issueNumber) {
+        if (issuesWithAFailingIsOpen.contains(issueNumber)) {
+            throw new IllegalStateException("tmux cannot read the session of issue " + issueNumber);
+        }
         return openIssues.contains(issueNumber);
     }
 
@@ -138,5 +142,10 @@ public final class FakeLiveSessions implements LiveSessions {
 
     public void failTheNextClose() {
         failsTheNextClose = true;
+    }
+
+    /** Every isOpen of the issue throws, as tmux does when it cannot run. */
+    public void failEveryIsOpenOf(int issueNumber) {
+        issuesWithAFailingIsOpen.add(issueNumber);
     }
 }
