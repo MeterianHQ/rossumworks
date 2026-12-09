@@ -347,7 +347,7 @@ public final class IssueWorkflow {
         try {
             return runAction(issue, record, actionSet, layout.worktree(record.issueNumber()));
         } catch (PhaseRefusedException refused) {
-            return record;
+            return restoreKeptRecordOnGitHub(issue, record);
         } catch (GitException | UncheckedIOException exception) {
             return failAction(actionSet.definition(), record, "An action failed: " + exception.getMessage(),
                     exception);
@@ -355,6 +355,14 @@ public final class IssueWorkflow {
             return failAction(actionSet.definition(), record, "The agent session failed: " + exception.getMessage(),
                     exception);
         }
+    }
+
+    /**
+     * The refused action can publish a later record, for example the start of a review round. The workflow does not
+     * know which record is on GitHub, so it always writes the kept record.
+     */
+    private IssueRecord restoreKeptRecordOnGitHub(Issue issue, IssueRecord record) {
+        return services.statusPublisher().publish(issue, null, record);
     }
 
     /**

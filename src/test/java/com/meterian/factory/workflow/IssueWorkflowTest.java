@@ -1210,6 +1210,20 @@ class IssueWorkflowTest {
     }
 
     @Test
+    void aRefusedReviewSessionPutsTheKeptRecordBackOnGitHub() throws Exception {
+        agent.thenChangeFile().thenApproveReviewAnd(request -> agent.refuseNewPhases());
+        DefinitionLookup definitions = DefinitionLookup.builtInOnly(loadBuiltInWithSecurityAndStyleReviews());
+        IssueWorkflow workflow = createWorkflow("true", definitions);
+        IssueRecord ready = advanceUntilState(workflow, queuedRecord(), "review");
+
+        IssueRecord record = workflow.advance(ready);
+
+        assertThat(agent.requests()).hasSize(2);
+        assertThat(record).isEqualTo(ready);
+        assertThat(readRecordFromGitHub()).isEqualTo(record);
+    }
+
+    @Test
     void aFailedWriteAfterAReviewDoesNotStopTheRound() throws Exception {
         agent.thenChangeFile().thenApproveReviewAnd(request -> gitHub.failTheNextCommentEdit()).thenApproveReview();
         DefinitionLookup definitions = DefinitionLookup.builtInOnly(loadBuiltInWithSecurityAndStyleReviews());
@@ -2498,7 +2512,7 @@ class IssueWorkflowTest {
 
         assertThat(record).isEqualTo(prepared);
         assertThat(record.agentSessionStarted()).isFalse();
-        assertThat(readRecordFromGitHub().agentSessionStarted()).isFalse();
+        assertThat(readRecordFromGitHub()).isEqualTo(record);
         assertThat(readRecordFromGitHub().column()).isEqualTo("in-progress");
         assertThat(gitHub.editedBodies()).noneMatch(body -> body.contains("Blocked"));
     }
