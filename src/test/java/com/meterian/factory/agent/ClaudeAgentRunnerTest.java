@@ -112,6 +112,21 @@ class ClaudeAgentRunnerTest {
     }
 
     @Test
+    void stopPhaseAtTheStartOfTheSessionEndsTheProcessAndItsChild() throws Exception {
+        ClaudeAgentRunner runner = runnerFor("success.jsonl", Map.of("FAKE_CLAUDE_SLEEP", "30",
+                "FAKE_CLAUDE_BACKGROUND_CHILD", "1"), System.getenv());
+        CompletableFuture<SessionReport> run = startInBackground(runner, 7);
+        assertThat(waitUntilChildPidIsWritten()).isTrue();
+
+        runner.stopPhase(7);
+
+        SessionReport report = run.get(5, TimeUnit.SECONDS);
+        assertThat(report.success()).isFalse();
+        assertThat(report.stopped()).isTrue();
+        assertThat(waitUntilDead(readChildPid())).isTrue();
+    }
+
+    @Test
     void endsAnOrphanThatKeepsTheOutputOpenAfterTheParentExits() throws Exception {
         ClaudeAgentRunner runner = runnerFor("success.jsonl", Map.of("FAKE_CLAUDE_SLEEP", "2",
                 "FAKE_CLAUDE_BACKGROUND_CHILD", "1"), System.getenv());
@@ -258,6 +273,19 @@ class ClaudeAgentRunnerTest {
 
     private long readChildPid() throws IOException {
         return Long.parseLong(Files.readString(directory.resolve("child.pid")).trim());
+    }
+
+    /** The fake claude writes the ID of its child before its first output line. */
+    private boolean waitUntilChildPidIsWritten() throws IOException, InterruptedException {
+        Path childPidFile = directory.resolve("child.pid");
+        long deadline = System.nanoTime() + LIMIT.toNanos();
+        while (!Files.exists(childPidFile) || Files.readString(childPidFile).isBlank()) {
+            if (System.nanoTime() > deadline) {
+                return false;
+            }
+            Thread.sleep(20);
+        }
+        return true;
     }
 
     private boolean waitUntilDead(long pid) throws InterruptedException {
