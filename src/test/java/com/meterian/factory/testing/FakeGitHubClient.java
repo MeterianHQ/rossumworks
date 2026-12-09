@@ -72,6 +72,7 @@ public final class FakeGitHubClient implements GitHubClient {
     private final List<String> editedBodies = new ArrayList<>();
     private final List<String> editedPullRequestBodies = new ArrayList<>();
     private final List<String> removedLabels = new ArrayList<>();
+    private final List<String> removeLabelRequests = new ArrayList<>();
     private RuntimeException removeLabelFailureAfterTheMerge;
     private RuntimeException nextRemoveLabelFailure;
     private boolean failsTheNextIssueList;
@@ -290,6 +291,14 @@ public final class FakeGitHubClient implements GitHubClient {
         return List.copyOf(removedLabels);
     }
 
+    /**
+     * Each label that a removeLabel request named, in order. GitHub gets the request also when the issue does
+     * not have the label.
+     */
+    public synchronized List<String> removeLabelRequests() {
+        return List.copyOf(removeLabelRequests);
+    }
+
     /** The next removeLabel throws a GitHubException. */
     public synchronized void failTheNextRemoveLabel() {
         nextRemoveLabelFailure = new GitHubException("GitHub answered 502 for DELETE /labels");
@@ -422,6 +431,7 @@ public final class FakeGitHubClient implements GitHubClient {
 
     @Override
     public synchronized void removeLabel(int issueNumber, String label) {
+        removeLabelRequests.add(label);
         if (nextRemoveLabelFailure != null) {
             RuntimeException failure = nextRemoveLabelFailure;
             nextRemoveLabelFailure = null;

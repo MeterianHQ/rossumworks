@@ -27,6 +27,8 @@ import com.meterian.factory.git.Git;
 import com.meterian.factory.git.ProcessGit;
 import com.meterian.factory.definition.DefinitionCopies;
 import com.meterian.factory.definition.DefinitionSource;
+import com.meterian.factory.definition.DefinitionVersion;
+import com.meterian.factory.definition.FactoryDefinition;
 import com.meterian.factory.definition.FolderDefinitionVersions;
 import com.meterian.factory.definition.FolderHash;
 import com.meterian.factory.definition.GitDefinitionVersions;
@@ -100,6 +102,8 @@ class WorkerTest {
             "An action after the merge failed: java.lang.IllegalStateException. The change is merged.";
     private static final String BROKEN_RECORD_NOTE =
             "The status record of the factory is broken. The factory does not work on this issue.";
+    private static final String NO_CURRENT_VERSION_NOTE =
+            "Start again has no effect: no version of .factory on the default branch loads.";
     private static final Duration TIME_BOUND = Duration.ofSeconds(30);
     private static final Map<String, Integer> LIMITS = Map.of("implement", 3, "review", 10);
     /** A static reference: the logging framework keeps only a weak reference to a logger. */
@@ -1583,6 +1587,131 @@ class WorkerTest {
         assertThat(liveSessions.openCalls()).isEmpty();
         assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(ENTER_LABEL);
         assertThat(readRecord(ISSUE).orElseThrow().column()).isEqualTo("queued");
+    }
+
+    /** Both issues run to the wait for the approval, one after the other, and the owner then blocks them. */
+    private void blockTwoIssuesAfterTheirWork() throws InterruptedException {
+        runToTheMergeApproval();
+        addLabeledIssue(OTHER_ISSUE);
+        createWorker(new FakeAgentRunner().thenChangeFile().thenApproveAllReviews().thenAssessRisk("medium", true), 2)
+                .pollOnce();
+        waitForTheLoops();
+        assertThat(readRecord(OTHER_ISSUE).orElseThrow().state()).isEqualTo("waits-for-approval");
+        gitHub.addLabel(ISSUE, BLOCK_LABEL);
+        gitHub.addLabel(OTHER_ISSUE, BLOCK_LABEL);
+        createWorker(new FakeAgentRunner(), 2).pollOnce();
+        waitForTheLoops();
+        for (int issueNumber : List.of(ISSUE, OTHER_ISSUE)) {
+            assertThat(readRecord(issueNumber).orElseThrow().column()).isEqualTo("blocked");
+            assertThat(temporaryDirectory.resolve("work").resolve("issue-" + issueNumber)).isDirectory();
+        }
+    }
+
+    /**
+     * No version of .factory on the default branch loads, so the worker has no current version. Each record keeps
+     * the definition of its own version.
+     */
+    private static final class DefinitionsWithoutACurrentVersion implements DefinitionSource {
+
+        private final DefinitionSource versionsOfTheRecords;
+
+        DefinitionsWithoutACurrentVersion(DefinitionSource versionsOfTheRecords) {
+            this.versionsOfTheRecords = versionsOfTheRecords;
+        }
+
+        @Override
+        public void refresh() {
+            versionsOfTheRecords.refresh();
+        }
+
+        @Override
+        public Optional<DefinitionVersion> current() {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<String> warning() {
+            return Optional.of("The default branch has no .factory that loads.");
+        }
+
+        @Override
+        public FactoryDefinition definitionOf(IssueRecord record) {
+            return versionsOfTheRecords.definitionOf(record);
+        }
+    }
+
+    private Worker createWorkerWithoutACurrentVersion(int parallelIssues) {
+        FactoryConfiguration configuration = createConfiguration(parallelIssues, Duration.ofSeconds(60));
+        return createWorker(new FakeAgentRunner(), configuration, board,
+                new DefinitionsWithoutACurrentVersion(createVersions(configuration)));
+    }
+
+    @Test
+    void anEnterOnABlockedCardWaitsForTheEndOfTheChecksBeforeTheStartAgain() throws InterruptedException {
+        blockTheIssueAfterItsWork();
+        gitHub.addLabel(ISSUE, START_AGAIN_LABEL);
+        gitHub.addLabel(ISSUE, ENTER_LABEL);
+        Worker worker = createWorkerWithoutACurrentVersion(1);
+
+        worker.pollOnce();
+
+        IssueRecord record = readRecord(ISSUE).orElseThrow();
+        assertThat(gitHub.removeLabelRequests()).containsOnlyOnce(START_AGAIN_LABEL);
+        assertThat(record.notes()).contains(NO_CURRENT_VERSION_NOTE);
+        assertThat(record.state()).isEqualTo("live");
+        assertThat(liveSessions.openCalls()).hasSize(1);
+    }
+
+    @Test
+    void twoEntersOnBlockedCardsWithOneFreeSlotOpenOneSession() throws InterruptedException {
+        blockTwoIssuesAfterTheirWork();
+        gitHub.addLabel(ISSUE, ENTER_LABEL);
+        gitHub.addLabel(OTHER_ISSUE, ENTER_LABEL);
+        Worker worker = createWorker(new FakeAgentRunner(), 1);
+
+        worker.pollOnce();
+
+        assertThat(liveSessions.openCalls()).extracting(FakeLiveSessions.OpenCall::issueNumber).containsExactly(ISSUE);
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("live");
+        assertThat(readRecord(OTHER_ISSUE).orElseThrow().column()).isEqualTo("blocked");
+        assertThat(gitHub.labelsOf(OTHER_ISSUE)).contains(ENTER_LABEL);
+        assertThat(worker.countUsedSlots()).isEqualTo(1);
+    }
+
+    @Test
+    void anEnterThatWaitsOpensItsSessionAtTheNextPollWithAFreeSlot() throws InterruptedException {
+        blockTwoIssuesAfterTheirWork();
+        gitHub.addLabel(ISSUE, ENTER_LABEL);
+        gitHub.addLabel(OTHER_ISSUE, ENTER_LABEL);
+        createWorker(new FakeAgentRunner(), 1).pollOnce();
+        Worker worker = createWorker(new FakeAgentRunner(), 2);
+
+        worker.pollOnce();
+
+        assertThat(liveSessions.openCalls()).extracting(FakeLiveSessions.OpenCall::issueNumber)
+                .containsExactly(ISSUE, OTHER_ISSUE);
+        assertThat(readRecord(OTHER_ISSUE).orElseThrow().state()).isEqualTo("live");
+        assertThat(gitHub.labelsOf(OTHER_ISSUE)).doesNotContain(ENTER_LABEL);
+        assertThat(worker.countUsedSlots()).isEqualTo(2);
+    }
+
+    @Test
+    void anEnterOnABlockedCardGetsTheSlotBeforeAQueuedCardWithALowerNumber() throws InterruptedException {
+        blockTheIssueAfterItsWork();
+        int queuedIssue = 3;
+        addLabeledIssue(queuedIssue);
+        gitHub.addLabel(ISSUE, ENTER_LABEL);
+        FakeAgentRunner agent = new FakeAgentRunner().thenChangeNothing();
+        Worker worker = createWorker(agent, 1);
+
+        worker.pollOnce();
+        waitForTheLoops();
+
+        assertThat(liveSessions.openCalls()).extracting(FakeLiveSessions.OpenCall::issueNumber).containsExactly(ISSUE);
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("live");
+        assertThat(agent.requests()).isEmpty();
+        assertThat(readRecord(queuedIssue).orElseThrow().column()).isEqualTo("queued");
+        assertThat(worker.countUsedSlots()).isEqualTo(1);
     }
 
     /**
