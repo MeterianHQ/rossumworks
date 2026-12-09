@@ -7,9 +7,9 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Keeps the prepared record of each takeover that waits for a free slot. Without a free slot, the next poll shows
- * this record again and does not prepare a new one, so it sends no GitHub request for the branch. Only the poll
- * thread uses this class.
+ * Keeps the prepared record of each takeover that waits for a free slot. Without a free slot, the next polls show
+ * this record again and do not prepare a new one, so they send no GitHub request for the branch. After
+ * {@link #POLLS_FOR_ONE_PREPARATION} polls, the takeover prepares a new record. Only the poll thread uses this class.
  */
 final class WaitingTakeOvers {
 
@@ -19,7 +19,10 @@ final class WaitingTakeOvers {
      */
     static final int POLLS_FOR_ONE_PREPARATION = 10;
 
-    /** The prepared record stays correct only for the same earlier record and the same definition version. */
+    /**
+     * The prepared record stays correct only for the same earlier record and the same definition version, and only
+     * for a limited count of polls: the remaining reuses.
+     */
     private record WaitingTakeOver(Optional<String> definitionVersion, Optional<IssueRecord> earlierRecord,
                                    IssueRecord prepared, int remainingReuses) {
 
@@ -40,9 +43,9 @@ final class WaitingTakeOvers {
 
     /**
      * Gives the prepared record when the takeover starts from the same earlier record and definition version, and
-     * the record has reuses that remain.
+     * the record has reuses that remain. Each record that this method gives counts as one reuse.
      */
-    Optional<IssueRecord> find(IssueRecord queued, Optional<IssueRecord> earlierRecord) {
+    Optional<IssueRecord> reusePreparedRecord(IssueRecord queued, Optional<IssueRecord> earlierRecord) {
         Optional<WaitingTakeOver> reusable = Optional.ofNullable(takeOversByIssue.get(queued.issueNumber()))
                 .filter(waiting -> waiting.definitionVersion().equals(queued.definitionVersion()))
                 .filter(waiting -> waiting.earlierRecord().equals(earlierRecord))

@@ -1981,7 +1981,7 @@ class WorkerTest {
     }
 
     @Test
-    void aTakeOverThatWaitsForASlotReadsTheBranchOneTimeOnly() {
+    void theNextPollOfATakeOverThatWaitsForASlotDoesNotReadTheBranchAgain() {
         gitHub.removeLabel(ISSUE, FACTORY_LABEL);
         writeAWaitForTheApprovalOnTheOtherIssue();
         writeATakeOverOfAWaitForTheApproval();
