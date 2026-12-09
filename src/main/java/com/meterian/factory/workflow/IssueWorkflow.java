@@ -359,10 +359,17 @@ public final class IssueWorkflow {
 
     /**
      * The refused action can publish a later record, for example the start of a review round. The workflow does not
-     * know which record is on GitHub, so it always writes the kept record.
+     * know which record is on GitHub, so it always writes the kept record. The worker stops, so a GitHub failure only
+     * writes a log line: a restart reads the record from GitHub again.
      */
     private IssueRecord restoreKeptRecordOnGitHub(Issue issue, IssueRecord record) {
-        return services.statusPublisher().publish(issue, null, record);
+        try {
+            return services.statusPublisher().publish(issue, null, record);
+        } catch (GitHubException exception) {
+            LOGGER.log(System.Logger.Level.WARNING, "The kept record of the issue #{0} is not on GitHub after a "
+                    + "refused phase: {1}", issue.number(), exception.getMessage());
+            return record;
+        }
     }
 
     /**

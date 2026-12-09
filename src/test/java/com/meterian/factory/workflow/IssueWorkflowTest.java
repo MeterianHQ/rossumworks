@@ -2518,6 +2518,19 @@ class IssueWorkflowTest {
     }
 
     @Test
+    void aRefusedPhaseReturnsTheKeptRecordWhenGitHubFailsOnThePublish() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord started = workflow.advance(queuedRecord()).withAgentSessionStarted();
+        agent.refuseNewPhases();
+        gitHub.failTheNextCommentEdit();
+
+        IssueRecord record = workflow.advance(started);
+
+        assertThat(record).isEqualTo(started);
+        assertThat(agent.requests()).isEmpty();
+    }
+
+    @Test
     void blocksWhenTheFixPromptIsMissing() throws CredentialMismatchException, IOException {
         agent.thenChangeFile();
         IssueWorkflow workflow = createWorkflow("false");
