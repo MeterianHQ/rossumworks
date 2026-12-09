@@ -27,12 +27,12 @@ final class LiveSessionSlots {
 
     /**
      * Ends the count of a poll. An earlier session that the poll did not find, for example after a failed check,
-     * keeps its slot while its session is open.
+     * keeps its slot while the predicate is true, for example while its session is open.
      */
-    void finishPoll(Set<Integer> earlierLiveIssues, IntPredicate isSessionOpen) {
+    void finishPoll(Set<Integer> earlierLiveIssues, IntPredicate keepsItsSlot) {
         Set<Integer> stillOpen = new HashSet<>();
         for (int issueNumber : earlierLiveIssues) {
-            if (isSessionOpen.test(issueNumber)) {
+            if (keepsItsSlot.test(issueNumber)) {
                 stillOpen.add(issueNumber);
             }
         }

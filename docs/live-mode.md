@@ -48,7 +48,12 @@ new issue while you talk to the agent. See [Configuration](configuration.md).
 - When tmux cannot tell if a live conversation is open, the conversation keeps its slot. The log of the worker
   tells the reason. The worker continues with the other issues.
 - When no slot is free for a `/factory:continue`, the card shows the note "The continue waits for a free slot of
-  parallel-issues". The log of the worker tells which issues hold the slots.
+  parallel-issues". The log of the worker tells which issues hold the slots. The log writes this line again only
+  when the reason changes.
+- When the factory stops or is stopped, a `/factory:continue` waits until you click **Start**. The card shows the
+  note "The continue waits for the factory: the issue continues after you click Start."
+- When you close an issue with an open live conversation, the worker closes the conversation at the next poll.
+  The closed issue then holds no slot.
 - A blocked card holds no slot. Thus `factory:enter` on a blocked card waits for a free slot. The label stays,
   and the worker opens the conversation at a later poll.
 - A card in Queued has no agent session yet. Thus an Enter on this card opens no conversation and needs no slot.

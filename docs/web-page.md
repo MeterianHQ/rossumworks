@@ -182,7 +182,8 @@ While the factory is stopping or stopped:
   status comment, and shows no card. Thus another factory can take the issue. The worker takes it at the first
   poll after **Start**, if no other factory took it first.
 - Block works at once. Enter opens the live conversation.
-- An Approve and a `/factory:continue` wait until you click **Start**.
+- An Approve and a `/factory:continue` wait until you click **Start**. After a Continue, the card shows "Continue
+  sent. The factory stops or is stopped, so the issue continues after you click Start."
 
 A stop stays after a restart of the worker. The marker file is `<work folder>/factory-stopped`. The marker
 `pick-up-paused` of an earlier version of the factory also keeps the factory stopped. **Start** removes the two

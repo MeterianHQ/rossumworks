@@ -2,6 +2,7 @@ package com.meterian.factory.web;
 
 import com.meterian.factory.agent.ContextUsage;
 import com.meterian.factory.agent.TmuxLiveSessions;
+import com.meterian.factory.board.FactoryState;
 import com.meterian.factory.board.IssueCard;
 import com.meterian.factory.state.ActionType;
 import com.meterian.factory.state.IssueRecord;
@@ -26,6 +27,8 @@ final class CardRenderer {
     private static final String BROWSER_TOOLTIP = "Opens the same conversation in a new tab of this browser.";
     private static final String GITHUB_ENTER_SENTENCE = "Enter received. The worker stops the current action,"
             + " and the link goes to a comment of the issue in a few seconds.";
+    private static final String CONTINUE_AFTER_START_SENTENCE =
+            "Continue sent. The factory stops or is stopped, so the issue continues after you click Start.";
     private static final List<PageAction> ENTER_ACTIONS = List.of(PageAction.ENTER_TERMINAL, PageAction.ENTER_BROWSER);
     private static final List<PageAction> OTHER_ACTIONS =
             List.of(PageAction.APPROVE, PageAction.BLOCK, PageAction.START_AGAIN, PageAction.CONTINUE);
@@ -103,13 +106,21 @@ final class CardRenderer {
         List<String> lines = new ArrayList<>(Arrays.stream(PageAction.values())
                 .filter(action -> action.enterPlace().isEmpty() || action.enterPlace().equals(enterPlace))
                 .filter(action -> action.isRequestPending(card, continueRequested, rememberedLabels, inBlockTarget))
-                .flatMap(action -> action.requestSentence().stream())
+                .flatMap(action -> describeRequest(action, model.factoryState()).stream())
                 .toList());
         if (enterPlace.equals(Optional.of(LivePlace.GITHUB_COMMENT))
                 && PageAction.isEnterRequestPending(card, continueRequested, rememberedLabels)) {
             lines.addFirst(GITHUB_ENTER_SENTENCE);
         }
         return lines;
+    }
+
+    /** The factory starts no issue while it stops or is stopped, so a continue then waits for Start. */
+    private static Optional<String> describeRequest(PageAction action, FactoryState factoryState) {
+        if (action == PageAction.CONTINUE && factoryState != FactoryState.RUNNING) {
+            return Optional.of(CONTINUE_AFTER_START_SENTENCE);
+        }
+        return action.requestSentence();
     }
 
     /** A request of the page replaces the reason of the wait, so that the owner sees that the click arrived. */
