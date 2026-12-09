@@ -47,7 +47,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -107,7 +106,10 @@ public final class Worker {
     private final CardSlots cardSlots;
     private final WorkerEvents events;
     private final WorkerMove workerMove;
-    private final AtomicBoolean stopReported = new AtomicBoolean();
+    /** The start and the stop lines of the worker take this lock, so that a stop line always follows its start line. */
+    private final Object startAndStopLock = new Object();
+    private boolean startReported;
+    private boolean stopReported;
     private final PollSlotChecks pollSlotChecks = new PollSlotChecks();
     private final WaitingTakeOvers waitingTakeOvers = new WaitingTakeOvers();
     private volatile boolean credentialMismatchFound;
@@ -234,7 +236,7 @@ public final class Worker {
 
     /** Polls at the poll interval, and after each early poll request, until the worker stops. */
     public void runUntilStopped() throws InterruptedException {
-        events.writeWorkerStart(FactoryVersion.current(), configuration.repository().fullName());
+        reportStartOnce();
         while (!isStopped()) {
             pollOnce();
             pollWait.awaitNextPoll();
@@ -279,9 +281,27 @@ public final class Worker {
         }
     }
 
-    /** The main thread and the shutdown hook can both stop the worker. Only the first stop writes the event. */
+    /** A worker that stops before its first poll writes no start line. */
+    private void reportStartOnce() {
+        synchronized (startAndStopLock) {
+            if (startReported || isStopped()) {
+                return;
+            }
+            startReported = true;
+            events.writeWorkerStart(FactoryVersion.current(), configuration.repository().fullName());
+        }
+    }
+
+    /**
+     * The main thread and the shutdown hook can both stop the worker. Only the first stop writes the event, and only
+     * after a start line. An issue thread that does not end in the timeout can still write a line after the stop line.
+     */
     private void reportStopOnce() {
-        if (stopReported.compareAndSet(false, true)) {
+        synchronized (startAndStopLock) {
+            if (!startReported || stopReported) {
+                return;
+            }
+            stopReported = true;
             events.writeWorkerStop(FactoryVersion.current(), configuration.repository().fullName());
         }
     }

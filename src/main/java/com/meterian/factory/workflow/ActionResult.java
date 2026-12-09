@@ -2,6 +2,8 @@ package com.meterian.factory.workflow;
 
 import com.meterian.factory.prompt.Finding;
 import com.meterian.factory.state.IssueRecord;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,7 +21,7 @@ sealed interface ActionResult {
 
         public Event {
             findings = List.copyOf(findings);
-            actionFields = Map.copyOf(actionFields);
+            actionFields = Collections.unmodifiableMap(new LinkedHashMap<>(actionFields));
         }
 
         public Event(IssueRecord record, String event, Optional<String> reason, List<Finding> findings) {
