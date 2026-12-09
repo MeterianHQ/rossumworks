@@ -2,8 +2,12 @@ package com.meterian.factory.process;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 
 /**
  * Ends a process that ProcessGroupLauncher starts, with all processes of its process group: TERM first, then KILL
@@ -15,6 +19,7 @@ public final class ProcessGroup {
     private static final System.Logger LOGGER = System.getLogger(ProcessGroup.class.getName());
     private static final Duration GRACE = Duration.ofSeconds(2);
     private static final long POLL_MILLISECONDS = 50;
+    private static final int MAXIMUM_STOP_ROUNDS = 100;
 
     private ProcessGroup() {
     }
@@ -29,10 +34,31 @@ public final class ProcessGroup {
 
     /** After KILL, the process cannot make its group. terminateGroup ends a group that it made before the KILL. */
     private static void killProcessWithoutGroup(Process process) {
-        List<ProcessHandle> descendants = process.descendants().toList();
-        process.destroyForcibly();
-        descendants.forEach(ProcessHandle::destroyForcibly);
+        List<ProcessHandle> stoppedProcesses = stopWithDescendants(process.toHandle());
+        stoppedProcesses.forEach(ProcessHandle::destroyForcibly);
         waitForExit(process);
+    }
+
+    /**
+     * Sends STOP to the process and to its descendants. A stopped process cannot start a child, so the list is
+     * complete when a new read finds no new descendant. A KILL also ends a stopped process. The limit of rounds
+     * prevents an endless loop when the STOP fails.
+     */
+    private static List<ProcessHandle> stopWithDescendants(ProcessHandle process) {
+        Set<ProcessHandle> stoppedProcesses = new LinkedHashSet<>();
+        List<ProcessHandle> newProcesses = List.of(process);
+        for (int round = 0; round < MAXIMUM_STOP_ROUNDS && !newProcesses.isEmpty(); round++) {
+            stop(newProcesses);
+            stoppedProcesses.addAll(newProcesses);
+            newProcesses = process.descendants().filter(Predicate.not(stoppedProcesses::contains)).toList();
+        }
+        stoppedProcesses.addAll(newProcesses);
+        return List.copyOf(stoppedProcesses);
+    }
+
+    private static void stop(List<ProcessHandle> processes) {
+        List<String> processIds = processes.stream().map(process -> Long.toString(process.pid())).toList();
+        signal("-STOP", processIds);
     }
 
     private static void waitForExit(Process process) {
@@ -44,10 +70,10 @@ public final class ProcessGroup {
     }
 
     private static void terminateGroup(long groupId) {
-        signal("-TERM", groupId);
+        signalGroup("-TERM", groupId);
         waitUntilEmpty(groupId);
         if (isAlive(groupId)) {
-            signal("-KILL", groupId);
+            signalGroup("-KILL", groupId);
         }
     }
 
@@ -64,12 +90,19 @@ public final class ProcessGroup {
     }
 
     private static boolean isAlive(long groupId) {
-        return signal("-0", groupId);
+        return signalGroup("-0", groupId);
     }
 
-    private static boolean signal(String signal, long groupId) {
+    private static boolean signalGroup(String signal, long groupId) {
+        return signal(signal, List.of("-" + groupId));
+    }
+
+    /** A target is a process ID, or a minus sign and the ID of a process group. */
+    private static boolean signal(String signal, List<String> targets) {
         try {
-            ProcessBuilder builder = new ProcessBuilder("kill", signal, "--", "-" + groupId)
+            List<String> command = new ArrayList<>(List.of("kill", signal, "--"));
+            command.addAll(targets);
+            ProcessBuilder builder = new ProcessBuilder(command)
                     .redirectErrorStream(true)
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD);
             ChildEnvironment.removeAnthropicCredentials(builder.environment());
