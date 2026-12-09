@@ -49,6 +49,9 @@ More about some fields:
 - **`action-end`, `duration_s`:** the time of the last run of the action, in seconds. An action that waits for
   you, for example an approval, runs at each poll, so its `duration_s` is near 0. It is not the time of the wait.
 - **`blocked` and `question`:** the field has only the first line of the note or of the question.
+- **`worker`:** each `stop` line follows a `start` line. A worker that stops before its first poll writes no line.
+  At the stop, the worker waits for the issues in work until a timeout. An issue that does not end in the timeout
+  can write a line after the `stop` line.
 
 ### The fields of each action
 

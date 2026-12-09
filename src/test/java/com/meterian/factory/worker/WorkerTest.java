@@ -1238,6 +1238,17 @@ class WorkerTest {
     }
 
     @Test
+    void aStopBeforeTheFirstPollWritesNoWorkerLine() throws InterruptedException {
+        Worker worker = createWorker(new FakeAgentRunner(), createConfiguration(1, Duration.ofMillis(50)));
+
+        worker.shutDown(TIME_BOUND);
+        assertTimeoutPreemptively(TIME_BOUND, worker::runUntilStopped);
+        worker.shutDown(TIME_BOUND);
+
+        assertThat(events.ofType("worker")).isEmpty();
+    }
+
+    @Test
     void stopsTheFactoryOnAnApiKey() throws InterruptedException {
         addLabeledIssue(8);
         FakeAgentRunner agent = new FakeAgentRunner().thenDetectAnApiKey().thenWaitForStop().thatFails();
