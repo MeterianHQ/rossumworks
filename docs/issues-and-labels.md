@@ -73,6 +73,46 @@ An action that runs when the label comes continues to its end. Then the factory 
 the running action at once, add the label `factory:block`. To give the issue back to the factory, remove the
 label `human`.
 
+## Use the factory from the GitHub app
+
+You can control the factory from the GitHub app, for example on a phone, without the board. You use the labels
+and the comments of the issue.
+
+| To do this | Do this in the GitHub app |
+|---|---|
+| Give an issue to the factory | Add the label `factory`. |
+| Follow the issue | Read the status comment. It shows the state and the newest note. The label `factory:is:<column>` shows the column, for example `factory:is:waits-for-you`. |
+| Approve the merge | When the issue has the label `factory:is:waits-for-you`, read the pull request. Then add the label `factory:approve`. |
+| Accept a new text of the issue | When you change the text, the issue waits for you. Add the label `factory:approve`. |
+| Block the issue | Add the label `factory:block`. |
+| Start a blocked issue again | Add the label `factory:start-again`. This label discards the work. See "Continue or start again" above. |
+
+### Answer a question and continue, with the subscription
+
+- **Answer a question of the agent.** The worker writes the question and the link of the live conversation in
+  comments on the issue. Open the link, and answer the question. Then type `/factory:continue`.
+- **Continue a blocked issue.** Add the label `factory:enter`. The worker writes the link of the live
+  conversation in a comment. Open the link, and type `/factory:continue`. The conversation opens only when a
+  slot is free.
+
+No label does the work of the button Continue. From the GitHub app, you continue an issue only through a live
+conversation. See [Live mode](live-mode.md), section "A label that you add on GitHub".
+
+### What is not possible with an API key
+
+The API key provider has no live mode. See [Providers](providers.md#no-live-mode).
+
+- The worker refuses the label `factory:enter`.
+- A question of the agent blocks the issue with a note.
+- You cannot continue a blocked issue from the GitHub app. Only the button Continue of the board keeps the work.
+- The label `factory:start-again` discards the work. The new agent reads only the title and the text of the
+  issue. Thus, to give an answer to the agent, write it in the text of the issue first.
+
+### The notifications of the GitHub app
+
+The GitHub app shows the notifications that GitHub sends. See "Notifications" below. When the token belongs
+to you, GitHub sends you no notification for a question or for a link. Then look at the issue and its labels.
+
 ## Notifications
 
 The comments of the worker mention nobody.
