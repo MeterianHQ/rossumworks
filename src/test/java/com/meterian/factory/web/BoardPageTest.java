@@ -789,6 +789,19 @@ class BoardPageTest {
     }
 
     @Test
+    void aContinueRequestWhileTheFactoryStopsTellsThatTheIssueContinuesAfterStart() {
+        PageModel model = modelWithContinueRequested(List.of(card(liveRecord(12, LINK))), Set.of(12));
+
+        for (FactoryState state : List.of(FactoryState.STOPPING, FactoryState.STOPPED)) {
+            String html = page.renderBoard(withFactoryState(model, state));
+
+            assertThat(html).contains(requestLine(
+                    "Continue sent. The factory stops or is stopped, so the issue continues after you click Start."))
+                    .doesNotContain("in a few seconds");
+        }
+    }
+
+    @Test
     void aLabelThatThePageRequestedHidesTheButton() {
         IssueRecord record = waitsForApproval(12);
         IssueCard card = new IssueCard(12, "Title", Set.of("factory", "factory:approve"), record, Optional.empty());

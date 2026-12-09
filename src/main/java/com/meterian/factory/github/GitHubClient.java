@@ -13,6 +13,9 @@ public interface GitHubClient {
 
     Issue issue(int number);
 
+    /** Tells if the issue is closed on GitHub. */
+    boolean isClosed(int issueNumber);
+
     List<IssueComment> comments(int issueNumber);
 
     long createComment(int issueNumber, String body);

@@ -454,6 +454,22 @@ class HttpGitHubClientTest {
     }
 
     @Test
+    void readsTheStateOfAClosedIssue() {
+        responder = request -> new Answer(200, "{\"number\":7,\"state\":\"closed\"}");
+
+        assertThat(client.isClosed(7)).isTrue();
+        assertThat(requests.get(0).method()).isEqualTo("GET");
+        assertThat(requests.get(0).target()).isEqualTo("/repos/o/r/issues/7");
+    }
+
+    @Test
+    void readsTheStateOfAnOpenIssue() {
+        responder = request -> new Answer(200, "{\"number\":7,\"state\":\"open\"}");
+
+        assertThat(client.isClosed(7)).isFalse();
+    }
+
+    @Test
     void readsAPullRequestWithoutTheMergedFieldAsNotMerged() {
         responder = request -> new Answer(200, "{\"number\":5}");
 

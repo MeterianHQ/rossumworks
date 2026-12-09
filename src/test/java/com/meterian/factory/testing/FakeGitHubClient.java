@@ -32,6 +32,7 @@ public final class FakeGitHubClient implements GitHubClient {
 
     private final Map<Integer, Issue> issues = new TreeMap<>();
     private final Map<Integer, Set<String>> labels = new TreeMap<>();
+    private final Set<Integer> closedIssues = new HashSet<>();
     private final Map<Integer, Set<String>> assignees = new TreeMap<>();
     private final Map<Integer, List<AssignmentEvent>> assignmentEventsByIssue = new TreeMap<>();
     private final Set<String> createdLabels = new LinkedHashSet<>();
@@ -94,6 +95,11 @@ public final class FakeGitHubClient implements GitHubClient {
         assignees.put(number, new LinkedHashSet<>());
         assignmentEventsByIssue.put(number, new ArrayList<>());
         commentsByIssue.put(number, new ArrayList<>());
+    }
+
+    /** A person closes the issue. The list of the open issues then does not show it. */
+    public synchronized void closeIssue(int number) {
+        closedIssues.add(number);
     }
 
     /** A person edits the title and the body of the issue. */
@@ -345,7 +351,8 @@ public final class FakeGitHubClient implements GitHubClient {
             failsTheNextIssueList = false;
             throw new IllegalStateException("A defect in the list of the issues");
         }
-        return issues.keySet().stream().filter(number -> labels.get(number).contains(label)).map(this::issue).toList();
+        return issues.keySet().stream().filter(number -> !closedIssues.contains(number))
+                .filter(number -> labels.get(number).contains(label)).map(this::issue).toList();
     }
 
     @Override
@@ -586,6 +593,11 @@ public final class FakeGitHubClient implements GitHubClient {
             }
         }
         return outcome;
+    }
+
+    @Override
+    public synchronized boolean isClosed(int issueNumber) {
+        return closedIssues.contains(issueNumber);
     }
 
     @Override

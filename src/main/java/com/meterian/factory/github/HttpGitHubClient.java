@@ -115,6 +115,11 @@ public final class HttpGitHubClient implements GitHubClient {
     }
 
     @Override
+    public boolean isClosed(int issueNumber) {
+        return send("GET", repositoryPath + "/issues/" + issueNumber, null).path("state").asText().equals("closed");
+    }
+
+    @Override
     public List<IssueComment> comments(int issueNumber) {
         List<IssueComment> comments = new ArrayList<>();
         for (JsonNode item : readAllPagesConditionally(repositoryPath + "/issues/" + issueNumber

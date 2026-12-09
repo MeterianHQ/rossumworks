@@ -1517,6 +1517,75 @@ class WorkerTest {
                 .contains("[" + OTHER_ISSUE + "]"));
     }
 
+    @Test
+    void aClosedIssueClosesItsLiveSessionAndHoldsNoSlot() throws InterruptedException {
+        Worker worker = enterTheWaitingIssue();
+        gitHub.closeIssue(ISSUE);
+
+        worker.pollOnce();
+
+        assertThat(liveSessions.closeCalls()).containsExactly(ISSUE);
+        assertThat(liveSessions.isOpen(ISSUE)).isFalse();
+        assertThat(worker.countUsedSlots()).isZero();
+    }
+
+    @Test
+    void aClosedIssueHoldsNoSlotAlsoWhenItsLiveSessionDoesNotClose() throws InterruptedException {
+        Worker worker = enterTheWaitingIssue();
+        gitHub.closeIssue(ISSUE);
+        liveSessions.failTheNextClose();
+
+        worker.pollOnce();
+
+        assertThat(liveSessions.isOpen(ISSUE)).isTrue();
+        assertThat(worker.countUsedSlots()).isZero();
+    }
+
+    @Test
+    void anOpenIssueKeepsItsLiveSession() throws InterruptedException {
+        Worker worker = enterTheWaitingIssue();
+
+        worker.pollOnce();
+
+        assertThat(liveSessions.closeCalls()).isEmpty();
+        assertThat(worker.countRunningWork()).isEqualTo(1);
+    }
+
+    @Test
+    void aContinueWhileTheFactoryStopsTellsThatTheIssueContinuesAfterStart() throws InterruptedException {
+        Worker worker = enterTheWaitingIssue();
+        liveSessions.requestContinue(ISSUE);
+        factorySwitch().requestStop();
+
+        worker.pollOnce();
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("live");
+        assertThat(findCard(board, ISSUE).orElseThrow().record().newestNote()).hasValue(
+                "The continue waits for the factory: the issue continues after you click Start.");
+    }
+
+    @Test
+    void aRefusedStartWritesItsLineOnlyWhenTheReasonChanges() throws Exception {
+        enterTheWaitingIssue();
+        writeALiveSessionOnTheOtherIssue();
+        liveSessions.open(OTHER_ISSUE, UUID.randomUUID(), temporaryDirectory, List.of());
+        liveSessions.requestContinue(ISSUE);
+        Worker worker = createWorker(new FakeAgentRunner(), 1);
+        List<String> logLines = new CopyOnWriteArrayList<>();
+        Handler logHandler = collectLogLines(logLines);
+        WORKER_LOGGER.addHandler(logHandler);
+        WORKER_LOGGER.setLevel(Level.ALL);
+        try {
+            worker.pollOnce();
+            worker.pollOnce();
+        } finally {
+            WORKER_LOGGER.removeHandler(logHandler);
+            WORKER_LOGGER.setLevel(Level.OFF);
+        }
+
+        assertThat(logLines).filteredOn(line -> line.contains("#" + ISSUE + " does not start")).hasSize(1);
+    }
+
     /** The other issue waits in a live conversation. The fake has no open session for it until a test opens one. */
     private void writeALiveSessionOnTheOtherIssue() {
         addLabeledIssue(OTHER_ISSUE);

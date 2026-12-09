@@ -68,6 +68,8 @@ public final class Worker {
             "The work of the earlier owner waits for a free slot of parallel-issues.";
     private static final String CONTINUE_WAITS_NOTE =
             "The continue waits for a free slot of parallel-issues: other issues are in work or in a live conversation.";
+    private static final String CONTINUE_AFTER_START_NOTE =
+            "The continue waits for the factory: the issue continues after you click Start.";
     private static final Duration EARLY_POLL_DELAY = Duration.ofSeconds(2);
 
     private final FactoryConfiguration configuration;
@@ -116,6 +118,7 @@ public final class Worker {
     private boolean stopReported;
     private final PollSlotChecks pollSlotChecks = new PollSlotChecks();
     private final WaitingTakeOvers waitingTakeOvers = new WaitingTakeOvers();
+    private final StartRefusals startRefusals = new StartRefusals();
     private volatile boolean credentialMismatchFound;
     private boolean labelsEnsured;
 
@@ -171,14 +174,18 @@ public final class Worker {
             ensureLabelsOnce();
             List<IssueRecord> startable = new ArrayList<>();
             List<Issue> labeledIssues = readLabeledIssues();
-            cardSlots.forgetAllExcept(numbersOf(labeledIssues));
-            waitingTakeOvers.forgetAllExcept(numbersOf(labeledIssues));
+            Set<Integer> labeledNumbers = numbersOf(labeledIssues);
+            cardSlots.forgetAllExcept(labeledNumbers);
+            waitingTakeOvers.forgetAllExcept(labeledNumbers);
+            startRefusals.forgetAllExcept(labeledNumbers);
             List<Issue> ownedIssues = claimOwnedIssues(labeledIssues);
             board.recordPoll(ownedIssues);
             Set<Integer> earlierLiveIssues = liveSessionSlots.startPoll();
             checkIssues(ownedIssues, startable);
             checkDeferredIssues(pollSlotChecks.finishChecks(), startable);
-            liveSessionSlots.finishPoll(earlierLiveIssues, liveRecordCheck::isSessionOpen);
+            Set<Integer> closedIssues = closeTheSessionsOfClosedIssues(earlierLiveIssues, labeledNumbers);
+            liveSessionSlots.finishPoll(earlierLiveIssues,
+                    issueNumber -> !closedIssues.contains(issueNumber) && liveRecordCheck.isSessionOpen(issueNumber));
             startIssues(orderForTheSlots(startable, earlierLiveIssues));
         } catch (GitHubException exception) {
             logGitHubFailure("The poll", exception);
@@ -346,6 +353,37 @@ public final class Worker {
                 : findRunningWork();
         otherIssuesWithASlot.remove(record.issueNumber());
         return otherIssuesWithASlot;
+    }
+
+    /**
+     * The poll reads only the open issues, so a closed issue has no card on the board. Its live session closes,
+     * and it holds no slot, also when tmux does not close the session. The loop of an issue in work keeps its
+     * session: a later poll closes it.
+     *
+     * @return the earlier live issues that are closed
+     */
+    private Set<Integer> closeTheSessionsOfClosedIssues(Set<Integer> earlierLiveIssues, Set<Integer> labeledNumbers) {
+        Set<Integer> closedIssues = new HashSet<>();
+        for (int issueNumber : earlierLiveIssues) {
+            if (!labeledNumbers.contains(issueNumber) && !isInWork(issueNumber)
+                    && liveRecordCheck.isSessionOpen(issueNumber) && isClosedOnGitHub(issueNumber)) {
+                LOGGER.log(System.Logger.Level.INFO, "The issue #{0} is closed, so its live session closes.",
+                        issueNumber);
+                phaseStopper.closeLiveSession(issueNumber);
+                closedIssues.add(issueNumber);
+            }
+        }
+        return closedIssues;
+    }
+
+    /** After a failed read, the session stays open and keeps its slot until a later poll. */
+    private boolean isClosedOnGitHub(int issueNumber) {
+        try {
+            return gitHub.isClosed(issueNumber);
+        } catch (GitHubException exception) {
+            logGitHubFailure("The read of the state of the issue #" + issueNumber, exception);
+            return false;
+        }
     }
 
     /** A session that ended frees its slot, also when the record still has its live state or a continue request. */
@@ -565,9 +603,15 @@ public final class Worker {
         return startable;
     }
 
-    /** A continue without a free slot waits. The card tells the owner why. */
+    /** A continue waits while the factory stops or without a free slot. The card tells the owner why. */
     private IssueRecord addTheWaitOfTheContinue(IssueRecord record) {
-        if (liveRecordCheck.isContinueRequested(record) && !hasAFreeSlotFor(record)) {
+        if (!liveRecordCheck.isContinueRequested(record)) {
+            return record;
+        }
+        if (factorySwitch.isStopRequested()) {
+            return record.withNote(CONTINUE_AFTER_START_NOTE);
+        }
+        if (!hasAFreeSlotFor(record)) {
             return record.withNote(CONTINUE_WAITS_NOTE);
         }
         return record;
@@ -742,9 +786,18 @@ public final class Worker {
 
     private synchronized boolean reserveSlot(IssueRecord record) {
         Optional<String> refusal = findSlotRefusal(record);
-        refusal.ifPresent(reason -> LOGGER.log(System.Logger.Level.INFO,
-                "The issue #{0} does not start: {1}", record.issueNumber(), reason));
+        if (refusal.isEmpty()) {
+            startRefusals.forget(record.issueNumber());
+        }
+        refusal.ifPresent(reason -> logChangedRefusal(record.issueNumber(), reason));
         return refusal.isEmpty() && issuesInWork.add(record.issueNumber());
+    }
+
+    /** A queued issue gets the same refusal at each poll. The log gets a line only when the reason changes. */
+    private void logChangedRefusal(int issueNumber, String reason) {
+        if (startRefusals.rememberReason(issueNumber, reason)) {
+            LOGGER.log(System.Logger.Level.INFO, "The issue #{0} does not start: {1}", issueNumber, reason);
+        }
     }
 
     private synchronized Optional<String> findSlotRefusal(IssueRecord record) {
