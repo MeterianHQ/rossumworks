@@ -41,6 +41,7 @@ import com.meterian.factory.ownership.LostIssues;
 import com.meterian.factory.ownership.OwnershipGuard;
 import com.meterian.factory.state.HandOver;
 import com.meterian.factory.state.IssueRecord;
+import com.meterian.factory.state.LivePlace;
 import com.meterian.factory.state.LiveSession;
 import com.meterian.factory.state.StatusComment;
 import com.meterian.factory.state.Verdict;
@@ -68,14 +69,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import java.util.logging.Handler;
 import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import java.util.logging.Logger;
+import java.util.logging.SimpleFormatter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -1415,6 +1421,99 @@ class WorkerTest {
         assertThat(readRecord(OTHER_ISSUE).orElseThrow().column()).isEqualTo("queued");
         assertThat(agent.requests()).isEmpty();
         assertThat(worker.countUsedSlots()).isEqualTo(1);
+    }
+
+    @Test
+    void anEndedLiveSessionIsNotRunningWork() throws InterruptedException {
+        Worker worker = enterTheWaitingIssue();
+        liveSessions.endSession(ISSUE);
+
+        worker.pollOnce();
+
+        assertThat(worker.countRunningWork()).isZero();
+    }
+
+    @Test
+    void anEndedLiveSessionWithAContinueRequestIsNotRunningWorkWhileTheFactoryStops()
+            throws InterruptedException {
+        Worker worker = enterTheWaitingIssue();
+        liveSessions.endSession(ISSUE);
+        liveSessions.requestContinue(ISSUE);
+        factorySwitch().requestStop();
+
+        worker.pollOnce();
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("live");
+        assertThat(worker.countRunningWork()).isZero();
+    }
+
+    @Test
+    void aContinueStartsWhenTheLiveSessionOfTheOtherIssueEnded() throws InterruptedException {
+        enterTheWaitingIssue();
+        writeALiveSessionOnTheOtherIssue();
+        liveSessions.requestContinue(ISSUE);
+
+        createWorker(new FakeAgentRunner(), 1).pollOnce();
+        waitForTheLoops();
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("waits-for-approval");
+        assertThat(readRecord(OTHER_ISSUE).orElseThrow().live().flatMap(LiveSession::link)).isEmpty();
+    }
+
+    @Test
+    void aContinueWithoutAFreeSlotShowsWhyItWaits() throws Exception {
+        enterTheWaitingIssue();
+        writeALiveSessionOnTheOtherIssue();
+        liveSessions.open(OTHER_ISSUE, UUID.randomUUID(), temporaryDirectory, List.of());
+        liveSessions.requestContinue(ISSUE);
+        Worker worker = createWorker(new FakeAgentRunner(), 1);
+        List<String> logLines = new CopyOnWriteArrayList<>();
+        Handler logHandler = collectLogLines(logLines);
+        WORKER_LOGGER.addHandler(logHandler);
+        WORKER_LOGGER.setLevel(Level.ALL);
+        try {
+            worker.pollOnce();
+            worker.pollOnce();
+        } finally {
+            WORKER_LOGGER.removeHandler(logHandler);
+            WORKER_LOGGER.setLevel(Level.OFF);
+        }
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("live");
+        assertThat(findCard(board, ISSUE).orElseThrow().record().newestNote()).hasValueSatisfying(
+                note -> assertThat(note).startsWith("The continue waits for a free slot of parallel-issues"));
+        assertThat(logLines).anySatisfy(line -> assertThat(line)
+                .contains("#" + ISSUE + " does not start: no free slot of parallel-issues")
+                .contains("[" + OTHER_ISSUE + "]"));
+    }
+
+    /** The other issue waits in a live conversation. The fake has no open session for it until a test opens one. */
+    private void writeALiveSessionOnTheOtherIssue() {
+        addLabeledIssue(OTHER_ISSUE);
+        createWorker(new FakeAgentRunner(), 0).pollOnce();
+        IssueRecord live = RecordStates.move(readRecord(OTHER_ISSUE).orElseThrow().withAgentSessionStarted(), "live")
+                .withActionStarted()
+                .withLive(new LiveSession("0123abcd", Optional.of("https://claude.ai/code/session_other"),
+                        LivePlace.GITHUB_COMMENT));
+        gitHub.editComment(live.statusCommentId().orElseThrow(),
+                StatusComment.render(live, LIMITS, RecordStates.REVIEW_NAMES));
+    }
+
+    private static Handler collectLogLines(List<String> logLines) {
+        return new Handler() {
+            @Override
+            public void publish(LogRecord logRecord) {
+                logLines.add(new SimpleFormatter().formatMessage(logRecord));
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
     }
 
     @Test

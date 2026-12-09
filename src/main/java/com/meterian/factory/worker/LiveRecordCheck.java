@@ -22,8 +22,14 @@ final class LiveRecordCheck {
         this.statusPublisher = statusPublisher;
     }
 
-    private boolean isContinueRequested(IssueRecord record) {
+    boolean isContinueRequested(IssueRecord record) {
         return liveSessions.isContinueRequested(record.issueNumber());
+    }
+
+    /** A record with a link whose session ended has no open session, also with a continue request. */
+    boolean hasOpenSession(IssueRecord record) {
+        boolean hasLink = record.live().flatMap(LiveSession::link).isPresent();
+        return hasLink && liveSessions.isOpen(record.issueNumber());
     }
 
     /**

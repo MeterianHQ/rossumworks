@@ -25,6 +25,7 @@ import com.meterian.factory.ownership.OwnershipLostException;
 import com.meterian.factory.state.ActionType;
 import com.meterian.factory.state.HandOver;
 import com.meterian.factory.state.IssueRecord;
+import com.meterian.factory.state.LiveSession;
 import com.meterian.factory.state.StatusComment;
 import com.meterian.factory.workflow.IssueDefinitionFacts;
 import com.meterian.factory.workflow.IssueText;
@@ -43,6 +44,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -64,6 +66,8 @@ public final class Worker {
     private static final String OWNER_BLOCK_NOTE = "The owner blocked the issue.";
     private static final String TAKE_OVER_WAITS_NOTE =
             "The work of the earlier owner waits for a free slot of parallel-issues.";
+    private static final String CONTINUE_WAITS_NOTE =
+            "The continue waits for a free slot of parallel-issues: other issues are in work or in a live conversation.";
     private static final Duration EARLY_POLL_DELAY = Duration.ofSeconds(2);
 
     private final FactoryConfiguration configuration;
@@ -344,8 +348,16 @@ public final class Worker {
         return otherIssuesWithASlot;
     }
 
-    private void rememberLiveSession(IssueRecord record) {
-        if (record.live().isPresent()) {
+    /** A session that ended frees its slot, also when the record still has its live state or a continue request. */
+    private void rememberOpenLiveSession(IssueRecord record) {
+        if (liveRecordCheck.hasOpenSession(record)) {
+            liveSessionSlots.remember(record.issueNumber());
+        }
+    }
+
+    /** The loop opens a session with a link. A live state without a link is a session that ended. */
+    private void rememberOpenedLiveSession(IssueRecord record) {
+        if (record.live().flatMap(LiveSession::link).isPresent()) {
             liveSessionSlots.remember(record.issueNumber());
         }
     }
@@ -545,10 +557,20 @@ public final class Worker {
         boolean waitsForTheEnter = EnterRequests.isRequested(issue) && !entersNow;
         IssueRecord current = entersNow ? enterRequests.enter(afterStartAgain) : afterStartAgain;
         current = liveRecordCheck.forgetEndedSession(issue, current);
-        rememberLiveSession(current);
+        rememberOpenLiveSession(current);
         cardSlots.remember(current);
-        board.recordIssue(issue, current);
-        return Optional.of(current).filter(found -> !waitsForTheEnter && workflow.isStartable(issue, found));
+        Optional<IssueRecord> startable = Optional.of(current)
+                .filter(found -> !waitsForTheEnter && workflow.isStartable(issue, found));
+        board.recordIssue(issue, startable.map(this::addTheWaitOfTheContinue).orElse(current));
+        return startable;
+    }
+
+    /** A continue without a free slot waits. The card tells the owner why. */
+    private IssueRecord addTheWaitOfTheContinue(IssueRecord record) {
+        if (liveRecordCheck.isContinueRequested(record) && !hasAFreeSlotFor(record)) {
+            return record.withNote(CONTINUE_WAITS_NOTE);
+        }
+        return record;
     }
 
     /** The deferral comes before any change, so the second check of the issue does each change one time only. */
@@ -719,10 +741,36 @@ public final class Worker {
     }
 
     private synchronized boolean reserveSlot(IssueRecord record) {
+        Optional<String> refusal = findSlotRefusal(record);
+        refusal.ifPresent(reason -> LOGGER.log(System.Logger.Level.INFO,
+                "The issue #{0} does not start: {1}", record.issueNumber(), reason));
+        return refusal.isEmpty() && issuesInWork.add(record.issueNumber());
+    }
+
+    private synchronized Optional<String> findSlotRefusal(IssueRecord record) {
         int issueNumber = record.issueNumber();
-        boolean hasFreeSlot = isBelowTheLimit(findOtherIssuesWithASlot(record));
-        return hasFreeSlot && !isStopped() && !blockedIssues.contains(issueNumber)
-                && !releasesInProgress.contains(issueNumber) && issuesInWork.add(issueNumber);
+        if (isStopped()) {
+            return Optional.of("the worker stops.");
+        }
+        if (blockedIssues.contains(issueNumber)) {
+            return Optional.of("a block of the issue is in progress.");
+        }
+        if (releasesInProgress.contains(issueNumber)) {
+            return Optional.of("a release of the issue is in progress.");
+        }
+        if (issuesInWork.contains(issueNumber)) {
+            return Optional.of("the issue is in work already.");
+        }
+        Set<Integer> otherIssuesWithASlot = findOtherIssuesWithASlot(record);
+        if (!isBelowTheLimit(otherIssuesWithASlot)) {
+            return Optional.of("no free slot of parallel-issues. The issues " + new TreeSet<>(otherIssuesWithASlot)
+                    + " hold the " + configuration.limits().parallelIssues() + " slots.");
+        }
+        return Optional.empty();
+    }
+
+    private synchronized boolean hasAFreeSlotFor(IssueRecord record) {
+        return isBelowTheLimit(findOtherIssuesWithASlot(record));
     }
 
     private synchronized boolean isInWork(int issueNumber) {
@@ -868,7 +916,7 @@ public final class Worker {
             isOwnedByAnother = issuesOfAnotherOwner.remove(kept.issueNumber()) && !isBlocked;
             if (!isBlocked) {
                 // A session that the loop opened holds the slot of the loop at once, before the next poll.
-                rememberLiveSession(kept);
+                rememberOpenedLiveSession(kept);
             }
             if (!isBlocked && !isOwnedByAnother) {
                 // A card that waits for you holds the slot of the loop at once, before the next poll.
