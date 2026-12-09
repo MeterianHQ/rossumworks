@@ -75,6 +75,10 @@ To make a release, do these steps:
 10. Run `git checkout main`.
 11. Make sure that the Release workflow passes.
 12. Edit the release notes on GitHub. Write the changes, the install, and the upgrade steps.
+13. Set `main` to the next `-SNAPSHOT` version with a pull request. For example, after the release `0.7.0`, run
+    `./mvnw versions:set -DnewVersion=0.8.0-SNAPSHOT -DgenerateBackupPoms=false`. Maven sorts a `-SNAPSHOT`
+    version before the release with the same number. Thus a jar from `main` must have a higher number than the
+    latest release.
 
 The workflow does these steps:
 
