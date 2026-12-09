@@ -1756,6 +1756,53 @@ class WorkerTest {
     }
 
     @Test
+    void theSecondCheckOfADeferredTakeOverReadsNoCommentsAgain() {
+        gitHub.removeLabel(ISSUE, FACTORY_LABEL);
+        writeAWaitForTheApprovalOnTheOtherIssue();
+        writeATakeOverOfAWaitForTheApproval();
+        Worker worker = createWorker(new FakeAgentRunner(), 1);
+        int commentReadsBeforeThePoll = gitHub.commentReads(ISSUE);
+
+        worker.pollOnce();
+
+        assertThat(gitHub.commentReads(ISSUE)).isEqualTo(commentReadsBeforeThePoll + 1);
+        assertThat(findCard(board, ISSUE).orElseThrow().record().newestNote())
+                .contains("The work of the earlier owner waits for a free slot of parallel-issues.");
+    }
+
+    @Test
+    void aTakeOverThatWaitsForASlotReadsTheBranchOneTimeOnly() {
+        gitHub.removeLabel(ISSUE, FACTORY_LABEL);
+        writeAWaitForTheApprovalOnTheOtherIssue();
+        writeATakeOverOfAWaitForTheApproval();
+        Worker worker = createWorker(new FakeAgentRunner(), 1);
+        worker.pollOnce();
+        int branchHeadReadsAfterTheFirstPoll = gitHub.branchHeadReads();
+
+        worker.pollOnce();
+
+        assertThat(gitHub.branchHeadReads()).isEqualTo(branchHeadReadsAfterTheFirstPoll);
+        assertThat(readRecord(ISSUE)).isEmpty();
+        assertThat(findCard(board, ISSUE).orElseThrow().record().newestNote())
+                .contains("The work of the earlier owner waits for a free slot of parallel-issues.");
+    }
+
+    @Test
+    void aTakeOverThatWaitsForASlotStartsWhenTheSlotIsFree() {
+        gitHub.removeLabel(ISSUE, FACTORY_LABEL);
+        writeAWaitForTheApprovalOnTheOtherIssue();
+        writeATakeOverOfAWaitForTheApproval();
+        Worker worker = createWorker(new FakeAgentRunner(), 1);
+        worker.pollOnce();
+        gitHub.removeLabel(OTHER_ISSUE, FACTORY_LABEL);
+
+        worker.pollOnce();
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("waits-for-approval");
+        assertThat(worker.countUsedSlots()).isEqualTo(1);
+    }
+
+    @Test
     void aSessionThatTheLoopOpensHoldsItsSlotBeforeTheNextPoll() throws InterruptedException {
         FakeAgentRunner agent = new FakeAgentRunner().thenWaitForStop().thatIsStopped();
         Worker worker = createWorker(agent, 1);

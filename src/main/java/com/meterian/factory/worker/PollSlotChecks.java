@@ -1,6 +1,7 @@
 package com.meterian.factory.worker;
 
 import com.meterian.factory.github.Issue;
+import com.meterian.factory.github.IssueComment;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -11,27 +12,34 @@ import java.util.List;
  */
 final class PollSlotChecks {
 
-    private final List<Issue> issuesThatWait = new ArrayList<>();
+    /**
+     * An issue that waits for the end of the checks, with the comments of its first check. The second check uses
+     * these comments, so it sends no request again and does not read an older copy from GitHub.
+     */
+    record DeferredCheck(Issue issue, List<IssueComment> comments) {
+    }
+
+    private final List<DeferredCheck> checksThatWait = new ArrayList<>();
     private boolean allCardsChecked;
     private boolean aCheckFailed;
 
     void startPoll() {
-        issuesThatWait.clear();
+        checksThatWait.clear();
         allCardsChecked = false;
         aCheckFailed = false;
     }
 
     /** The issue asks for a new slot before the end of the checks. The poll checks it again after the end. */
-    void deferToTheEndOfTheChecks(Issue issue) {
-        issuesThatWait.add(issue);
+    void deferToTheEndOfTheChecks(Issue issue, List<IssueComment> comments) {
+        checksThatWait.add(new DeferredCheck(issue, List.copyOf(comments)));
     }
 
-    /** Ends the checks of the cards, and gives the issues that wait for this end. */
-    List<Issue> finishChecks() {
+    /** Ends the checks of the cards, and gives the checks that wait for this end. */
+    List<DeferredCheck> finishChecks() {
         allCardsChecked = true;
-        List<Issue> waitingIssues = List.copyOf(issuesThatWait);
-        issuesThatWait.clear();
-        return waitingIssues;
+        List<DeferredCheck> waitingChecks = List.copyOf(checksThatWait);
+        checksThatWait.clear();
+        return waitingChecks;
     }
 
     boolean areAllCardsChecked() {

@@ -59,6 +59,8 @@ public final class FakeGitHubClient implements GitHubClient {
     private long nextCommentId = 1000;
     private long nextAssignmentEventId = 1;
     private int assignmentEventReads;
+    private final Map<Integer, Integer> commentReadsByIssue = new TreeMap<>();
+    private int branchHeadReads;
     private boolean ignoresTheAssignees;
     private Runnable assigningAction;
     private int nextPullRequestNumber = 500;
@@ -118,6 +120,14 @@ public final class FakeGitHubClient implements GitHubClient {
 
     public synchronized int assignmentEventReads() {
         return assignmentEventReads;
+    }
+
+    public synchronized int commentReads(int issueNumber) {
+        return commentReadsByIssue.getOrDefault(issueNumber, 0);
+    }
+
+    public synchronized int branchHeadReads() {
+        return branchHeadReads;
     }
 
     /** Then addAssignee does nothing, as GitHub does for a login without access. */
@@ -350,6 +360,7 @@ public final class FakeGitHubClient implements GitHubClient {
 
     @Override
     public synchronized List<IssueComment> comments(int issueNumber) {
+        commentReadsByIssue.merge(issueNumber, 1, Integer::sum);
         if (issuesWithFailingComments.contains(issueNumber)) {
             throw new IllegalStateException("A defect in the comments of the issue " + issueNumber);
         }
@@ -504,6 +515,7 @@ public final class FakeGitHubClient implements GitHubClient {
 
     @Override
     public synchronized Optional<String> findBranchHead(String branch) {
+        branchHeadReads++;
         return readBranchHead(branch);
     }
 
