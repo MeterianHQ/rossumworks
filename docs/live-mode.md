@@ -43,8 +43,8 @@ new issue while you talk to the agent. See [Configuration](configuration.md).
 
 - A question of the agent also opens a live conversation. An open question holds a slot until you answer it.
 - After `/factory:continue`, the issue gets its slot again before any other issue.
-- A conversation that ends is not running work. The button Stop does not wait for it, and a `/factory:continue`
-  of another issue can use its slot. The card still waits for you.
+- A live conversation that ended holds no slot. The button Stop does not wait for it, and a `/factory:continue`
+  of another issue does not count it. The card still waits for you, so the card keeps its slot.
 - When no slot is free for a `/factory:continue`, the card shows the note "The continue waits for a free slot of
   parallel-issues". The log of the worker tells which issues hold the slots.
 - A blocked card holds no slot. Thus `factory:enter` on a blocked card waits for a free slot. The label stays,
