@@ -2,7 +2,6 @@ package com.meterian.factory.workflow;
 
 import com.meterian.factory.agent.AgentException;
 import com.meterian.factory.agent.CredentialMismatchException;
-import com.meterian.factory.agent.PhaseRefusedException;
 import com.meterian.factory.agent.PhaseRequest;
 import com.meterian.factory.agent.SessionReport;
 import com.meterian.factory.github.Issue;
@@ -63,14 +62,8 @@ final class CodingAction implements Action {
     private ActionResult runAgentSession(Issue issue, IssueRecord record, Path worktree, FactoryFolder factoryFolder,
             String prompt) throws AgentException, CredentialMismatchException {
         IssueRecord started = markSessionStarted(issue, record);
-        SessionReport report;
-        try {
-            report = services.phaseRunner().runPhase(new PhaseRequest(record.issueNumber(), started.sessionId(),
-                    !record.agentSessionStarted(), worktree, prompt, version.allowedTools()));
-        } catch (PhaseRefusedException refused) {
-            undoSessionStart(issue, started, record);
-            throw refused;
-        }
+        SessionReport report = services.phaseRunner().runPhase(new PhaseRequest(record.issueNumber(),
+                started.sessionId(), !record.agentSessionStarted(), worktree, prompt, version.allowedTools()));
         IssueRecord ran = started.withoutAfterConversation();
         if (factoryFolder.hasQuestion()) {
             return askTheOwner(issue, ran, factoryFolder.readQuestion());
@@ -128,7 +121,7 @@ final class CodingAction implements Action {
         return sendChanged(record.withoutConflictedPaths());
     }
 
-    /** The refused session never started, so the record on GitHub must not say that it started. */
+    /** The lost session never started, so the record on GitHub must not say that it started. */
     private IssueRecord undoSessionStart(Issue issue, IssueRecord started, IssueRecord record) {
         if (!started.equals(record)) {
             services.statusPublisher().publish(issue, started, record);
