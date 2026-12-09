@@ -689,13 +689,16 @@ public final class Worker {
         return Optional.of(ownershipTakeover.publish(issue, prepared));
     }
 
-    /** Without a free slot, a takeover that waits needs no new preparation, so it sends no GitHub request. */
+    /**
+     * Without a free slot, a takeover that waits reuses its prepared record, so it sends no GitHub request. After
+     * the last reuse, the takeover prepares a new record.
+     */
     private Optional<IssueRecord> findTheTakeOverThatStillWaits(IssueRecord queued,
                                                                 Optional<IssueRecord> earlierRecord) {
         if (mayTakeANewSlot(queued.issueNumber())) {
             return Optional.empty();
         }
-        return waitingTakeOvers.find(queued, earlierRecord);
+        return waitingTakeOvers.reusePreparedRecord(queued, earlierRecord);
     }
 
     /** The board shows the card with a note. GitHub gets no record of the worker before the takeover. */
