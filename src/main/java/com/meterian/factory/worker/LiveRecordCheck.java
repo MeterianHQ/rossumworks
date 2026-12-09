@@ -14,6 +14,8 @@ final class LiveRecordCheck {
     private static final String ENDED_NOTE = "The live conversation ended without /factory:continue."
             + " Add the label factory:enter to open a new one.";
 
+    private static final System.Logger LOGGER = System.getLogger(Worker.class.getName());
+
     private final LiveSessions liveSessions;
     private final StatusPublisher statusPublisher;
 
@@ -29,7 +31,22 @@ final class LiveRecordCheck {
     /** A record with a link whose session ended has no open session, also with a continue request. */
     boolean hasOpenSession(IssueRecord record) {
         boolean hasLink = record.live().flatMap(LiveSession::link).isPresent();
-        return hasLink && liveSessions.isOpen(record.issueNumber());
+        return hasLink && isSessionOpen(record.issueNumber());
+    }
+
+    /**
+     * Fail closed: when the worker cannot read the state of the session, the session stays open and keeps its slot.
+     * The poll then continues for the other issues.
+     */
+    boolean isSessionOpen(int issueNumber) {
+        try {
+            return liveSessions.isOpen(issueNumber);
+        } catch (RuntimeException exception) {
+            LOGGER.log(System.Logger.Level.WARNING,
+                    "The worker cannot read the live session of the issue #{0}, so it keeps its slot: {1}",
+                    issueNumber, exception.getMessage());
+            return true;
+        }
     }
 
     /**
@@ -48,6 +65,6 @@ final class LiveRecordCheck {
         boolean hasLink = record.live().flatMap(LiveSession::link).isPresent();
         boolean waitsInTheConversation = record.action().equals(Optional.of(ActionType.CONVERSATION));
         return hasLink && waitsInTheConversation && !isContinueRequested(record)
-                && !liveSessions.isOpen(record.issueNumber());
+                && !isSessionOpen(record.issueNumber());
     }
 }
