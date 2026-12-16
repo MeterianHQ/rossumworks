@@ -417,6 +417,18 @@ class CreateCommandTest {
     }
 
     @Test
+    void findsTheBuildOfAMavenRepositoryWithoutTheWrapper() throws Exception {
+        pushToMain("pom.xml", "<project/>\n");
+
+        int exitCode = runCreate(FakeSetupConsole.withoutTerminal(), "--no-web", "--yes");
+
+        assertThat(exitCode).isEqualTo(0);
+        FactoryDefinition definition = DefinitionLoader.load(
+                new GitDefinitionFiles(git, github, run(github, "rev-parse", "factory/setup")));
+        assertThat(definition.build().command()).isEqualTo("mvn -B verify");
+    }
+
+    @Test
     void addsNoJavaHomeForARepositoryThatIsNotJava() throws Exception {
         pushToMain("package.json", "{}\n");
         environment.put("JAVA_HOME", "/opt/jdk-21");

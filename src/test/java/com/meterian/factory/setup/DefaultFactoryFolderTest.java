@@ -27,8 +27,8 @@ class DefaultFactoryFolderTest {
     Path repositoryFolder;
 
     static Stream<RepositoryBuild> builds() {
-        return Stream.of(RepositoryBuild.MAVEN, RepositoryBuild.GRADLE, RepositoryBuild.NPM,
-                RepositoryBuild.custom("make test", false));
+        return Stream.of(RepositoryBuild.MAVEN, RepositoryBuild.MAVEN_WITHOUT_WRAPPER, RepositoryBuild.GRADLE,
+                RepositoryBuild.NPM, RepositoryBuild.custom("make test", false));
     }
 
     @Test
@@ -72,9 +72,8 @@ class DefaultFactoryFolderTest {
 
         assertThat(definition.build().command()).isEqualTo(build.command());
         assertThat(definition.allowedTools()).contains("Read").containsAll(build.allowedTools());
-        if (build != RepositoryBuild.MAVEN) {
-            assertThat(definition.allowedTools()).doesNotContain("Bash(./mvnw *)", "Bash(mvn *)");
-        }
+        assertThat(definition.allowedTools()).filteredOn(tool -> tool.contains("mvn"))
+                .isEqualTo(build.allowedTools().stream().filter(tool -> tool.contains("mvn")).toList());
         assertThat(definition.mergeTargetBranch()).isEqualTo("develop");
     }
 

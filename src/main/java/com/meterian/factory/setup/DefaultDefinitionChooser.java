@@ -60,8 +60,8 @@ public final class DefaultDefinitionChooser {
     private RepositoryBuild findBuild(Path clone, String commit, String defaultBranch) throws StartupException {
         return BuildFinder.find(fileName -> git.hasPath(clone, commit, fileName)).orElseThrow(
                 () -> new StartupException("The branch " + defaultBranch + " has no .factory, and the factory finds "
-                        + "no build: no mvnw, gradlew, or package.json. Run " + RunningProgram.findStartCommand()
-                        + " create, which asks for the build command."));
+                        + "no build: no mvnw, gradlew, pom.xml, or package.json. Run "
+                        + RunningProgram.findStartCommand() + " create, which asks for the build command."));
     }
 
     private static void writeBuiltInDefinition(Path folder, RepositoryBuild build, String defaultBranch)

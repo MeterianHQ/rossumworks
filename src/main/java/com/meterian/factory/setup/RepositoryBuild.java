@@ -7,6 +7,8 @@ public record RepositoryBuild(String command, List<String> allowedTools, boolean
 
     public static final RepositoryBuild MAVEN = new RepositoryBuild("./mvnw verify",
             List.of("Bash(./mvnw *)", "Bash(mvn *)"), true);
+    public static final RepositoryBuild MAVEN_WITHOUT_WRAPPER = new RepositoryBuild("mvn -B verify",
+            List.of("Bash(mvn *)"), true);
     public static final RepositoryBuild GRADLE = new RepositoryBuild("./gradlew build",
             List.of("Bash(./gradlew *)"), true);
     public static final RepositoryBuild NPM = new RepositoryBuild("npm test", List.of("Bash(npm *)"), false);

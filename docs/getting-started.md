@@ -105,6 +105,9 @@ files later. See [Factory definition](factory-definition.md).
 When `JAVA_HOME` is set and your repository has `mvnw`, `gradlew`, or `pom.xml`, `create` adds
 `build.environment.JAVA_HOME` to `worker.yaml`.
 
+The program of the build command must be on the `PATH` of the worker, for example `mvn` or `npm`. `create` does
+not check this. Without the program, each build fails, and the agent cannot correct the problem.
+
 ### Create with a definition folder
 
 With `--definition`, `create` checks the definition folder before it clones the repository. It asks "Write the
@@ -136,7 +139,7 @@ A parameter gives the answer to a question, so `create` does not ask it:
 | `--web <address:port>` | The address of the board. `create` then asks for the password two times, and writes only its hash. Push Enter at the first question for no password. | `127.0.0.1:8090` |
 | `--no-web` | No board. | |
 | `--terminal-command "<command>"` | The terminal command of the live mode. See [Live mode](live-mode.md). | `gnome-terminal --` when it is installed. Else, no command. |
-| `--build-command "<command>"` | The build command of `.factory`. | `./mvnw verify` with `mvnw`, `./gradlew build` with `gradlew`, `npm test` with `package.json`. Else, no default. |
+| `--build-command "<command>"` | The build command of `.factory`. | `./mvnw verify` with `mvnw`, `./gradlew build` with `gradlew`, `mvn -B verify` with `pom.xml`, `npm test` with `package.json`. The first file in this order gives the default. Else, no default. |
 | `--provider <name>` | `subscription` or `anthropic-api-key`. See [Providers](providers.md). | `subscription` |
 | `--daily-budget-usd <amount>` | The daily budget in US dollars, from 0.01 to 1000000. Only for `anthropic-api-key`. | No default |
 | `--definition <folder>` | The definition folder. `create` writes the default definition there, and opens no pull request. See [Factory definition](factory-definition.md), section 17. | No folder: `create` opens the pull request `factory/setup`. |

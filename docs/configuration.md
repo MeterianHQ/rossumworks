@@ -117,9 +117,10 @@ At start, the worker fetches the default branch, and it looks for the folder `.f
 
 1. **The folder `.factory` exists.** The worker uses it, as without `--defaults`.
 2. **The folder `.factory` does not exist.** The worker finds the build of the repository from `mvnw`, `gradlew`,
-   or `package.json`. It writes the built-in definition with this build to `<work folder>/default-definition/`,
-   and it uses this folder as a definition folder. At each start, the worker deletes the folder and writes it
-   again.
+   `pom.xml`, or `package.json`. It writes the built-in definition with this build to
+   `<work folder>/default-definition/`, and it uses this folder as a definition folder. At each start, the worker
+   deletes the folder and writes it again. The program of the build command must be on the `PATH` of the worker,
+   for example `mvn` or `npm`. The worker does not check this.
 3. **The folder `.factory` exists, but it does not load.** For example, it has no `factory.yaml`. The worker takes
    no new issue, and the board shows the reason.
 4. **The folder `.factory` does not exist, and the worker finds no build.** The worker stops. Run `create`: it

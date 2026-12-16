@@ -16,6 +16,9 @@ public final class BuildFinder {
         if (hasFile.test("gradlew")) {
             return Optional.of(RepositoryBuild.GRADLE);
         }
+        if (hasFile.test("pom.xml")) {
+            return Optional.of(RepositoryBuild.MAVEN_WITHOUT_WRAPPER);
+        }
         if (hasFile.test("package.json")) {
             return Optional.of(RepositoryBuild.NPM);
         }

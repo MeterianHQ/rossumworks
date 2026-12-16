@@ -77,6 +77,16 @@ class DefaultDefinitionChooserTest {
     }
 
     @Test
+    void findsTheBuildOfAMavenRepositoryWithoutTheWrapper() throws Exception {
+        pushFile("pom.xml", "<project/>\n");
+
+        chooser.choose(workerClone, workDirectory);
+
+        assertThat(Files.readString(workDirectory.resolve("default-definition/factory.yaml")))
+                .contains("mvn -B verify");
+    }
+
+    @Test
     void writesTheFolderAgainAtEachStart() throws Exception {
         pushFile("mvnw", "#!/bin/sh\n");
         chooser.choose(workerClone, workDirectory);
@@ -106,6 +116,7 @@ class DefaultDefinitionChooserTest {
         assertThatThrownBy(() -> chooser.choose(workerClone, workDirectory))
                 .isInstanceOf(StartupException.class)
                 .hasMessageContaining("no .factory")
+                .hasMessageContaining("no mvnw, gradlew, pom.xml, or package.json")
                 .hasMessageContaining("create");
     }
 
