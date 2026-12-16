@@ -105,6 +105,9 @@ files later. See [Factory definition](factory-definition.md).
 When `JAVA_HOME` is set and your repository has `mvnw`, `gradlew`, or `pom.xml`, `create` adds
 `build.environment.JAVA_HOME` to `worker.yaml`.
 
+The program of the build command must be on the `PATH` of the worker, for example `mvn` or `npm`. `create` does
+not check this. Without the program, each build fails, and the agent cannot correct the problem.
+
 ### Create with a definition folder
 
 With `--definition`, `create` checks the definition folder before it clones the repository. It asks "Write the

@@ -423,7 +423,9 @@ class CreateCommandTest {
         int exitCode = runCreate(FakeSetupConsole.withoutTerminal(), "--no-web", "--yes");
 
         assertThat(exitCode).isEqualTo(0);
-        assertThat(gitHub.pullRequests()).hasSize(1);
+        FactoryDefinition definition = DefinitionLoader.load(
+                new GitDefinitionFiles(git, github, run(github, "rev-parse", "factory/setup")));
+        assertThat(definition.build().command()).isEqualTo("mvn -B verify");
     }
 
     @Test

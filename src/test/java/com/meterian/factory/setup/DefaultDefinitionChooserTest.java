@@ -116,6 +116,7 @@ class DefaultDefinitionChooserTest {
         assertThatThrownBy(() -> chooser.choose(workerClone, workDirectory))
                 .isInstanceOf(StartupException.class)
                 .hasMessageContaining("no .factory")
+                .hasMessageContaining("no mvnw, gradlew, pom.xml, or package.json")
                 .hasMessageContaining("create");
     }
 
