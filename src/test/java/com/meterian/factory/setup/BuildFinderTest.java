@@ -44,6 +44,25 @@ class BuildFinderTest {
     }
 
     @Test
+    void findsMavenWithoutTheWrapper() {
+        RepositoryBuild build = findWith("pom.xml").orElseThrow();
+        assertThat(build.command()).isEqualTo("mvn -B verify");
+        assertThat(build.allowedTools()).containsExactly("Bash(mvn *)");
+        assertThat(build.isJava()).isTrue();
+    }
+
+    @Test
+    void findsTheWrappersBeforeThePom() {
+        assertThat(findWith("pom.xml", "mvnw").orElseThrow().command()).isEqualTo("./mvnw verify");
+        assertThat(findWith("pom.xml", "gradlew").orElseThrow().command()).isEqualTo("./gradlew build");
+    }
+
+    @Test
+    void findsThePomBeforeNpm() {
+        assertThat(findWith("package.json", "pom.xml").orElseThrow().command()).isEqualTo("mvn -B verify");
+    }
+
+    @Test
     void findsNothing() {
         assertThat(findWith("README.md")).isEmpty();
     }
