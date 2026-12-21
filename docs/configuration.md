@@ -18,7 +18,7 @@ The file holds only the facts of the machine of the worker:
 | `work-directory` | Necessary. The work folder. At start, the worker clones your repository into `<work folder>/repository` when this folder does not exist. A clone that exists does not change. |
 | `gatekeeper-directory` | Necessary. The folder of the gatekeeper. The **gatekeeper** is a local git repository. Each push of the worker goes through it, and it forwards the push to GitHub only when the push is safe. See [More than one factory](multiple-factories.md). |
 | `live-directory` | The folder of the live files. The default is `<work folder>/live`. See [Live mode](live-mode.md). |
-| `only-assigned-issues` | `true` (the default) or `false`. With `true`, the factory takes a new issue only when the issue is assigned to the account of its token. With `false`, the factory also takes a new issue without an assignee. See [More than one factory](multiple-factories.md). |
+| `only-assigned-issues` | `true` (the default) or `false`. With `true`, the factory takes a new issue only when the issue is assigned to the GitHub account of its token. With `false`, the factory also takes a new issue without an assignee. See [More than one factory](multiple-factories.md). |
 | `limits` | The limits of the worker. See "The limits" below. |
 | `build.environment` | The variables of this machine for the build, for example `JAVA_HOME`. A variable here replaces a variable with the same name in `.factory`. |
 | `claude.provider` | `subscription` (the default) or `anthropic-api-key`. See [Providers](providers.md). |

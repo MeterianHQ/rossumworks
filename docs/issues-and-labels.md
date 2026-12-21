@@ -84,7 +84,7 @@ and the comments of the issue.
 
 | To do this | Do this in the GitHub app |
 |---|---|
-| Give an issue to the factory | Assign the issue to the account of the token. Then add the label `factory`. |
+| Give an issue to the factory | Assign the issue to the GitHub account of the token. Then add the label `factory`. |
 | Follow the issue | Read the status comment. It shows the state and the newest note. The label `factory:is:<column>` shows the column, for example `factory:is:waits-for-you`. |
 | Approve the merge | When the issue has the label `factory:is:waits-for-you`, read the pull request. Then add the label `factory:approve`. |
 | Accept a new text of the issue | When you change the text, the issue waits for you. Add the label `factory:approve`. |

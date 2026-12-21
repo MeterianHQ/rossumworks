@@ -92,7 +92,7 @@ from the source. See [Contributing](../CONTRIBUTING.md).
    [Configuration](configuration.md).
 8. When your default branch has no `.factory/factory.yaml`, `create` adds the default definition to the branch
    `factory/setup`. It pushes the branch through the **gatekeeper**, a local git repository that protects your
-   branches. Then it opens a pull request, and assigns it to the account of the token.
+   branches. Then it opens a pull request, and assigns it to the GitHub account of the token.
 
 `create` never pushes to your default branch, and it never overwrites a file.
 
