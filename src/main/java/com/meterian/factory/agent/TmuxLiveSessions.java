@@ -1,6 +1,7 @@
 package com.meterian.factory.agent;
 
 import com.meterian.factory.configuration.ClaudeSettings;
+import com.meterian.factory.environment.LiveConversations;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -35,29 +36,30 @@ public final class TmuxLiveSessions implements LiveSessions {
 
     private final ClaudeSettings settings;
     private final LiveFiles liveFiles;
-    private final Map<String, String> parentEnvironment;
+    private final LiveConversations conversations;
     private final Duration openTimeout;
     private final TmuxCommand tmux;
     private final TerminalWindow terminalWindow;
 
-    public TmuxLiveSessions(ClaudeSettings settings, LiveFiles liveFiles, Map<String, String> parentEnvironment,
-            Duration openTimeout, List<String> terminalCommand) {
-        this(settings, liveFiles, parentEnvironment, openTimeout, new TmuxCommand(),
-                new TerminalWindow(terminalCommand, TmuxCommand.FACTORY_SERVER, parentEnvironment));
+    /** @param parentEnvironment the variables of the worker, for the terminal window on the machine */
+    public TmuxLiveSessions(ClaudeSettings settings, LiveFiles liveFiles, LiveConversations conversations,
+            Map<String, String> parentEnvironment, Duration openTimeout, List<String> terminalCommand) {
+        this(settings, liveFiles, conversations, openTimeout, new TmuxCommand(conversations),
+                new TerminalWindow(conversations, terminalCommand, TmuxCommand.FACTORY_SERVER, parentEnvironment));
     }
 
     /** Uses the private tmux server with this socket name, for the tests. */
-    TmuxLiveSessions(ClaudeSettings settings, LiveFiles liveFiles, Map<String, String> parentEnvironment,
-            Duration openTimeout, String socketName) {
-        this(settings, liveFiles, parentEnvironment, openTimeout, new TmuxCommand(socketName),
-                new TerminalWindow(List.of("false"), socketName, parentEnvironment));
+    TmuxLiveSessions(ClaudeSettings settings, LiveFiles liveFiles, LiveConversations conversations,
+            Map<String, String> parentEnvironment, Duration openTimeout, String socketName) {
+        this(settings, liveFiles, conversations, openTimeout, new TmuxCommand(conversations, socketName),
+                new TerminalWindow(conversations, List.of("false"), socketName, parentEnvironment));
     }
 
-    TmuxLiveSessions(ClaudeSettings settings, LiveFiles liveFiles, Map<String, String> parentEnvironment,
+    TmuxLiveSessions(ClaudeSettings settings, LiveFiles liveFiles, LiveConversations conversations,
             Duration openTimeout, TmuxCommand tmux, TerminalWindow terminalWindow) {
         this.settings = settings;
         this.liveFiles = liveFiles;
-        this.parentEnvironment = Map.copyOf(parentEnvironment);
+        this.conversations = conversations;
         this.openTimeout = openTimeout;
         this.tmux = tmux;
         this.terminalWindow = terminalWindow;
@@ -109,7 +111,7 @@ public final class TmuxLiveSessions implements LiveSessions {
         if (!hasSession(issueNumber)) {
             throw new LiveSessionException("The live session of the issue #" + issueNumber + " is not open.");
         }
-        terminalWindow.open(sessionName(issueNumber));
+        terminalWindow.open(issueNumber, sessionName(issueNumber));
     }
 
     @Override
@@ -129,8 +131,8 @@ public final class TmuxLiveSessions implements LiveSessions {
 
     /** The argument form runs bash directly: the shell of the user and the length limit of tmux do not apply. */
     private void startSession(int issueNumber, Path worktree, Path launchScript) throws LiveSessionException {
-        tmux.run("new-session", "-d", "-s", sessionName(issueNumber), "-x", SCREEN_WIDTH, "-y", SCREEN_HEIGHT,
-                "-c", worktree.toString(), "--", "/bin/bash", launchScript.toString());
+        tmux.run(issueNumber, "new-session", "-d", "-s", sessionName(issueNumber), "-x", SCREEN_WIDTH,
+                "-y", SCREEN_HEIGHT, "-c", worktree.toString(), "--", "/bin/bash", launchScript.toString());
         turnOffRemainOnExit(issueNumber);
         turnOnTheMouse(issueNumber);
     }
@@ -147,7 +149,7 @@ public final class TmuxLiveSessions implements LiveSessions {
 
     private void setSessionOption(int issueNumber, String option, String value) throws LiveSessionException {
         try {
-            tmux.run("set-option", "-t", windowTarget(issueNumber), option, value);
+            tmux.run(issueNumber, "set-option", "-t", windowTarget(issueNumber), option, value);
         } catch (LiveSessionException exception) {
             if (hasSession(issueNumber)) {
                 throw exception;
@@ -217,7 +219,7 @@ public final class TmuxLiveSessions implements LiveSessions {
     /** The session can end between the check and the capture: then the screen is empty. */
     private Optional<String> captureScreenOfAnOpenSession(int issueNumber) throws LiveSessionException {
         try {
-            return Optional.of(tmux.run("capture-pane", "-p", "-J", "-t", windowTarget(issueNumber)));
+            return Optional.of(tmux.run(issueNumber, "capture-pane", "-p", "-J", "-t", windowTarget(issueNumber)));
         } catch (LiveSessionException exception) {
             if (hasSession(issueNumber)) {
                 throw exception;
@@ -235,9 +237,9 @@ public final class TmuxLiveSessions implements LiveSessions {
     /** Claude Code 2.1.319 accepts the trust prompt with Down, then Enter. Down is not sent again on the yes. */
     private void answerTheTrustPrompt(int issueNumber, String screen) throws LiveSessionException {
         if (!isTheYesSelected(screen)) {
-            tmux.run("send-keys", "-t", windowTarget(issueNumber), "Down");
+            tmux.run(issueNumber, "send-keys", "-t", windowTarget(issueNumber), "Down");
         }
-        tmux.run("send-keys", "-t", windowTarget(issueNumber), "Enter");
+        tmux.run(issueNumber, "send-keys", "-t", windowTarget(issueNumber), "Enter");
     }
 
     private static boolean isTheYesSelected(String screen) {
@@ -268,13 +270,13 @@ public final class TmuxLiveSessions implements LiveSessions {
     }
 
     private boolean hasSession(int issueNumber) throws LiveSessionException {
-        return tmux.succeeds("has-session", "-t", sessionTarget(issueNumber));
+        return tmux.succeeds(issueNumber, "has-session", "-t", sessionTarget(issueNumber));
     }
 
     /** A kill of a session that does not exist is not an error. */
     private void killSession(int issueNumber) throws LiveSessionException {
         try {
-            tmux.run("kill-session", "-t", sessionTarget(issueNumber));
+            tmux.run(issueNumber, "kill-session", "-t", sessionTarget(issueNumber));
         } catch (LiveSessionException exception) {
             if (hasSession(issueNumber)) {
                 throw exception;
@@ -294,7 +296,7 @@ public final class TmuxLiveSessions implements LiveSessions {
     /** The same filter as a phase: no credential variable and no variable of a parent session reach the live session. */
     private List<String> createEnvironmentAssignments() {
         List<String> assignments = new ArrayList<>();
-        ClaudeCommand.environment(parentEnvironment).forEach((name, value) -> {
+        conversations.sessionVariables().forEach((name, value) -> {
             if (!name.equals(TERMINAL_VARIABLE)) {
                 assignments.add(name + "=" + value);
             }

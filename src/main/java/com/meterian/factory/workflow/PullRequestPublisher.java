@@ -1,5 +1,6 @@
 package com.meterian.factory.workflow;
 
+import com.meterian.factory.environment.ResultFiles;
 import com.meterian.factory.events.WorkerEvents;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.github.GitHubClient;
@@ -20,9 +21,11 @@ final class PullRequestPublisher {
     private final PushedCommitCheck pushedCommitCheck;
     private final OwnershipGuard ownershipGuard;
     private final WorkerEvents events;
+    private final ResultFiles resultFiles;
 
     PullRequestPublisher(GitHubClient gitHub, Git git, String mergeTargetBranch, Path gatekeeperDirectory,
-                         OwnershipGuard ownershipGuard, WorkerEvents events) {
+                         OwnershipGuard ownershipGuard, WorkerEvents events, ResultFiles resultFiles) {
+        this.resultFiles = resultFiles;
         this.gitHub = gitHub;
         this.git = git;
         this.mergeTargetBranch = mergeTargetBranch;
@@ -62,7 +65,7 @@ final class PullRequestPublisher {
     }
 
     private PullRequest createPullRequest(Issue issue, String branch, Path worktree) {
-        String body = PullRequestDescription.bodyFor(issue.number(), worktree);
+        String body = PullRequestDescription.bodyFor(issue.number(), resultFiles, worktree);
         PullRequest pullRequest =
                 gitHub.createPullRequest(branch, mergeTargetBranch, ChangeTitle.describe(issue), body);
         events.writePullRequestOpen(issue.number(), pullRequest.url());
@@ -71,7 +74,8 @@ final class PullRequestPublisher {
 
     /** A missing or empty description keeps the last description in the body. */
     private PullRequest updateBody(PullRequest pullRequest, Issue issue, Path worktree) {
-        String body = PullRequestDescription.bodyIfDescribed(issue.number(), worktree).orElse(pullRequest.body());
+        String body = PullRequestDescription.bodyIfDescribed(issue.number(), resultFiles, worktree)
+                .orElse(pullRequest.body());
         if (pullRequest.body().equals(body)) {
             return pullRequest;
         }

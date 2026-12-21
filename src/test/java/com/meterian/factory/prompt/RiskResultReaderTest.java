@@ -2,6 +2,8 @@ package com.meterian.factory.prompt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.meterian.factory.environment.ResultFiles;
+import com.meterian.factory.environment.SameUserResultFiles;
 import com.meterian.factory.state.RiskLevel;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -14,9 +16,11 @@ class RiskResultReaderTest {
     @TempDir
     Path worktree;
 
+    private final ResultFiles resultFiles = new SameUserResultFiles();
+
     @Test
     void aMissingRiskFileIsHighAndNotSmall() {
-        RiskResult result = RiskResultReader.read(worktree);
+        RiskResult result = RiskResultReader.read(resultFiles, worktree);
 
         assertThat(result.risk()).isEqualTo(RiskLevel.HIGH);
         assertThat(result.small()).isFalse();
@@ -28,7 +32,7 @@ class RiskResultReaderTest {
         Files.writeString(worktree.resolve(".factory-work/risk.json"),
                 "{\"risk\": \"low\", \"small\": true, \"reasons\": [\"One line\"]}");
 
-        RiskResult result = RiskResultReader.read(worktree);
+        RiskResult result = RiskResultReader.read(resultFiles, worktree);
 
         assertThat(result.risk()).isEqualTo(RiskLevel.LOW);
         assertThat(result.small()).isTrue();
@@ -42,6 +46,6 @@ class RiskResultReaderTest {
         Files.createDirectories(worktree.resolve(".factory-work"));
         Files.createSymbolicLink(worktree.resolve(".factory-work/risk.json"), real);
 
-        assertThat(RiskResultReader.read(worktree).risk()).isEqualTo(RiskLevel.HIGH);
+        assertThat(RiskResultReader.read(resultFiles, worktree).risk()).isEqualTo(RiskLevel.HIGH);
     }
 }

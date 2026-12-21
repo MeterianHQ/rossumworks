@@ -52,7 +52,7 @@ final class MergeGateAction implements Action {
         version.reviewedCommit().restoreRebasedHead(worktree, record);
         String currentTreeHash = services.git().treeHash(worktree);
         boolean isApproved = services.ownerApproval().isGiven(issue) || isApprovedForTree(record, currentTreeHash);
-        boolean questionOpen = new FactoryFolder(worktree).hasQuestion();
+        boolean questionOpen = new FactoryFolder(services.environment().resultFiles(), worktree).hasQuestion();
         if (!isApproved && changesDefinitionFolder(worktree)) {
             return ActionResult.endWithReason(record, "factory-changed", FACTORY_CHANGE_NOTE);
         }

@@ -13,6 +13,7 @@ import com.meterian.factory.configuration.FactoryConfiguration;
 import com.meterian.factory.configuration.IsolationMode;
 import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.configuration.WorkerLimits;
+import com.meterian.factory.environment.IssueEnvironment;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.ProcessGit;
 import com.meterian.factory.merge.MergeResult;
@@ -21,6 +22,7 @@ import com.meterian.factory.ownership.OwnershipGuard;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.testing.RecordStates;
 import com.meterian.factory.testing.FakeGitHubClient;
+import com.meterian.factory.testing.RecordingEnvironment;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -57,10 +59,11 @@ class IssueWorkspaceTest {
                 temporaryDirectory.resolve("live"), WorkerLimits.createDefaults(), Map.of(),
                 IsolationMode.SAME_USER, ClaudeSettings.createDefaults(), Optional.empty(),
                 FactoryConfiguration.DEFAULT_TERMINAL_COMMAND);
-        IssueWorkspace workspace = new IssueWorkspace(configuration, git, "main");
+        IssueEnvironment environment = RecordingEnvironment.createSameUser(temporaryDirectory, System.getenv());
+        IssueWorkspace workspace = new IssueWorkspace(configuration, git, "main", environment);
         Path mergeWorktree = temporaryDirectory.resolve("work").resolve("issue-2");
         workspace.create(2, mergeWorktree);
-        Merger merger = new Merger(git, new FakeGitHubClient(), new BuildRunner(), clone, "main",
+        Merger merger = new Merger(git, new FakeGitHubClient(), new BuildRunner(environment), clone, "main",
                 new BuildSettings("true", Map.of()),
                 temporaryDirectory.resolve("gatekeeper.git"), Duration.ZERO, OwnershipGuard.none(), List.of());
         IssueRecord record = RecordStates.queued(2).withPullRequest(500);
@@ -107,8 +110,12 @@ class IssueWorkspaceTest {
                 FactoryConfiguration.DEFAULT_TERMINAL_COMMAND);
         Path worktree = temporaryDirectory.resolve("work").resolve("issue-7");
 
-        new IssueWorkspace(configuration, git, "main").createFromPushedBranch(7, worktree);
+        RecordingEnvironment environment = new RecordingEnvironment(
+                RecordingEnvironment.createSameUser(temporaryDirectory, System.getenv()));
+
+        new IssueWorkspace(configuration, git, "main", environment).createFromPushedBranch(7, worktree);
 
         assertThat(git.headCommit(worktree)).isEqualTo(pushedCommit);
+        assertThat(environment.steps()).containsExactly("remove issue-7");
     }
 }

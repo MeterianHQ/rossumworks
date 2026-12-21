@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.meterian.factory.agent.LiveFiles;
 import com.meterian.factory.definition.BuiltInDefinition;
 import com.meterian.factory.definition.LocalVersion;
+import com.meterian.factory.environment.SameUserLiveFolder;
 import com.meterian.factory.events.EventsFile;
 import com.meterian.factory.events.FactoryVersion;
 import com.meterian.factory.events.WorkerEvents;
@@ -133,7 +134,7 @@ final class SelfCheckSteps {
     }
 
     private static void verifyLiveFiles(Path folder) {
-        new LiveFiles(folder.resolve("live")).install();
+        new LiveFiles(new SameUserLiveFolder(folder.resolve("live"))).install();
     }
 
     /** The gatekeeper needs git, and its hooks come from the resources. */

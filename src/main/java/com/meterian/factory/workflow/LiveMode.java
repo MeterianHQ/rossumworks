@@ -2,6 +2,7 @@ package com.meterian.factory.workflow;
 
 import com.meterian.factory.agent.LiveSessionException;
 import com.meterian.factory.agent.LiveSessions;
+import com.meterian.factory.environment.IssueEnvironment;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.GitException;
 import com.meterian.factory.github.GitHubClient;
@@ -23,8 +24,11 @@ final class LiveMode {
     private final GitHubClient gitHub;
     private final LiveSessions liveSessions;
     private final PageRequests pageRequests;
+    private final IssueEnvironment environment;
 
-    LiveMode(Git git, GitHubClient gitHub, LiveSessions liveSessions, PageRequests pageRequests) {
+    LiveMode(Git git, GitHubClient gitHub, LiveSessions liveSessions, PageRequests pageRequests,
+             IssueEnvironment environment) {
+        this.environment = environment;
         this.git = git;
         this.gitHub = gitHub;
         this.liveSessions = liveSessions;
@@ -42,6 +46,7 @@ final class LiveMode {
         // The head commit is read before the open: a failure of git never leaves a session that is open.
         LiveSession before = record.live().orElseGet(
                 () -> new LiveSession(git.headCommit(worktree), Optional.empty(), LivePlace.GITHUB_COMMENT));
+        environment.prepare(worktree);
         LivePlace place = pageRequests.takeEnterPlace(record.issueNumber());
         String link = liveSessions.open(record.issueNumber(), record.sessionId(), worktree, allowedTools);
         postOpenComment(record.issueNumber(), link);
@@ -63,7 +68,8 @@ final class LiveMode {
      */
     void close(IssueRecord record, Path worktree) {
         liveSessions.close(record.issueNumber());
-        new FactoryFolder(worktree).deleteQuestion();
+        environment.collect(worktree);
+        new FactoryFolder(environment.resultFiles(), worktree).deleteQuestion();
     }
 
     /**

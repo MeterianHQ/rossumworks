@@ -32,12 +32,12 @@ record VersionServices(PromptLibrary prompts, BuildSettings build, List<String> 
                 definition.requiredChecks());
         return new VersionServices(prompts, build, definition.allowedTools(), mergeTargetBranch, merger,
                 new ConflictResolution(services.git(), mergeTargetBranch),
-                new IssueWorkspace(configuration, services.git(), mergeTargetBranch),
+                new IssueWorkspace(configuration, services.git(), mergeTargetBranch, services.environment()),
                 new PullRequestPublisher(services.gitHub(), services.git(), mergeTargetBranch, gatekeeperDirectory,
-                        services.ownershipGuard(), services.events()),
+                        services.ownershipGuard(), services.events(), services.environment().resultFiles()),
                 new ReviewedCommit(services.git(), clone, mergeTargetBranch),
                 new ReviewRound(services.phaseRunner(), services.statusPublisher(), prompts,
-                        definition.allowedTools()));
+                        definition.allowedTools(), services.environment().resultFiles()));
     }
 
     String mergeTargetReference() {

@@ -18,6 +18,7 @@ import com.meterian.factory.configuration.IsolationMode;
 import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.configuration.WorkerLimits;
 import com.meterian.factory.definition.GitDefinitionVersions;
+import com.meterian.factory.environment.IssueEnvironment;
 import com.meterian.factory.git.Gatekeeper;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.ProcessGit;
@@ -36,6 +37,7 @@ import com.meterian.factory.testing.FakeGitHubServer;
 import com.meterian.factory.testing.FakeLiveSessions;
 import com.meterian.factory.testing.MutableClock;
 import com.meterian.factory.testing.RecordStates;
+import com.meterian.factory.testing.RecordingEnvironment;
 import com.meterian.factory.usage.ContextTracker;
 import com.meterian.factory.usage.UsageTracker;
 import com.meterian.factory.workflow.IssueWorkflow;
@@ -176,7 +178,8 @@ class GitHubRequestBudgetTest {
                 temporaryDirectory.resolve("live"), new WorkerLimits(1, Duration.ofSeconds(60), 0.90), Map.of(),
                 IsolationMode.SAME_USER, ClaudeSettings.createDefaults(), Optional.empty(),
                 FactoryConfiguration.DEFAULT_TERMINAL_COMMAND);
-        BuildRunner buildRunner = new BuildRunner();
+        IssueEnvironment environment = RecordingEnvironment.createSameUser(temporaryDirectory, System.getenv());
+        BuildRunner buildRunner = new BuildRunner(environment);
         PageRequests pageRequests = new PageRequests(Clock.systemUTC());
         commitDefinition(clone, mainFile);
         GitDefinitionVersions versions = new GitDefinitionVersions(git, clone, "main",
@@ -187,12 +190,12 @@ class GitHubRequestBudgetTest {
                 buildRunner, Duration.ZERO, new UsageTracker(0.90, Clock.systemUTC()), layout, WORKER_LOGIN, liveSessions,
                 board, new ContextTracker(), pageRequests,
                 com.meterian.factory.workflow.RetrySettings.defaults(), OwnershipGuard.none(), lostIssues,
-                CollectedEvents.discarded());
+                CollectedEvents.discarded(), environment);
         ExecutorService executor = Executors.newFixedThreadPool(1);
         PhaseStopper phaseStopper = new PhaseStopper(agent, buildRunner, layout, liveSessions);
         return new Worker(configuration, gitHub, workflow, versions, phaseStopper, pageRequests, WORKER_LOGIN,
                 executor, liveSessions, clock, board, new FactorySwitch(temporaryDirectory.resolve("work")), lostIssues,
-                CollectedEvents.discarded());
+                CollectedEvents.discarded(), environment.resultFiles());
     }
 
     private Optional<IssueRecord> readRecord() {

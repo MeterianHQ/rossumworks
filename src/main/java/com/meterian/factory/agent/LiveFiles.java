@@ -3,18 +3,13 @@ package com.meterian.factory.agent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.meterian.factory.file.AtomicFileWriter;
-import com.meterian.factory.file.PrivateFolderRule;
-import com.meterian.factory.file.PrivateFolderRule.ProcessIdentity;
+import com.meterian.factory.environment.LiveFile;
+import com.meterian.factory.environment.LiveFolder;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermission;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -22,122 +17,51 @@ import java.util.regex.Pattern;
 /** The files of live mode: the factory plugin, the continue hook, and the settings and marker of each issue. */
 public final class LiveFiles {
 
+    private static final String PLUGIN_FOLDER_NAME = "plugin";
     private static final String HOOK_FILE_NAME = "continue-hook.sh";
     private static final Pattern CONTINUE_MARKER_NAME = Pattern.compile("issue-\\d+\\.continue");
     private static final String FILE_PERMISSIONS = "rw-r--r--";
     private static final String EXECUTABLE_PERMISSIONS = "rwxr-xr-x";
     private static final String PRIVATE_FILE_PERMISSIONS = "rw-------";
-    private static final String PRIVATE_DIRECTORY_PERMISSIONS = "rwx------";
     private static final String PRIVATE_EXECUTABLE_PERMISSIONS = "rwx------";
 
-    private final Path liveDirectory;
+    private final LiveFolder liveFolder;
 
-    public LiveFiles(Path liveDirectory) {
-        this.liveDirectory = liveDirectory.toAbsolutePath();
+    public LiveFiles(LiveFolder liveFolder) {
+        this.liveFolder = liveFolder;
     }
 
     /** Fails closed when another user could replace a launch script in the live folder. */
     public void install() {
-        prepareLiveDirectory();
-        writeResource("plugin.json", pluginDirectory().resolve(".claude-plugin/plugin.json"), FILE_PERMISSIONS);
-        writeResource("continue.md", pluginDirectory().resolve("commands/continue.md"), FILE_PERMISSIONS);
-        writeResource(HOOK_FILE_NAME, hookFile(), EXECUTABLE_PERMISSIONS);
-    }
-
-    private void prepareLiveDirectory() {
-        try {
-            if (Files.isSymbolicLink(liveDirectory)) {
-                throw new IllegalStateException(
-                        "The live folder " + liveDirectory + " is a symbolic link. Use a real folder.");
-            }
-            verifyParentsArePrivate();
-            if (Files.exists(liveDirectory, LinkOption.NOFOLLOW_LINKS)) {
-                verifyLiveDirectoryIsPrivate();
-            } else {
-                createPrivateDirectories(liveDirectory);
-            }
-        } catch (IOException exception) {
-            throw new UncheckedIOException("Cannot prepare the live folder " + liveDirectory, exception);
-        }
-    }
-
-    /** Another user must not rename or replace the live folder, or a folder above it. A link is judged by its target. */
-    private void verifyParentsArePrivate() throws IOException {
-        ProcessIdentity identity = ProcessIdentity.current();
-        for (Path parent = findNearestExistingParent().toRealPath(); parent != null; parent = parent.getParent()) {
-            int mode = PrivateFolderRule.readMode(parent);
-            int ownerId = (Integer) Files.getAttribute(parent, "unix:uid", LinkOption.NOFOLLOW_LINKS);
-            int groupId = (Integer) Files.getAttribute(parent, "unix:gid", LinkOption.NOFOLLOW_LINKS);
-            String groupName = PrivateFolderRule.readGroupName(parent);
-            if (!PrivateFolderRule.isSafe(mode, ownerId, groupId, groupName, identity)) {
-                throw new IllegalStateException(describeUnsafeParent(parent, mode, groupName));
-            }
-        }
-    }
-
-    private Path findNearestExistingParent() {
-        Path parent = liveDirectory.getParent();
-        while (!Files.exists(parent)) {
-            parent = parent.getParent();
-        }
-        return parent;
-    }
-
-    static String describeUnsafeParent(Path parent, int mode, String groupName) {
-        String writer = PrivateFolderRule.isWritableByOthers(mode) ? "others" : "the group " + groupName;
-        return "The folder " + parent + " can be written by " + writer + ". Run: chmod go-w " + parent
-                + ", or choose a live-directory in a private folder.";
-    }
-
-    private void verifyLiveDirectoryIsPrivate() throws IOException {
-        if (isWritableByGroupOrOthers(liveDirectory) || !isOwnedByCurrentUser(liveDirectory)) {
-            throw new IllegalStateException("The live folder " + liveDirectory + " must belong to the current user"
-                    + " and must not be writable by the group or by others. Run: chmod 700 " + liveDirectory);
-        }
-    }
-
-    private static boolean isWritableByGroupOrOthers(Path directory) throws IOException {
-        return Files.getPosixFilePermissions(directory, LinkOption.NOFOLLOW_LINKS).stream()
-                .anyMatch(permission -> permission == PosixFilePermission.GROUP_WRITE
-                        || permission == PosixFilePermission.OTHERS_WRITE);
-    }
-
-    private static boolean isOwnedByCurrentUser(Path directory) throws IOException {
-        return Files.getAttribute(directory, "unix:uid", LinkOption.NOFOLLOW_LINKS)
-                .equals(ProcessIdentity.current().userId());
-    }
-
-    /** Each folder that does not exist yet gets the mode 0700, also the parents. */
-    private static void createPrivateDirectories(Path directory) throws IOException {
-        Path parent = directory.getParent();
-        if (parent != null && !Files.exists(parent)) {
-            createPrivateDirectories(parent);
-        }
-        Files.createDirectory(directory, PosixFilePermissions.asFileAttribute(
-                PosixFilePermissions.fromString(PRIVATE_DIRECTORY_PERMISSIONS)));
+        liveFolder.prepare();
+        writeResource("plugin.json", PLUGIN_FOLDER_NAME + "/.claude-plugin/plugin.json", FILE_PERMISSIONS);
+        writeResource("continue.md", PLUGIN_FOLDER_NAME + "/commands/continue.md", FILE_PERMISSIONS);
+        writeResource(HOOK_FILE_NAME, HOOK_FILE_NAME, EXECUTABLE_PERMISSIONS);
     }
 
     public Path pluginDirectory() {
-        return liveDirectory.resolve("plugin");
+        return liveFolder.resolve(PLUGIN_FOLDER_NAME);
     }
 
     /** Writes the settings file of the issue and returns its path. */
     public Path writeSettingsFile(int issueNumber) {
-        Path file = liveDirectory.resolve("issue-" + issueNumber + ".settings.json");
-        write(file, createSettings(issueNumber), FILE_PERMISSIONS);
-        return file;
+        return write(issueNumber, new LiveFile("issue-" + issueNumber + ".settings.json",
+                createSettings(issueNumber), FILE_PERMISSIONS));
     }
 
     /** Writes the launch script of the issue and returns its path. Only the owner can read it: it holds the environment. */
     public Path writeLaunchScript(int issueNumber, String content) {
-        Path file = liveDirectory.resolve("issue-" + issueNumber + ".launch.sh");
-        write(file, content.getBytes(StandardCharsets.UTF_8), PRIVATE_EXECUTABLE_PERMISSIONS);
-        return file;
+        return write(issueNumber, new LiveFile("issue-" + issueNumber + ".launch.sh",
+                content.getBytes(StandardCharsets.UTF_8), PRIVATE_EXECUTABLE_PERMISSIONS));
     }
 
     /** The marker is outside the worktree, so the agent does not see it in its folder. */
     public Path continueMarker(int issueNumber) {
-        return liveDirectory.resolve("issue-" + issueNumber + ".continue");
+        return liveFolder.resolve(continueMarkerName(issueNumber));
+    }
+
+    private static String continueMarkerName(int issueNumber) {
+        return "issue-" + issueNumber + ".continue";
     }
 
     static boolean isContinueMarkerName(String fileName) {
@@ -145,25 +69,25 @@ public final class LiveFiles {
     }
 
     public boolean isContinueRequested(int issueNumber) {
-        return Files.exists(continueMarker(issueNumber));
+        return liveFolder.exists(issueNumber, continueMarkerName(issueNumber));
     }
 
     /** Writes the marker that the hook writes. Only the owner can read it. */
     public void requestContinue(int issueNumber) {
-        write(continueMarker(issueNumber), LocalDate.now().toString().getBytes(StandardCharsets.UTF_8),
-                PRIVATE_FILE_PERMISSIONS);
+        write(issueNumber, new LiveFile(continueMarkerName(issueNumber),
+                LocalDate.now().toString().getBytes(StandardCharsets.UTF_8), PRIVATE_FILE_PERMISSIONS));
     }
 
     public void clearContinueRequest(int issueNumber) {
         try {
-            Files.deleteIfExists(continueMarker(issueNumber));
+            liveFolder.delete(issueNumber, continueMarkerName(issueNumber));
         } catch (IOException exception) {
             throw new UncheckedIOException("Cannot delete the marker " + continueMarker(issueNumber), exception);
         }
     }
 
     private Path hookFile() {
-        return liveDirectory.resolve(HOOK_FILE_NAME);
+        return liveFolder.resolve(HOOK_FILE_NAME);
     }
 
     private byte[] createSettings(int issueNumber) {
@@ -183,16 +107,27 @@ public final class LiveFiles {
         }
     }
 
-    private void writeResource(String resourceName, Path file, String permissions) {
-        write(file, readResource(resourceName), permissions);
+    private void writeResource(String resourceName, String fileName, String permissions) {
+        LiveFile file = new LiveFile(fileName, readResource(resourceName), permissions);
+        try {
+            liveFolder.writeShared(file);
+        } catch (IOException exception) {
+            throw createWriteFailure(file, exception);
+        }
     }
 
-    private void write(Path file, byte[] content, String permissions) {
+    /** Writes the file of the issue and returns its path. */
+    private Path write(int issueNumber, LiveFile file) {
         try {
-            AtomicFileWriter.write(file, content, permissions);
+            liveFolder.write(issueNumber, file);
+            return liveFolder.resolve(file.name());
         } catch (IOException exception) {
-            throw new UncheckedIOException("Cannot write the live file " + file, exception);
+            throw createWriteFailure(file, exception);
         }
+    }
+
+    private UncheckedIOException createWriteFailure(LiveFile file, IOException exception) {
+        return new UncheckedIOException("Cannot write the live file " + liveFolder.resolve(file.name()), exception);
     }
 
     private byte[] readResource(String resourceName) {

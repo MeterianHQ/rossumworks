@@ -9,6 +9,7 @@ import com.meterian.factory.definition.DefinitionException;
 import com.meterian.factory.definition.DefinitionLoader;
 import com.meterian.factory.definition.FactoryDefinition;
 import com.meterian.factory.definition.DefinitionLookup;
+import com.meterian.factory.environment.SameUserResultFiles;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.ownership.LostIssues;
 import com.meterian.factory.state.ActionType;
@@ -58,7 +59,7 @@ class OwnershipTakeoverTest {
         StatusPublisher statusPublisher = new StatusPublisher(gitHub, WORKER_LOGIN, definitions, BoardUpdates.IGNORED,
                 new LostIssues());
         OnAnyStateMoves onAnyStateMoves = new OnAnyStateMoves(definitions, new WorkspaceLayout(temporaryDirectory),
-                CollectedEvents.discarded());
+                CollectedEvents.discarded(), new SameUserResultFiles());
         takeover = new OwnershipTakeover(gitHub, statusPublisher, WORKER_LOGIN, definitions, onAnyStateMoves,
                 new WorkerMove(new MoveReport(CollectedEvents.discarded())));
     }
@@ -231,7 +232,7 @@ class OwnershipTakeoverTest {
         StatusPublisher statusPublisher = new StatusPublisher(gitHub, WORKER_LOGIN, definitions, BoardUpdates.IGNORED,
                 new LostIssues());
         OnAnyStateMoves onAnyStateMoves = new OnAnyStateMoves(definitions, new WorkspaceLayout(temporaryDirectory),
-                CollectedEvents.discarded());
+                CollectedEvents.discarded(), new SameUserResultFiles());
         takeover = new OwnershipTakeover(gitHub, statusPublisher, WORKER_LOGIN, definitions, onAnyStateMoves,
                 new WorkerMove(new MoveReport(CollectedEvents.discarded())));
     }

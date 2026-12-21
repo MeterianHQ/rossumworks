@@ -1,10 +1,8 @@
 package com.meterian.factory.workflow;
 
+import com.meterian.factory.environment.ResultFiles;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -18,7 +16,8 @@ final class PullRequestDescription {
     static final int MAXIMUM_CHARACTERS = 20_000;
     static final int MAXIMUM_NOTE_CHARACTERS = 1_000;
 
-    private static final long MAXIMUM_BYTES = 1_000_000;
+    private static final String DESCRIPTION_FILE = "description.md";
+    private static final int MAXIMUM_BYTES = 1_000_000;
     private static final String FALLBACK = "The agent wrote no description.";
     private static final String CUT_NOTE = "The description is too long; the factory cut it.";
     private static final Pattern CLOSING_KEYWORD = Pattern.compile(
@@ -35,13 +34,14 @@ final class PullRequestDescription {
     private PullRequestDescription() {
     }
 
-    static String bodyFor(int issueNumber, Path worktree) {
-        return bodyIfDescribed(issueNumber, worktree).orElseGet(() -> buildBody(issueNumber, FALLBACK));
+    static String bodyFor(int issueNumber, ResultFiles resultFiles, Path worktree) {
+        return bodyIfDescribed(issueNumber, resultFiles, worktree)
+                .orElseGet(() -> buildBody(issueNumber, FALLBACK));
     }
 
     /** The body, or empty when the agent wrote no usable description. */
-    static Optional<String> bodyIfDescribed(int issueNumber, Path worktree) {
-        String text = readFile(worktree.resolve(ScratchFolder.NAME).resolve("description.md")).strip();
+    static Optional<String> bodyIfDescribed(int issueNumber, ResultFiles resultFiles, Path worktree) {
+        String text = readDescription(resultFiles, worktree).strip();
         if (text.isEmpty()) {
             return Optional.empty();
         }
@@ -106,15 +106,13 @@ final class PullRequestDescription {
         return matcher.group();
     }
 
-    private static String readFile(Path file) {
+    private static String readDescription(ResultFiles resultFiles, Path worktree) {
         try {
-            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            if (!resultFiles.exists(worktree, DESCRIPTION_FILE)) {
                 return "";
             }
-            try (InputStream stream = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-                byte[] content = stream.readNBytes((int) MAXIMUM_BYTES + 1);
-                return content.length > MAXIMUM_BYTES ? "" : new String(content, StandardCharsets.UTF_8);
-            }
+            byte[] content = resultFiles.read(worktree, DESCRIPTION_FILE, MAXIMUM_BYTES + 1);
+            return content.length > MAXIMUM_BYTES ? "" : new String(content, StandardCharsets.UTF_8);
         } catch (IOException exception) {
             return "";
         }

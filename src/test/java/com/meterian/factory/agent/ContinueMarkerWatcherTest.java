@@ -2,6 +2,7 @@ package com.meterian.factory.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.meterian.factory.environment.SameUserLiveFolder;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -42,7 +43,7 @@ class ContinueMarkerWatcherTest {
     void aNewMarkerCallsTheListener() throws Exception {
         startWatcher();
 
-        new LiveFiles(liveDirectory).requestContinue(425);
+        new LiveFiles(new SameUserLiveFolder(liveDirectory)).requestContinue(425);
 
         assertThat(firstRequest.await(10, TimeUnit.SECONDS)).isTrue();
     }
@@ -51,7 +52,8 @@ class ContinueMarkerWatcherTest {
     void aMarkerThatTheHookWritesCallsTheListener() throws Exception {
         startWatcher();
 
-        Files.writeString(new LiveFiles(liveDirectory).continueMarker(425), "Wed Nov  4 10:14:00 GMT 2026\n");
+        Files.writeString(new LiveFiles(new SameUserLiveFolder(liveDirectory)).continueMarker(425),
+                "Wed Nov  4 10:14:00 GMT 2026\n");
 
         assertThat(firstRequest.await(10, TimeUnit.SECONDS)).isTrue();
     }
@@ -67,7 +69,7 @@ class ContinueMarkerWatcherTest {
 
     @Test
     void theDeleteOfAMarkerDoesNotCallTheListener() throws Exception {
-        LiveFiles liveFiles = new LiveFiles(liveDirectory);
+        LiveFiles liveFiles = new LiveFiles(new SameUserLiveFolder(liveDirectory));
         liveFiles.requestContinue(425);
         startWatcher();
 
@@ -81,7 +83,7 @@ class ContinueMarkerWatcherTest {
         startWatcher();
         watcher.close();
 
-        new LiveFiles(liveDirectory).requestContinue(425);
+        new LiveFiles(new SameUserLiveFolder(liveDirectory)).requestContinue(425);
 
         assertThat(firstRequest.await(SHORT_WAIT_MILLISECONDS, TimeUnit.MILLISECONDS)).isFalse();
     }

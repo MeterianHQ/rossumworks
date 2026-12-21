@@ -4,6 +4,7 @@ import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.FactoryDefinition;
 import com.meterian.factory.definition.OnAnyState;
 import com.meterian.factory.definition.Target;
+import com.meterian.factory.environment.ResultFiles;
 import com.meterian.factory.events.WorkerEvents;
 import com.meterian.factory.state.IssueRecord;
 import java.util.Optional;
@@ -22,11 +23,12 @@ public final class OnAnyStateMoves {
     private final WorkerEvents events;
     private final MoveRunner moveRunner;
 
-    public OnAnyStateMoves(DefinitionLookup definitions, WorkspaceLayout layout, WorkerEvents events) {
+    public OnAnyStateMoves(DefinitionLookup definitions, WorkspaceLayout layout, WorkerEvents events,
+                           ResultFiles resultFiles) {
         this.definitions = definitions;
         this.layout = layout;
         this.events = events;
-        this.moveRunner = new MoveRunner(events);
+        this.moveRunner = new MoveRunner(events, resultFiles);
     }
 
     /**

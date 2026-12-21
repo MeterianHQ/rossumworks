@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import com.meterian.factory.environment.ResultFiles;
+import com.meterian.factory.environment.SameUserResultFiles;
 import com.meterian.factory.prompt.Finding;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -18,6 +20,8 @@ class PullRequestDescriptionTest {
     @TempDir
     Path worktree;
 
+    private final ResultFiles resultFiles = new SameUserResultFiles();
+
     private void writeDescription(String content) throws IOException {
         Files.createDirectories(worktree.resolve(".factory-work"));
         Files.writeString(worktree.resolve(".factory-work/description.md"), content);
@@ -27,14 +31,14 @@ class PullRequestDescriptionTest {
     void buildsTheBodyWithTheDescription() throws IOException {
         writeDescription("The parser reads the interval.\n");
 
-        String body = PullRequestDescription.bodyFor(7, worktree);
+        String body = PullRequestDescription.bodyFor(7, resultFiles, worktree);
 
         assertThat(body).isEqualTo("Fixes #7\n\n## The change\n\nThe parser reads the interval.\n\n" + LAST_LINE);
     }
 
     @Test
     void usesTheFallbackForAMissingFile() {
-        assertThat(PullRequestDescription.bodyFor(7, worktree))
+        assertThat(PullRequestDescription.bodyFor(7, resultFiles, worktree))
                 .isEqualTo("Fixes #7\n\n## The change\n\n" + FALLBACK + "\n\n" + LAST_LINE);
     }
 
@@ -42,7 +46,7 @@ class PullRequestDescriptionTest {
     void usesTheFallbackForAnEmptyFile() throws IOException {
         writeDescription("  \n");
 
-        assertThat(PullRequestDescription.bodyFor(7, worktree)).contains("\n\n" + FALLBACK + "\n\n");
+        assertThat(PullRequestDescription.bodyFor(7, resultFiles, worktree)).contains("\n\n" + FALLBACK + "\n\n");
     }
 
     @Test
@@ -52,7 +56,7 @@ class PullRequestDescriptionTest {
         Files.createDirectories(worktree.resolve(".factory-work"));
         Files.createSymbolicLink(worktree.resolve(".factory-work/description.md"), target);
 
-        String body = PullRequestDescription.bodyFor(7, worktree);
+        String body = PullRequestDescription.bodyFor(7, resultFiles, worktree);
 
         assertThat(body).contains(FALLBACK).doesNotContain("A secret.");
     }
@@ -61,14 +65,14 @@ class PullRequestDescriptionTest {
     void usesTheFallbackForAFileOverOneMegabyte() throws IOException {
         writeDescription("a".repeat(1_000_001));
 
-        assertThat(PullRequestDescription.bodyFor(7, worktree)).contains(FALLBACK);
+        assertThat(PullRequestDescription.bodyFor(7, resultFiles, worktree)).contains(FALLBACK);
     }
 
     @Test
     void neutralizesTheClosingKeywordsOfTheDescription() throws IOException {
         writeDescription("This fixes #12 and Closes: #13 and RESOLVED  #14.");
 
-        String body = PullRequestDescription.bodyFor(7, worktree);
+        String body = PullRequestDescription.bodyFor(7, resultFiles, worktree);
 
         assertThat(body).contains("This fixes issue 12 and Closes issue 13 and RESOLVED issue 14.")
                 .startsWith("Fixes #7\n");
@@ -78,7 +82,7 @@ class PullRequestDescriptionTest {
     void cutsADescriptionOverTwentyThousandCharacters() throws IOException {
         writeDescription("a".repeat(20_001));
 
-        String body = PullRequestDescription.bodyFor(7, worktree);
+        String body = PullRequestDescription.bodyFor(7, resultFiles, worktree);
 
         assertThat(body).contains("a".repeat(20_000) + "\n\nThe description is too long; the factory cut it.")
                 .doesNotContain("a".repeat(20_001));
@@ -86,7 +90,7 @@ class PullRequestDescriptionTest {
 
     private String describedAs(String description) throws IOException {
         writeDescription(description);
-        return PullRequestDescription.bodyFor(7, worktree);
+        return PullRequestDescription.bodyFor(7, resultFiles, worktree);
     }
 
     @Test
@@ -123,7 +127,7 @@ class PullRequestDescriptionTest {
 
     @Test
     void reportsNoDescriptionForAMissingFile() {
-        assertThat(PullRequestDescription.bodyIfDescribed(7, worktree)).isEmpty();
+        assertThat(PullRequestDescription.bodyIfDescribed(7, resultFiles, worktree)).isEmpty();
     }
 
     private static final String BODY = "Fixes #7\n\n## The change\n\nThe change.\n\n" + LAST_LINE;
@@ -179,7 +183,7 @@ class PullRequestDescriptionTest {
     @Test
     void keepsTheTextAfterANotesHeadingOfTheAgent() throws IOException {
         writeDescription("Intro.\n\n## Notes of the reviews\n\nThe agent text after the heading.");
-        String body = PullRequestDescription.bodyFor(7, worktree);
+        String body = PullRequestDescription.bodyFor(7, resultFiles, worktree);
         ReviewNote note = new ReviewNote("correctness", new Finding("Info", "A note."));
 
         String withNote = PullRequestDescription.withReviewNotes(body, List.of(note));

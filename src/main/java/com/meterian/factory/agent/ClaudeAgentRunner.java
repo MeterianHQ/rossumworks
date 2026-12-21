@@ -1,10 +1,10 @@
 package com.meterian.factory.agent;
 
 import com.meterian.factory.configuration.ClaudeSettings;
-import com.meterian.factory.process.ProcessGroup;
-import com.meterian.factory.process.ProcessGroupLauncher;
+import com.meterian.factory.environment.CommandInput;
+import com.meterian.factory.environment.IssueCommand;
+import com.meterian.factory.environment.IssueEnvironment;
 import com.meterian.factory.provider.Provider;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -30,30 +30,27 @@ public final class ClaudeAgentRunner implements AgentRunner {
     private final ClaudeSettings settings;
     private final Clock clock;
     private final Provider provider;
-    private final Map<String, String> parentEnvironment;
+    private final IssueEnvironment environment;
     private final IntConsumer afterRegistration;
-    private final Path claudeHome;
-    private final ProcessGroupLauncher processGroupLauncher = ProcessGroupLauncher.createForThisSystem();
     private final Map<Integer, Run> runs = new ConcurrentHashMap<>();
     private volatile boolean refusesNewPhases;
 
-    public ClaudeAgentRunner(ClaudeSettings settings, Clock clock, Path claudeHome, Provider provider) {
-        this(settings, clock, claudeHome, provider, System.getenv(), issueNumber -> { });
+    public ClaudeAgentRunner(ClaudeSettings settings, Clock clock, Provider provider, IssueEnvironment environment) {
+        this(settings, clock, provider, environment, issueNumber -> { });
     }
 
-    ClaudeAgentRunner(ClaudeSettings settings, Clock clock, Path claudeHome, Provider provider,
-            Map<String, String> parentEnvironment, IntConsumer afterRegistration) {
-        this.claudeHome = claudeHome;
+    ClaudeAgentRunner(ClaudeSettings settings, Clock clock, Provider provider, IssueEnvironment environment,
+            IntConsumer afterRegistration) {
         this.settings = settings;
         this.clock = clock;
         this.provider = provider;
-        this.parentEnvironment = parentEnvironment;
+        this.environment = environment;
         this.afterRegistration = afterRegistration;
     }
 
     @Override
     public SessionReport runPhase(PhaseRequest request) throws AgentException, CredentialMismatchException {
-        Run run = new Run();
+        Run run = new Run(environment, request.workingDirectory());
         if (runs.putIfAbsent(request.issueNumber(), run) != null) {
             throw new AgentException("An agent session already runs for the issue " + request.issueNumber() + ".");
         }
@@ -63,11 +60,22 @@ public final class ClaudeAgentRunner implements AgentRunner {
                 throw new PhaseRefusedException(STOPPING_TEXT);
             }
             afterRegistration.accept(request.issueNumber());
+            return runInEnvironment(request, run);
+        } finally {
+            runs.remove(request.issueNumber());
+        }
+    }
+
+    /** The collect comes after the end of the process, also when the session failed or stopped. */
+    private SessionReport runInEnvironment(PhaseRequest request, Run run)
+            throws AgentException, CredentialMismatchException {
+        environment.prepare(request.workingDirectory());
+        try {
             run.attach(startProcess(request));
             return readSession(request, run);
         } finally {
-            runs.remove(request.issueNumber());
             run.end();
+            environment.collect(request.workingDirectory());
         }
     }
 
@@ -81,7 +89,7 @@ public final class ClaudeAgentRunner implements AgentRunner {
 
     @Override
     public boolean hasSavedSession(UUID sessionId, Path worktree) {
-        return Files.isRegularFile(ClaudeSessionFile.locate(claudeHome, sessionId, worktree));
+        return environment.sessionFiles().isSaved(sessionId, worktree);
     }
 
     @Override
@@ -91,9 +99,8 @@ public final class ClaudeAgentRunner implements AgentRunner {
 
     private Process startProcess(PhaseRequest request) throws AgentException {
         List<String> command = ClaudeCommand.arguments(settings, request, provider.phaseArguments());
-        ProcessBuilder builder = processGroupLauncher.prepare(command, ClaudeCommand.environment(parentEnvironment));
-        builder.directory(request.workingDirectory().toFile());
-        builder.redirectInput(ProcessBuilder.Redirect.PIPE);
+        ProcessBuilder builder = environment.createProcess(
+                new IssueCommand(request.workingDirectory(), command, Map.of(), CommandInput.FROM_WORKER));
         try {
             Process process = builder.start();
             logStandardError(process, request.issueNumber());
@@ -178,9 +185,16 @@ public final class ClaudeAgentRunner implements AgentRunner {
 
     private static final class Run {
 
+        private final IssueEnvironment environment;
+        private final Path worktree;
         private final AtomicBoolean ended = new AtomicBoolean();
         private volatile Process process;
         private volatile boolean stopRequested;
+
+        Run(IssueEnvironment environment, Path worktree) {
+            this.environment = environment;
+            this.worktree = worktree;
+        }
 
         synchronized void attach(Process startedProcess) {
             process = startedProcess;
@@ -209,7 +223,7 @@ public final class ClaudeAgentRunner implements AgentRunner {
             if (process == null || !ended.compareAndSet(false, true)) {
                 return;
             }
-            ProcessGroup.terminate(process);
+            environment.stop(worktree, process);
         }
     }
 }

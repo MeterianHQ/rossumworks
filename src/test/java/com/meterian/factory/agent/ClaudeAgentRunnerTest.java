@@ -3,8 +3,11 @@ package com.meterian.factory.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.meterian.factory.testing.RecordingEnvironment;
 import com.meterian.factory.testing.TestTools;
 import com.meterian.factory.configuration.ClaudeSettings;
+import com.meterian.factory.environment.IssueEnvironment;
+import com.meterian.factory.environment.SameUserEnvironment;
 import com.meterian.factory.provider.ApiKeyProvider;
 import com.meterian.factory.provider.Provider;
 import com.meterian.factory.provider.SubscriptionProvider;
@@ -17,11 +20,13 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -144,8 +149,8 @@ class ClaudeAgentRunnerTest {
     void honorsAStopRequestedBeforeTheProcessStarts() throws Exception {
         ClaudeSettings settings = settingsFor("success.jsonl", Map.of("FAKE_CLAUDE_SLEEP", "30"));
         ClaudeAgentRunner[] holder = new ClaudeAgentRunner[1];
-        holder[0] = new ClaudeAgentRunner(settings, Clock.systemUTC(), directory, new SubscriptionProvider(),
-                System.getenv(), issueNumber -> holder[0].stopPhase(issueNumber));
+        holder[0] = new ClaudeAgentRunner(settings, Clock.systemUTC(), new SubscriptionProvider(),
+                createEnvironment(System.getenv()), issueNumber -> holder[0].stopPhase(issueNumber));
         long start = System.nanoTime();
 
         SessionReport report = holder[0].runPhase(requestOf(7));
@@ -271,6 +276,37 @@ class ClaudeAgentRunnerTest {
                 .doesNotContain("ANTHROPIC_API_KEY", "from-the-shell");
     }
 
+    @Test
+    void preparesTheEnvironmentBeforeTheSessionAndCollectsTheFilesAfterIt() throws Exception {
+        RecordingEnvironment environment = new RecordingEnvironment(createEnvironment(System.getenv()));
+
+        runnerIn(environment, "success.jsonl").runPhase(requestOf(7));
+
+        assertThat(environment.steps()).containsExactlyElementsOf(stepsOfOneSession());
+    }
+
+    @Test
+    void collectsTheFilesOfASessionThatFails() throws Exception {
+        RecordingEnvironment environment = new RecordingEnvironment(createEnvironment(System.getenv()));
+        ClaudeAgentRunner runner = runnerIn(environment, "api-key-init-first.jsonl");
+
+        assertThatThrownBy(() -> runner.runPhase(requestOf(7))).isInstanceOf(CredentialMismatchException.class);
+
+        assertThat(environment.steps()).containsExactlyElementsOf(stepsOfOneSession());
+    }
+
+    private ClaudeAgentRunner runnerIn(IssueEnvironment environment, String stream)
+            throws IOException, URISyntaxException {
+        return new ClaudeAgentRunner(settingsFor(stream, Map.of()), Clock.systemUTC(), new SubscriptionProvider(),
+                environment);
+    }
+
+    private List<String> stepsOfOneSession() {
+        return Stream.of("prepare", "create-process", "collect")
+                .map(step -> step + " " + directory.getFileName())
+                .toList();
+    }
+
     private long readChildPid() throws IOException {
         return Long.parseLong(Files.readString(directory.resolve("child.pid")).trim());
     }
@@ -330,8 +366,12 @@ class ClaudeAgentRunnerTest {
 
     private ClaudeAgentRunner runnerFor(String stream, Map<String, String> options, Map<String, String> parent,
             Provider provider) throws IOException, URISyntaxException {
-        return new ClaudeAgentRunner(settingsFor(stream, options), Clock.systemUTC(), directory, provider, parent,
-                issueNumber -> { });
+        return new ClaudeAgentRunner(settingsFor(stream, options), Clock.systemUTC(), provider,
+                createEnvironment(parent), issueNumber -> { });
+    }
+
+    private IssueEnvironment createEnvironment(Map<String, String> parent) {
+        return new SameUserEnvironment(directory, directory.resolve("live"), parent);
     }
 
     private ClaudeSettings settingsFor(String stream, Map<String, String> options)

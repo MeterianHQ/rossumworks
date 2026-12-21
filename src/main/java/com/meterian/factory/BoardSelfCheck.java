@@ -6,6 +6,7 @@ import com.meterian.factory.configuration.FactoryConfiguration;
 import com.meterian.factory.definition.BuiltInDefinition;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.FactoryDefinition;
+import com.meterian.factory.environment.SameUserSessionFiles;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.github.RequestLabels;
 import com.meterian.factory.state.IssueRecord;
@@ -43,7 +44,7 @@ final class BoardSelfCheck {
                 IssueRecord.queued(1, definition.workflow().start()));
         WebServer server = Main.createWebServer(configuration, shared, new UnavailableLiveSessions(), false,
                 refuseLabels(), DefinitionLookup.builtInOnly(definition), Optional::empty, () -> 0, () -> 0, () -> { },
-                folder.resolve("claude-home")).orElseThrow();
+                new SameUserSessionFiles(folder.resolve("claude-home"))).orElseThrow();
         server.start();
         try {
             verifyPages(URI.create("http://" + LOOPBACK_ADDRESS + ":" + server.port()));
