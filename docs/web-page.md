@@ -208,6 +208,8 @@ While the collection is paused:
 - The worker does not touch a new issue: it writes no status comment and shows no card. This includes an issue that
   a person assigns to the account of the token, and an issue with a record of another factory only.
 - The worker does not assign a new issue to its account, so another factory can take the issue.
+- One exception: the worker blocks a new issue that has the label `factory:block` and is assigned to the account of
+  the token. It writes the status comment and shows the card in Blocked, but no agent starts.
 - All the cards on the board continue. A card in Queued starts when a slot is free. All the buttons work.
 
 **Resume** turns the collection on again. The worker then takes the waiting issues in about 2 seconds. With
