@@ -100,7 +100,7 @@ The board is empty at the start:
 2. Run `tutorial/create-issues.sh first-fix`.
 3. Read the repository and the title. Type `y`.
 4. Open the issue on GitHub. Read it.
-5. Assign the issue to the account of the token.
+5. Assign the issue to the GitHub account of the token.
 6. Add the label `factory` to the issue.
 
 The worker polls GitHub each 60 seconds, so the card comes after about one minute. A button on the board is faster: the
@@ -188,7 +188,7 @@ buttons open a conversation with the agent. With an API key, the card has no suc
 tutorial/create-issues.sh block
 ```
 
-1. Assign the issue to the account of the token.
+1. Assign the issue to the GitHub account of the token.
 2. Add the label `factory` to the issue.
 3. Wait until the card is in "In progress".
 4. Push "Block" on the card. Confirm.
@@ -243,7 +243,7 @@ git push
 tutorial/create-issues.sh approval
 ```
 
-5. Assign the issue to the account of the token.
+5. Assign the issue to the GitHub account of the token.
 6. Add the label `factory` to the issue.
 7. Wait until the card is in "Waits for you".
 8. Open the PR on GitHub. Read it.
@@ -281,7 +281,7 @@ do.
 tutorial/create-issues.sh factory-change
 ```
 
-1. Assign the issue to the account of the token.
+1. Assign the issue to the GitHub account of the token.
 2. Add the label `factory` to the issue.
 3. Wait until the card is in "Waits for you".
 4. Open the PR on GitHub. Read it. Make sure that it changes only `.factory/prompts/review-quality.md`.
@@ -306,7 +306,7 @@ is possible. A conflict occurs when two changes do not agree.
 tutorial/create-issues.sh parallel
 ```
 
-1. Assign the two new issues to the account of the token.
+1. Assign the two new issues to the GitHub account of the token.
 2. Add the label `factory` to one of the new issues.
 3. Add the label `factory` to the other new issue immediately.
 4. Wait until the two cards are on the board.
@@ -351,7 +351,7 @@ same time.
 | "Done" is empty after a restart of the worker. | This is normal. The board removes these cards at a restart. The issues and the PRs stay on GitHub. |
 | A terminal opens. | You pushed "Terminal". Type `/factory:continue` to end the conversation. |
 | The agent asks a question. | Push "Terminal" or "Browser" on the card. Answer the question. Then type `/factory:continue`. |
-| No card comes on the board. | Make sure that you merged the PR `factory/setup`. Make sure that the issue is assigned to the account of the token. Read the top of the board and the output of the worker in its terminal. |
+| No card comes on the board. | Make sure that you merged the PR `factory/setup`. Make sure that the issue is assigned to the GitHub account of the token. Read the top of the board and the output of the worker in its terminal. |
 | The output of the worker has a warning about the assignee. | Use an account that can write to the repository. |
 | The work waits for the usage window or for the daily budget. | A usage window is a period with a limit on the use of the subscription. Do not stop the worker. It continues when the limit permits it. See [Providers](providers.md). |
 | The card is in "Blocked". | Read the note on the card. Push "Continue" to keep the work, or "Start again" to discard it. |
