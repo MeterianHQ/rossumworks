@@ -1,7 +1,9 @@
 package com.meterian.factory.container;
 
 import com.meterian.factory.environment.LiveConversations;
+import com.meterian.factory.environment.TmuxProcess;
 import com.meterian.factory.workflow.WorkspaceLayout;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -47,6 +49,11 @@ final class ContainerLiveConversations implements LiveConversations {
                 containers.nameContainer(issueNumber)));
         arguments.addAll(command);
         return docker.createLongProcess(arguments);
+    }
+
+    @Override
+    public TmuxProcess startTmux(ProcessBuilder builder) throws IOException {
+        return ContainerTmuxProcess.start(builder);
     }
 
     /** The end of a docker exec leaves its tmux client in the container, so the option -d detaches the old client. */

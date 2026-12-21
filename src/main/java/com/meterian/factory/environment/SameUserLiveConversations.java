@@ -2,6 +2,7 @@ package com.meterian.factory.environment;
 
 import com.meterian.factory.agent.ClaudeCommand;
 import com.meterian.factory.process.ChildEnvironment;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +26,11 @@ public final class SameUserLiveConversations implements LiveConversations {
         ProcessBuilder builder = new ProcessBuilder(command);
         ChildEnvironment.removeAnthropicCredentials(builder.environment());
         return builder;
+    }
+
+    @Override
+    public TmuxProcess startTmux(ProcessBuilder builder) throws IOException {
+        return SameUserTmuxProcess.start(builder);
     }
 
     @Override

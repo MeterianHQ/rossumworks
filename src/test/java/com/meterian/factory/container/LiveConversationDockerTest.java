@@ -3,8 +3,10 @@ package com.meterian.factory.container;
 import static com.meterian.factory.testing.TemporaryRepository.createBare;
 import static com.meterian.factory.testing.TemporaryRepository.createClone;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.meterian.factory.agent.LiveFiles;
+import com.meterian.factory.agent.LiveSessionException;
 import com.meterian.factory.agent.TmuxLiveSessions;
 import com.meterian.factory.configuration.ClaudeSettings;
 import com.meterian.factory.configuration.RepositoryName;
@@ -47,6 +49,7 @@ class LiveConversationDockerTest {
     private final RepositoryName repository = new RepositoryName("Tests", UUID.randomUUID().toString());
     private final String namePrefix = "rossumworks-tests-" + repository.name();
     private final String container = namePrefix + "-issue-7";
+    private String conversationImage = image;
     private String proxy;
     private Path workFolder;
     private Path clone;
@@ -197,10 +200,46 @@ class LiveConversationDockerTest {
         assertThat(worktree.resolve("agreed.txt")).hasContent("agreed\n");
     }
 
+    /** A note on GitHub shows the message, so a mention or a link of the agent must have no effect. */
+    @Test
+    void theErrorTextOfATmuxOfTheAgentIsShortCode() throws Exception {
+        prepareConversationWithATmuxOfTheAgent("""
+                echo '@octocat [link](https://example.com) <img src=x>' >&2
+                head -c 3000000 /dev/zero | tr '\\0' x >&2
+                exit 1
+                """);
+
+        assertThatThrownBy(() -> sessions.open(ISSUE, UUID.randomUUID(), worktree, TestTools.ALLOWED_TOOLS))
+                .isInstanceOf(LiveSessionException.class)
+                .hasMessageStartingWith("The command tmux new-session failed:"
+                        + " ` @octocat [link](https://example.com) <img src=x> xxx")
+                .hasMessageEndingWith("x `")
+                .satisfies(failure -> assertThat(failure.getMessage()).hasSizeLessThan(5_000));
+    }
+
+    @Test
+    void theOutputOfATmuxOfTheAgentHasAMaximumSize() throws Exception {
+        prepareConversationWithATmuxOfTheAgent("exec head -c 5000000 /dev/zero\n");
+
+        assertThatThrownBy(() -> sessions.isOpen(ISSUE)).isInstanceOf(DockerException.class)
+                .hasMessage("The output of tmux in the container is too large.");
+    }
+
+    /** In this image, the first folder of PATH is a folder of the user. */
+    private void prepareConversationWithATmuxOfTheAgent(String script) throws IOException {
+        conversationImage = docker.buildImage("user-path");
+        startWorker();
+        prepareConversation("");
+        docker.run("container", "exec", container, "sh", "-c", "mkdir -p /home/factory/bin"
+                + " && printf '%s' \"$1\" > /home/factory/bin/tmux && chmod +x /home/factory/bin/tmux", "test",
+                "#!/bin/sh\n" + script);
+    }
+
     /** The environment asks the sessions about the open conversation, and the sessions use the environment. */
     private void startWorker() throws IOException {
         environment = new ContainerEnvironment(docker.command(), repository, workFolder, clone,
-                new ContainerSettings(image, "128m", List.of(), List.of()), issueNumber -> sessions.isOpen(issueNumber));
+                new ContainerSettings(conversationImage, "128m", List.of(), List.of()),
+                issueNumber -> sessions.isOpen(issueNumber));
         LiveFiles liveFiles = new LiveFiles(environment.liveFolder());
         liveFiles.install();
         ClaudeSettings settings = new ClaudeSettings("/home/factory/claude", ClaudeSettings.DEFAULT_DISALLOWED_TOOLS);

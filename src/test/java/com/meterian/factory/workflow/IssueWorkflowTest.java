@@ -19,6 +19,7 @@ import com.meterian.factory.configuration.FactoryConfiguration;
 import com.meterian.factory.configuration.IsolationMode;
 import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.configuration.WorkerLimits;
+import com.meterian.factory.container.DockerException;
 import com.meterian.factory.git.Gatekeeper;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.ProcessGit;
@@ -3188,6 +3189,49 @@ class IssueWorkflowTest {
         assertThat(liveSessions.isOpen(ISSUE)).isFalse();
         assertThat(agent.requests()).hasSize(1);
         assertThat(implemented.state()).isEqualTo("build");
+    }
+
+    private static final String DOCKER_MESSAGE = "The command docker container ls failed: ` Cannot connect `";
+
+    @Test
+    void aDockerThatDoesNotAnswerBlocksTheIssueWithItsMessage() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord prepared = workflow.advance(queuedRecord());
+        List<String> stepsBefore = List.copyOf(environment.steps());
+        liveSessions.failEveryIsOpenOf(ISSUE, new DockerException(DOCKER_MESSAGE));
+
+        IssueRecord blocked = workflow.advance(prepared);
+
+        assertThat(blocked.state()).isEqualTo("blocked");
+        assertThat(blocked.newestNote()).hasValueSatisfying(note -> assertThat(note).endsWith(DOCKER_MESSAGE));
+        assertThat(readRecordFromGitHub()).isEqualTo(blocked);
+        assertThat(agent.requests()).isEmpty();
+        assertThat(environment.steps()).isEqualTo(stepsBefore);
+    }
+
+    @Test
+    void aDockerThatDoesNotAnswerNeverBlocksAMergedIssue() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord merged = RecordStates.move(queuedRecord(), "done");
+        liveSessions.failEveryIsOpenOf(ISSUE, new DockerException(DOCKER_MESSAGE));
+
+        IssueRecord noted = workflow.advance(merged);
+
+        assertThat(noted.state()).isEqualTo("done");
+        assertThat(noted.notes()).anySatisfy(note -> assertThat(note).contains("The change is merged."));
+        assertThat(workflow.advance(noted)).isEqualTo(noted);
+    }
+
+    @Test
+    void aTmuxThatCannotReadTheSessionKeepsTheRecord() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord prepared = workflow.advance(queuedRecord());
+        liveSessions.failEveryIsOpenOf(ISSUE);
+
+        IssueRecord refused = workflow.advance(prepared);
+
+        assertThat(refused).isEqualTo(prepared);
+        assertThat(agent.requests()).isEmpty();
     }
 
     @Test

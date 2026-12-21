@@ -239,7 +239,12 @@ public final class IssueWorkflow {
      * definition version does not load runs no action.
      */
     private IssueRecord runCurrentAction(Issue issue, IssueRecord record) throws CredentialMismatchException {
-        Optional<IssueRecord> withoutUnknownSession = unknownSessionCloser.closeUnknownSession(record);
+        Optional<IssueRecord> withoutUnknownSession;
+        try {
+            withoutUnknownSession = unknownSessionCloser.closeUnknownSession(record);
+        } catch (UncheckedIOException exception) {
+            return stopOnAFailedSessionCheck(record, exception);
+        }
         if (withoutUnknownSession.isEmpty()) {
             return record;
         }
@@ -254,6 +259,15 @@ public final class IssueWorkflow {
             return continueWithoutWorktree(issue, known, actionSet);
         }
         return runActionAndCatchFailures(issue, known, actionSet);
+    }
+
+    /** The owner must see that the environment does not answer. A merged change is final, so it only gets a note. */
+    private IssueRecord stopOnAFailedSessionCheck(IssueRecord record, UncheckedIOException exception) {
+        if (isInTheFinishState(record)) {
+            return MergedIssue.noteFailureInTheFinishState(record, exception);
+        }
+        return onAnyStateMoves.moveToBlockTarget(withoutTheVerdictsOfAFailedRound(record),
+                "The check of the live conversation failed: " + exception.getMessage());
     }
 
     /** The actions after prepare work in the worktree. The finish action ends the issue without it. */

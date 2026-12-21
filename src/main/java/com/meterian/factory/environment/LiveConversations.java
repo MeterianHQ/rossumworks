@@ -1,5 +1,6 @@
 package com.meterian.factory.environment;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -9,12 +10,16 @@ public interface LiveConversations {
 
     /**
      * False when tmux cannot run for the issue, so that no live conversation of the issue is open. A place that gives
-     * no answer throws an exception, so that an open live conversation never counts as closed.
+     * no answer throws an UncheckedIOException, so that an open live conversation never counts as closed, and so that
+     * the issue goes to the block state.
      */
     boolean canRunTmux(int issueNumber);
 
-    /** Builds the process of a tmux command. The caller sets the input and the output, and starts the process. */
+    /** Builds the process of a tmux command. The caller sets the input, and startTmux sets the output. */
     ProcessBuilder createTmuxProcess(int issueNumber, List<String> command);
+
+    /** Starts a process of createTmuxProcess and receives its output. */
+    TmuxProcess startTmux(ProcessBuilder builder) throws IOException;
 
     /** The command that a terminal window on the machine runs to show the tmux session. */
     List<String> createAttachCommand(int issueNumber, String tmuxServer, String sessionName);
