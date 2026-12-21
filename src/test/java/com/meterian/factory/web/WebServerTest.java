@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.meterian.factory.agent.LiveContextReader;
 import com.meterian.factory.agent.LiveSessionException;
 import com.meterian.factory.board.BoardState;
+import com.meterian.factory.board.CollectionSwitch;
 import com.meterian.factory.board.FactorySwitch;
 import com.meterian.factory.configuration.ClaudeSettings;
 import com.meterian.factory.configuration.FactoryConfiguration;
@@ -38,6 +39,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -84,11 +86,13 @@ class WebServerTest {
     private final HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
 
     private FactorySwitch factorySwitch;
+    private CollectionSwitch collectionSwitch;
     private WebServer server;
 
     @BeforeEach
     void startServer() throws IOException {
         factorySwitch = new FactorySwitch(temporaryDirectory.resolve("work"));
+        collectionSwitch = new CollectionSwitch(temporaryDirectory.resolve("work"));
         PasswordLogin login = new PasswordLogin(PasswordHash.create(PASSWORD.toCharArray(), FAST_ITERATIONS), clock,
                 new SecureRandom());
         PageActions actions = createPageActions();
@@ -414,6 +418,62 @@ class WebServerTest {
     @Test
     void theFactorySwitchKnowsOnlyTwoActions() {
         assertThat(postForm("/factory/other", logIn(), "").statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void theOwnerPausesTheCollection() {
+        HttpResponse<String> answer = postForm("/collection/pause", logIn(), "");
+
+        assertThat(answer.statusCode()).isEqualTo(303);
+        assertThat(answer.headers().firstValue("Location")).contains("/");
+        assertThat(collectionSwitch.isPaused()).isTrue();
+        assertThat(factorySwitch.isStopRequested()).isFalse();
+    }
+
+    @Test
+    void theOwnerResumesTheCollectionAndTheWorkerPollsEarly() {
+        collectionSwitch.pause();
+
+        HttpResponse<String> answer = postForm("/collection/resume", logIn(), "");
+
+        assertThat(answer.statusCode()).isEqualTo(303);
+        assertThat(collectionSwitch.isPaused()).isFalse();
+        assertThat(earlyPollRequests).hasValue(1);
+    }
+
+    @Test
+    void theCollectionSwitchNeedsALogin() {
+        assertThat(postForm("/collection/pause", Optional.empty(), "").statusCode()).isEqualTo(401);
+        assertThat(collectionSwitch.isPaused()).isFalse();
+    }
+
+    @Test
+    void theCollectionSwitchRefusesAnotherOrigin() {
+        assertThat(post("/collection/pause", logIn(), "https://other.example").statusCode()).isEqualTo(403);
+        assertThat(collectionSwitch.isPaused()).isFalse();
+    }
+
+    @Test
+    void theCollectionSwitchKnowsOnlyTwoActions() {
+        assertThat(postForm("/collection/other", logIn(), "").statusCode()).isEqualTo(404);
+        assertThat(postForm("/collection/stop", logIn(), "").statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void theCollectionSwitchAcceptsOnlyAPost() {
+        assertThat(get("/collection/pause", logIn()).statusCode()).isEqualTo(405);
+        assertThat(collectionSwitch.isPaused()).isFalse();
+    }
+
+    @Test
+    void aPauseThatFailsGivesAMessage() throws IOException {
+        Files.createDirectories(temporaryDirectory.resolve("work").resolve("collection-paused"));
+
+        HttpResponse<String> answer = postForm("/collection/pause", logIn(), "");
+
+        assertThat(answer.statusCode()).isEqualTo(500);
+        assertThat(answer.body()).contains("The action failed. See the log of the worker.");
+        assertThat(collectionSwitch.isPaused()).isFalse();
     }
 
     @Test
@@ -816,7 +876,8 @@ class WebServerTest {
 
     private PageActions createPageActions(boolean liveModeAvailable) {
         return new PageActions(createLabelWriter(), pageRequests, liveSessions, liveModeAvailable, board,
-                factorySwitch, earlyPollRequests::incrementAndGet, DefinitionLookup.builtInOnly(BuiltInDefinition.load()));
+                factorySwitch, collectionSwitch, earlyPollRequests::incrementAndGet,
+                DefinitionLookup.builtInOnly(BuiltInDefinition.load()));
     }
 
     @Test

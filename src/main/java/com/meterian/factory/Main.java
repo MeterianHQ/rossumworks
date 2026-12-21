@@ -491,7 +491,7 @@ public final class Main {
                         definitionWarning, usedSlots, runningWork, Clock.systemUTC()),
                 new BoardPage(ZoneId.systemDefault()), shared.board(),
                 new PageActions(labels, shared.pageRequests(), liveSessions, liveModeAvailable, shared.board(),
-                        shared.factorySwitch(), earlyPollRequest, definitions)));
+                        shared.factorySwitch(), shared.collectionSwitch(), earlyPollRequest, definitions)));
     }
 
     /** Without a password hash, the page has no login. */
