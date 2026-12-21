@@ -11,7 +11,7 @@ final class ContainerCreator {
      * The version of the definition of the container: the options of the commands of this class. A change of these
      * options needs a new version. The next prepare then replaces each container with the old options.
      */
-    static final String DEFINITION_VERSION = "1";
+    static final String DEFINITION_VERSION = "2";
 
     private static final String MAXIMUM_PROCESSES = "2048";
 
@@ -56,7 +56,7 @@ final class ContainerCreator {
                 "--memory", settings.memory(), "--pids-limit", MAXIMUM_PROCESSES));
         command.addAll(createOwnerLabels(issueNumber));
         command.addAll(List.of("--label", ContainerLabels.SETTINGS_HASH + "=" + settings.computeHash(imageId)));
-        command.addAll(ProxyVariables.createEmptyOptions());
+        command.addAll(ProxyVariables.createFactoryOptions());
         command.addAll(createMounts());
         command.addAll(List.of("--entrypoint", "sleep", imageId, "infinity"));
         docker.run(command);

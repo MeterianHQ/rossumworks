@@ -8,20 +8,26 @@ import java.util.HexFormat;
 import java.util.List;
 
 /**
- * The values of the owner that Docker cannot change in a container that exists.
+ * The values of the owner for the containers. Docker cannot change the first three in a container that exists.
  *
- * @param image  the name of the image on this machine
- * @param memory the memory limit in the form of Docker, for example 6g
+ * @param image        the name of the image on this machine
+ * @param memory       the memory limit in the form of Docker, for example 6g
+ * @param allowedHosts the hosts of the build; the proxy also allows the hosts of claude
  */
-public record ContainerSettings(String image, String memory, List<ReadOnlyMount> readOnlyMounts) {
+public record ContainerSettings(String image, String memory, List<ReadOnlyMount> readOnlyMounts,
+        List<AllowedHost> allowedHosts) {
 
     private static final String ALGORITHM = "SHA-256";
 
     public ContainerSettings {
         readOnlyMounts = List.copyOf(readOnlyMounts);
+        allowedHosts = List.copyOf(allowedHosts);
     }
 
-    /** A new image can have the same name, so the hash also contains the ID of the image. */
+    /**
+     * A new image can have the same name, so the hash also contains the ID of the image. Only the proxy uses the
+     * allowed hosts, so the hash does not contain them.
+     */
     String computeHash(String imageId) {
         return computeHash(imageId, ContainerCreator.DEFINITION_VERSION);
     }

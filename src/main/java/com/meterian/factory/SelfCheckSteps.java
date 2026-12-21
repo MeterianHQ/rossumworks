@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.meterian.factory.agent.LiveFiles;
+import com.meterian.factory.container.ProxyImageFiles;
 import com.meterian.factory.definition.BuiltInDefinition;
 import com.meterian.factory.definition.LocalVersion;
 import com.meterian.factory.environment.SameUserLiveFolder;
@@ -55,6 +56,7 @@ final class SelfCheckSteps {
                 new SelfCheckStep("events", SelfCheckSteps::verifyEvents),
                 new SelfCheckStep("live files", SelfCheckSteps::verifyLiveFiles),
                 new SelfCheckStep("gatekeeper", SelfCheckSteps::verifyGatekeeper),
+                new SelfCheckStep("proxy", ProxyImageFiles::writeTo),
                 new SelfCheckStep("password", folder -> verifyPassword()),
                 new SelfCheckStep("board", BoardSelfCheck::verifyBoard));
     }

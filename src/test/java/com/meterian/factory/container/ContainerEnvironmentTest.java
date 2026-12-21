@@ -26,7 +26,8 @@ import org.junit.jupiter.api.io.TempDir;
 class ContainerEnvironmentTest {
 
     private static final String NAME = "rossumworks-octocat-hello-issue-7";
-    private static final ContainerSettings SETTINGS = new ContainerSettings("my-image:1", "6g", List.of());
+    private static final ContainerSettings SETTINGS =
+            new ContainerSettings("my-image:1", "6g", List.of(), List.of());
 
     @TempDir
     Path directory;
@@ -42,7 +43,8 @@ class ContainerEnvironmentTest {
         Path workFolder = Files.createDirectory(directory.resolve("work"));
         clone = workFolder.resolve("repository");
         worktree = workFolder.resolve("issue-7");
-        docker.answer("container ls", String.join("\t", NAME, workFolder.toString(), "hash") + "\n");
+        docker.answer("container ls", String.join("\t", NAME, workFolder.toString(), "hash", "running", NAME)
+                + "\n");
         environment = new ContainerEnvironment(docker.command(), new RepositoryName("octocat", "hello"), workFolder,
                 clone, SETTINGS, issueNumber -> false);
     }
