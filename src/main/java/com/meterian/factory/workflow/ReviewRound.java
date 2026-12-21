@@ -3,6 +3,8 @@ package com.meterian.factory.workflow;
 import com.meterian.factory.agent.AgentException;
 import com.meterian.factory.agent.CredentialMismatchException;
 import com.meterian.factory.agent.SessionReport;
+import com.meterian.factory.environment.CommandContext;
+import com.meterian.factory.environment.CommandType;
 import com.meterian.factory.environment.ResultFiles;
 import com.meterian.factory.github.GitHubException;
 import com.meterian.factory.github.GitHubRateLimitException;
@@ -62,10 +64,12 @@ final class ReviewRound {
     private final StatusPublisher statusPublisher;
     private final PromptLibrary prompts;
     private final List<String> allowedTools;
+    private final String targetBranch;
     private final ResultFiles resultFiles;
 
     ReviewRound(PhaseRunner phaseRunner, StatusPublisher statusPublisher, PromptLibrary prompts,
-                List<String> allowedTools, ResultFiles resultFiles) {
+                List<String> allowedTools, String targetBranch, ResultFiles resultFiles) {
+        this.targetBranch = targetBranch;
         this.resultFiles = resultFiles;
         this.phaseRunner = phaseRunner;
         this.statusPublisher = statusPublisher;
@@ -132,7 +136,8 @@ final class ReviewRound {
             throws AgentException, CredentialMismatchException {
         new FactoryFolder(resultFiles, worktree).deleteReviewResult(reviewName);
         String prompt = prompts.review(reviewName, issue, scope);
-        return phaseRunner.runInNewSession(issue.number(), worktree, prompt, allowedTools);
+        return phaseRunner.runInNewSession(issue.number(), worktree, prompt, allowedTools,
+                new CommandContext(CommandType.CHECK_SESSION, targetBranch, scope.reviewsApprovedTree()));
     }
 
     private static Verdict judge(ReviewResult result, String treeHash) {

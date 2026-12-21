@@ -52,6 +52,18 @@ public final class IssueContainers {
         }
     }
 
+    /** Gives a shell in the container of the issue, and starts a container that does not run. Empty without one. */
+    Optional<ContainerShell> openShell(int issueNumber) {
+        Optional<ExistingContainer> container = findOwnContainer(issueNumber);
+        container.ifPresent(this::start);
+        return container.map(found -> new ContainerShell(docker, found.name()));
+    }
+
+    /** Ends each process in the container of the issue, when it exists. The files stay. */
+    void endProcesses(int issueNumber) {
+        findOwnContainer(issueNumber).ifPresent(this::restart);
+    }
+
     /** Removes the container and the network of the issue, when they exist. The volume of claude stays. */
     public void remove(int issueNumber) {
         findOwnContainer(issueNumber).ifPresent(container -> removeContainer(container.name()));

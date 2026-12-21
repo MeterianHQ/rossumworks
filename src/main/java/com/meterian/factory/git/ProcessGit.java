@@ -42,8 +42,29 @@ public final class ProcessGit implements Git {
     }
 
     ProcessGit(Map<String, String> extraEnvironment, Duration networkTimeout) {
-        this.process = new GitProcess(extraEnvironment);
+        this(new GitProcess(extraEnvironment), networkTimeout);
+    }
+
+    private ProcessGit(GitProcess process, Duration networkTimeout) {
+        this.process = process;
         this.networkTimeout = networkTimeout;
+    }
+
+    /**
+     * For the worktrees of the isolation mode container: a symbolic link of the change is a small text file on the
+     * host, and stays a link in git. Thus no link of the agent points to a file of the host.
+     */
+    public static ProcessGit createWithoutSymbolicLinks() {
+        return new ProcessGit(new GitProcess(Map.of()).withSetting("core.symlinks=false"), NETWORK_TIMEOUT);
+    }
+
+    /** Uses this file in place of the index of the worktree. */
+    ProcessGit withIndexFile(Path indexFile) {
+        return new ProcessGit(process.withIndexFile(indexFile), networkTimeout);
+    }
+
+    ProcessGit withSetting(String setting) {
+        return new ProcessGit(process.withSetting(setting), networkTimeout);
     }
 
     @Override
@@ -315,6 +336,10 @@ public final class ProcessGit implements Git {
         return requireSuccess(arguments, execute(directory, arguments)).outputText();
     }
 
+    boolean succeeds(Path directory, String... arguments) {
+        return execute(directory, arguments).exitCode() == 0;
+    }
+
     private byte[] runForBytes(Path directory, String... arguments) {
         return requireSuccess(arguments, execute(directory, arguments)).output();
     }
@@ -346,7 +371,7 @@ public final class ProcessGit implements Git {
         return Files.exists(worktree.resolve(run(worktree, "rev-parse", "--git-path", name).trim()));
     }
 
-    private static String[] withIdentity(String... arguments) {
+    static String[] withIdentity(String... arguments) {
         List<String> all = new ArrayList<>(FIXED_IDENTITY);
         all.addAll(List.of(arguments));
         return all.toArray(String[]::new);

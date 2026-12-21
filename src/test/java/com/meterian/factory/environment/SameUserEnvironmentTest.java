@@ -81,9 +81,10 @@ class SameUserEnvironmentTest {
         IssueEnvironment environment = createEnvironment();
 
         environment.recover(directory);
-        environment.prepare(directory);
-        environment.collect(directory);
+        environment.prepare(directory, new CommandContext(CommandType.BUILD, "main"));
+        environment.collect(directory, CommandType.BUILD);
         environment.remove(directory);
+        assertThat(environment.takeNotes(directory)).isEmpty();
 
         try (Stream<Path> files = Files.list(directory)) {
             assertThat(files).containsExactly(file);

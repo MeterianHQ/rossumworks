@@ -27,7 +27,7 @@ class BuildRunnerTest {
         BuildRunner runner = createRunner();
         Path started = worktree.resolve("started");
         CompletableFuture<BuildOutcome> running = CompletableFuture.supplyAsync(
-                () -> runner.run(worktree, target("touch " + started + "; sleep 60", Map.of())));
+                () -> runner.run(worktree, "main", target("touch " + started + "; sleep 60", Map.of())));
         long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
         while (!running.isDone() && System.nanoTime() < deadline) {
             if (Files.exists(started)) {
@@ -47,7 +47,7 @@ class BuildRunnerTest {
         BuildRunner runner = createRunner();
         runner.stopAllBuilds();
 
-        BuildOutcome outcome = runner.run(worktree, target("touch ran", Map.of()));
+        BuildOutcome outcome = runner.run(worktree, "main", target("touch ran", Map.of()));
 
         assertTrue(outcome.stopped());
         assertFalse(Files.exists(worktree.resolve("ran")));
@@ -55,21 +55,21 @@ class BuildRunnerTest {
 
     @Test
     void aFinishedBuildIsNotStopped() {
-        BuildOutcome outcome = createRunner().run(worktree, target("exit 1", Map.of()));
+        BuildOutcome outcome = createRunner().run(worktree, "main", target("exit 1", Map.of()));
 
         assertFalse(outcome.stopped());
     }
 
     @Test
     void passesOnExitZero() {
-        BuildOutcome outcome = createRunner().run(worktree, target("true", Map.of()));
+        BuildOutcome outcome = createRunner().run(worktree, "main", target("true", Map.of()));
 
         assertTrue(outcome.passed());
     }
 
     @Test
     void failsOnANonZeroExitWithTheTail() {
-        BuildOutcome outcome = createRunner().run(worktree, target("seq 1 500; exit 1", Map.of()));
+        BuildOutcome outcome = createRunner().run(worktree, "main", target("seq 1 500; exit 1", Map.of()));
 
         assertFalse(outcome.passed());
         assertTrue(outcome.outputTail().startsWith("301\n"));
@@ -78,7 +78,7 @@ class BuildRunnerTest {
 
     @Test
     void addsTheBuildEnvironment() {
-        BuildOutcome outcome = createRunner().run(worktree,
+        BuildOutcome outcome = createRunner().run(worktree, "main",
                 target("test \"$LANG\" = C.utf8", Map.of("LANG", "C.utf8")));
 
         assertTrue(outcome.passed());
@@ -89,7 +89,7 @@ class BuildRunnerTest {
         BuildRunner runner = createRunner(Map.of("PATH", System.getenv("PATH"), "GH_TOKEN", "secret",
                 "ANTHROPIC_API_KEY", "secret"));
 
-        BuildOutcome outcome = runner.run(worktree,
+        BuildOutcome outcome = runner.run(worktree, "main",
                 target("test -z \"$GH_TOKEN\" && test -z \"$ANTHROPIC_API_KEY\"", Map.of()));
 
         assertTrue(outcome.passed());
@@ -97,7 +97,7 @@ class BuildRunnerTest {
 
     @Test
     void doesNotWaitForABackgroundProcess() {
-        BuildOutcome outcome = createRunner().run(worktree, target("sleep 30 & echo done", Map.of()));
+        BuildOutcome outcome = createRunner().run(worktree, "main", target("sleep 30 & echo done", Map.of()));
 
         assertTrue(outcome.passed());
         assertTrue(outcome.outputTail().contains("done"));
@@ -105,7 +105,7 @@ class BuildRunnerTest {
 
     @Test
     void removesCredentialVariablesGivenByTheBuildEnvironment() {
-        BuildOutcome outcome = createRunner().run(worktree,
+        BuildOutcome outcome = createRunner().run(worktree, "main",
                 target("test -z \"$GH_TOKEN\" && test -z \"$ANTHROPIC_API_KEY\"",
                         Map.of("GH_TOKEN", "x", "ANTHROPIC_API_KEY", "y")));
 
@@ -116,7 +116,7 @@ class BuildRunnerTest {
     void endsTheBuildWhenTheCallingThreadIsInterrupted() throws Exception {
         Path pidFile = worktree.resolve("build.pid");
         CompletableFuture<BuildOutcome> running = new CompletableFuture<>();
-        Thread caller = Thread.ofVirtual().start(() -> running.complete(createRunner().run(worktree,
+        Thread caller = Thread.ofVirtual().start(() -> running.complete(createRunner().run(worktree, "main",
                 target("echo $$ > build.pid.partial; mv build.pid.partial build.pid; sleep 30", Map.of()))));
         waitForFile(pidFile);
         long pid = Long.parseLong(Files.readString(pidFile).trim());
@@ -134,7 +134,7 @@ class BuildRunnerTest {
 
     @Test
     void capsAnEndlessLine() {
-        BuildOutcome outcome = createRunner().run(worktree,
+        BuildOutcome outcome = createRunner().run(worktree, "main",
                 target("head -c 1000000 /dev/zero | tr '\\0' x", Map.of()));
 
         assertTrue(outcome.passed());
@@ -146,7 +146,7 @@ class BuildRunnerTest {
         BuildDefinition build = new BuildDefinition("test \"$LANG\" = C.utf8 && test \"$JAVA_HOME\" = /opt/jdk",
                 Map.of("LANG", "en_US.UTF-8", "JAVA_HOME", "/opt/jdk"));
 
-        BuildOutcome outcome = createRunner().run(worktree,
+        BuildOutcome outcome = createRunner().run(worktree, "main",
                 BuildSettings.combine(build, Map.of("LANG", "C.utf8")));
 
         assertTrue(outcome.passed());
@@ -165,12 +165,12 @@ class BuildRunnerTest {
     private List<String> recordStepsOfBuild(String buildCommand) {
         RecordingEnvironment environment =
                 new RecordingEnvironment(RecordingEnvironment.createSameUser(worktree, System.getenv()));
-        new BuildRunner(environment).run(worktree, target(buildCommand, Map.of()));
+        new BuildRunner(environment).run(worktree, "main", target(buildCommand, Map.of()));
         return environment.steps();
     }
 
     private List<String> stepsOfOneBuild() {
-        return Stream.of("prepare", "create-process", "collect")
+        return Stream.of("prepare-BUILD-main", "create-process", "collect-BUILD")
                 .map(step -> step + " " + worktree.getFileName())
                 .toList();
     }

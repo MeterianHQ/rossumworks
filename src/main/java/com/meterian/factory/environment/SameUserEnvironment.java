@@ -6,6 +6,7 @@ import com.meterian.factory.process.ProcessGroupLauncher;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -37,7 +38,7 @@ public final class SameUserEnvironment implements IssueEnvironment {
     }
 
     @Override
-    public void prepare(Path worktree) {
+    public void prepare(Path worktree, CommandContext context) {
         // The worktree is ready for each command.
     }
 
@@ -62,8 +63,13 @@ public final class SameUserEnvironment implements IssueEnvironment {
     }
 
     @Override
-    public void collect(Path worktree) {
+    public void collect(Path worktree, CommandType type) {
         // The command wrote its files directly in the worktree.
+    }
+
+    @Override
+    public List<String> takeNotes(Path worktree) {
+        return List.of();
     }
 
     @Override

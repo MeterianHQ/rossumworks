@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.meterian.factory.testing.RecordingEnvironment;
 import com.meterian.factory.testing.TestTools;
 import com.meterian.factory.configuration.ClaudeSettings;
+import com.meterian.factory.environment.CommandContext;
+import com.meterian.factory.environment.CommandType;
 import com.meterian.factory.environment.IssueEnvironment;
 import com.meterian.factory.environment.SameUserEnvironment;
 import com.meterian.factory.provider.ApiKeyProvider;
@@ -302,7 +304,7 @@ class ClaudeAgentRunnerTest {
     }
 
     private List<String> stepsOfOneSession() {
-        return Stream.of("prepare", "create-process", "collect")
+        return Stream.of("prepare-CODING_SESSION-main", "create-process", "collect-CODING_SESSION")
                 .map(step -> step + " " + directory.getFileName())
                 .toList();
     }
@@ -346,7 +348,7 @@ class ClaudeAgentRunnerTest {
 
     private PhaseRequest requestOf(int issueNumber) {
         return new PhaseRequest(issueNumber, UUID.randomUUID(), true, directory, "Fix it",
-                TestTools.ALLOWED_TOOLS);
+                TestTools.ALLOWED_TOOLS, new CommandContext(CommandType.CODING_SESSION, "main"));
     }
 
     private ClaudeAgentRunner runnerFor(String stream, String sleepSeconds, String exitCode)

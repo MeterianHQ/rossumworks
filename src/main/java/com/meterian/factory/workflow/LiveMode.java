@@ -2,6 +2,8 @@ package com.meterian.factory.workflow;
 
 import com.meterian.factory.agent.LiveSessionException;
 import com.meterian.factory.agent.LiveSessions;
+import com.meterian.factory.environment.CommandContext;
+import com.meterian.factory.environment.CommandType;
 import com.meterian.factory.environment.IssueEnvironment;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.GitException;
@@ -40,13 +42,14 @@ final class LiveMode {
      * note of the open is the newest note, so that the card does not show the note of an earlier failed open.
      *
      * @param allowedTools the allowed tools of the definition of the issue
+     * @param targetBranch the target branch of the definition of the issue, without the prefix origin/
      */
-    IssueRecord open(IssueRecord record, Path worktree, List<String> allowedTools)
+    IssueRecord open(IssueRecord record, Path worktree, List<String> allowedTools, String targetBranch)
             throws LiveSessionException, GitException {
         // The head commit is read before the open: a failure of git never leaves a session that is open.
         LiveSession before = record.live().orElseGet(
                 () -> new LiveSession(git.headCommit(worktree), Optional.empty(), LivePlace.GITHUB_COMMENT));
-        environment.prepare(worktree);
+        environment.prepare(worktree, new CommandContext(CommandType.LIVE_CONVERSATION, targetBranch));
         LivePlace place = pageRequests.takeEnterPlace(record.issueNumber());
         String link = liveSessions.open(record.issueNumber(), record.sessionId(), worktree, allowedTools);
         postOpenComment(record.issueNumber(), link);
@@ -68,7 +71,7 @@ final class LiveMode {
      */
     void close(IssueRecord record, Path worktree) {
         liveSessions.close(record.issueNumber());
-        environment.collect(worktree);
+        environment.collect(worktree, CommandType.LIVE_CONVERSATION);
         new FactoryFolder(environment.resultFiles(), worktree).deleteQuestion();
     }
 

@@ -36,6 +36,8 @@ import com.meterian.factory.definition.DefinitionLoader;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.DefinitionVersion;
 import com.meterian.factory.definition.FactoryDefinition;
+import com.meterian.factory.environment.CommandContext;
+import com.meterian.factory.environment.CommandType;
 import com.meterian.factory.ownership.LostIssues;
 import com.meterian.factory.ownership.OwnershipGuard;
 import com.meterian.factory.ownership.OwnershipLostException;
@@ -311,11 +313,50 @@ class IssueWorkflowTest {
         assertThat(environment.steps()).containsExactly(
                 "recover issue-7", "remove issue-7",
                 "recover issue-7",
-                "recover issue-7", "prepare issue-7", "create-process issue-7", "collect issue-7",
+                "recover issue-7", "prepare-BUILD-main issue-7", "create-process issue-7", "collect-BUILD issue-7",
                 "recover issue-7",
                 "recover issue-7",
                 "recover issue-7",
                 "recover issue-7", "remove issue-7");
+    }
+
+    @Test
+    void eachSessionTellsItsTypeAndItsTargetBranchToTheEnvironment() throws CredentialMismatchException {
+        agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true);
+
+        advanceUntilWaiting(createWorkflow("true"), queuedRecord());
+
+        List<CommandContext> contexts = agent.requests().stream().map(PhaseRequest::context).toList();
+        assertThat(contexts.getFirst()).isEqualTo(new CommandContext(CommandType.CODING_SESSION, "main"));
+        assertThat(contexts.subList(1, contexts.size())).hasSize(5)
+                .containsOnly(new CommandContext(CommandType.CHECK_SESSION, "main"));
+    }
+
+    @Test
+    void aReviewTellsTheReviewsApprovedTreeToTheEnvironment() throws CredentialMismatchException {
+        agent.thenChangeFile().thenApproveAllReviews();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord built = workflow.advance(workflow.advance(workflow.advance(queuedRecord())));
+        String approvedTree = run(worktree(), "rev-parse", "HEAD^{tree}");
+
+        workflow.advance(built.withReviewsApprovedTree(approvedTree));
+
+        assertThat(agent.requests().getLast().context())
+                .isEqualTo(new CommandContext(CommandType.CHECK_SESSION, "main", Optional.of(approvedTree)));
+    }
+
+    @Test
+    void aNoteOfTheEnvironmentGoesToTheRecordAndTheNewestNoteStays() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord prepared = workflow.advance(queuedRecord()).withNote("The newest note.");
+        environment.addNote("The last work is lost.");
+        agent.thenChangeFile();
+
+        IssueRecord implemented = workflow.advance(prepared);
+
+        assertThat(implemented.notes()).contains("The last work is lost.");
+        assertThat(implemented.newestNote()).contains("The newest note.");
+        assertThat(readRecordFromGitHub()).isEqualTo(implemented);
     }
 
     @Test
@@ -2908,6 +2949,34 @@ class IssueWorkflowTest {
 
         assertThat(liveSessions.isOpen(ISSUE)).isFalse();
         assertThat(readRecordFromGitHub().live()).isEmpty();
+        assertThat(environment.uncollectedCommand()).contains(CommandType.LIVE_CONVERSATION);
+    }
+
+    @Test
+    void aFailureThatClosesTheConversationLeavesItsFilesForTheNextRecover() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord live = workflow.enter(waitForApprovalOfAMediumRisk(workflow));
+        liveSessions.requestContinue(ISSUE);
+        environment.failTheNextRecover();
+
+        IssueRecord blocked = workflow.advance(live);
+
+        assertThat(blocked.state()).isEqualTo("blocked");
+        assertThat(liveSessions.isOpen(ISSUE)).isFalse();
+        assertThat(environment.uncollectedCommand()).contains(CommandType.LIVE_CONVERSATION);
+    }
+
+    @Test
+    void theFilesOfAnUnknownConversationAreRecoveredAfterItsClose() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord live = workflow.enter(waitForApprovalOfAMediumRisk(workflow));
+        int stepsBefore = environment.steps().size();
+        liveSessions.whenClosing(() -> environment.recordStep("close", worktree()));
+
+        workflow.advance(live.withoutLive());
+
+        assertThat(environment.steps().subList(stepsBefore, environment.steps().size())).containsExactly(
+                "close issue-7", "recover issue-7", "prepare-LIVE_CONVERSATION-main issue-7");
     }
 
     @Test

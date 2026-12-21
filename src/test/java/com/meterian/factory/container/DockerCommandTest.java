@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -44,6 +45,41 @@ class DockerCommandTest {
         assertThatThrownBy(() -> command.run(List.of("container", "ls")))
                 .isInstanceOf(DockerException.class)
                 .hasMessage("The command docker container ls cannot run. Make sure that Docker is installed.");
+    }
+
+    /** The program cat stands in for docker: it writes its input to its output. */
+    @Test
+    void writeOutputSendsTheInputFileAndWritesTheOutputFile() throws Exception {
+        Path input = Files.write(directory.resolve("input"), new byte[] {0, -1, 10});
+        Path output = directory.resolve("output");
+
+        boolean isComplete = new DockerCommand("cat", Duration.ofSeconds(5))
+                .writeOutput(List.of("-", "-"), input, output, 3);
+
+        assertThat(isComplete).isTrue();
+        assertThat(output).hasBinaryContent(new byte[] {0, -1, 10});
+    }
+
+    @Test
+    void writeOutputStopsACommandWithALargeOutput() throws Exception {
+        Path output = directory.resolve("output");
+
+        boolean isComplete = new DockerCommand("cat", Duration.ofSeconds(5))
+                .writeOutput(List.of("/dev/zero", "/dev/zero"), Path.of("/dev/null"), output, 1000);
+
+        assertThat(isComplete).isFalse();
+        assertThat(Files.size(output)).isLessThanOrEqualTo(1000);
+    }
+
+    @Test
+    void writeOutputGivesTheMessageOfAFailure() throws Exception {
+        FakeDocker docker = new FakeDocker(directory);
+        docker.fail("container exec", "No such container\n");
+
+        assertThatThrownBy(() -> docker.command().writeOutput(List.of("container", "exec", "name"),
+                Path.of("/dev/null"), directory.resolve("output"), 1000))
+                .isInstanceOf(DockerException.class)
+                .hasMessage("The command docker container exec failed: No such container");
     }
 
     @Test

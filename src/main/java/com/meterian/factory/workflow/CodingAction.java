@@ -4,6 +4,8 @@ import com.meterian.factory.agent.AgentException;
 import com.meterian.factory.agent.CredentialMismatchException;
 import com.meterian.factory.agent.PhaseRequest;
 import com.meterian.factory.agent.SessionReport;
+import com.meterian.factory.environment.CommandContext;
+import com.meterian.factory.environment.CommandType;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.prompt.Finding;
 import com.meterian.factory.state.IssueRecord;
@@ -63,7 +65,8 @@ final class CodingAction implements Action {
             String prompt) throws AgentException, CredentialMismatchException {
         IssueRecord started = markSessionStarted(issue, record);
         SessionReport report = services.phaseRunner().runPhase(new PhaseRequest(record.issueNumber(),
-                started.sessionId(), !record.agentSessionStarted(), worktree, prompt, version.allowedTools()));
+                started.sessionId(), !record.agentSessionStarted(), worktree, prompt, version.allowedTools(),
+                new CommandContext(CommandType.CODING_SESSION, version.mergeTargetBranch())));
         IssueRecord ran = started.withoutAfterConversation();
         if (factoryFolder.hasQuestion()) {
             return askTheOwner(issue, ran, factoryFolder.readQuestion());

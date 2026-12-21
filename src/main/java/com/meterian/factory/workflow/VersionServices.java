@@ -37,7 +37,7 @@ record VersionServices(PromptLibrary prompts, BuildSettings build, List<String> 
                         services.ownershipGuard(), services.events(), services.environment().resultFiles()),
                 new ReviewedCommit(services.git(), clone, mergeTargetBranch),
                 new ReviewRound(services.phaseRunner(), services.statusPublisher(), prompts,
-                        definition.allowedTools(), services.environment().resultFiles()));
+                        definition.allowedTools(), mergeTargetBranch, services.environment().resultFiles()));
     }
 
     String mergeTargetReference() {

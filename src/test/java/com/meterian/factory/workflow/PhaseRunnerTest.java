@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.meterian.factory.agent.ContextUsage;
 import com.meterian.factory.agent.PhaseRequest;
 import com.meterian.factory.agent.UsageWindow;
+import com.meterian.factory.environment.CommandContext;
+import com.meterian.factory.environment.CommandType;
 import com.meterian.factory.testing.CollectedEvents;
 import com.meterian.factory.testing.FakeAgentRunner;
 import com.meterian.factory.testing.TestTools;
@@ -39,7 +41,7 @@ class PhaseRunnerTest {
                 new FakeAgentRunner().thenChangeNothing().withContextUsage(26262, 1_000_000));
 
         phaseRunner.runPhase(new PhaseRequest(ISSUE, UUID.randomUUID(), true, worktree, "Implement the issue.",
-                TestTools.ALLOWED_TOOLS));
+                TestTools.ALLOWED_TOOLS, new CommandContext(CommandType.CODING_SESSION, "main")));
 
         assertThat(contexts.find(ISSUE)).contains(new ContextUsage(26262, 1_000_000));
     }
@@ -51,8 +53,9 @@ class PhaseRunnerTest {
                 .thenChangeNothing().withContextUsage(500, 200_000));
 
         phaseRunner.runPhase(new PhaseRequest(ISSUE, UUID.randomUUID(), true, worktree, "Implement the issue.",
-                TestTools.ALLOWED_TOOLS));
-        phaseRunner.runInNewSession(ISSUE, worktree, "Review the change.", TestTools.ALLOWED_TOOLS);
+                TestTools.ALLOWED_TOOLS, new CommandContext(CommandType.CODING_SESSION, "main")));
+        phaseRunner.runInNewSession(ISSUE, worktree, "Review the change.", TestTools.ALLOWED_TOOLS,
+                new CommandContext(CommandType.CHECK_SESSION, "main"));
 
         assertThat(contexts.find(ISSUE)).contains(new ContextUsage(26262, 1_000_000));
     }

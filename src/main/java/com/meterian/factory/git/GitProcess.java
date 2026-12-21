@@ -33,10 +33,30 @@ final class GitProcess {
     }
 
     private final Map<String, String> extraEnvironment;
+    private final List<String> settings;
+    private final Optional<Path> indexFile;
 
     /** The isolation entries always win over the extra entries. */
     GitProcess(Map<String, String> extraEnvironment) {
+        this(extraEnvironment, List.of(), Optional.empty());
+    }
+
+    private GitProcess(Map<String, String> extraEnvironment, List<String> settings, Optional<Path> indexFile) {
         this.extraEnvironment = Map.copyOf(extraEnvironment);
+        this.settings = List.copyOf(settings);
+        this.indexFile = indexFile;
+    }
+
+    /** @param setting a git setting for each command, for example core.symlinks=false */
+    GitProcess withSetting(String setting) {
+        List<String> newSettings = new ArrayList<>(settings);
+        newSettings.addAll(List.of("-c", setting));
+        return new GitProcess(extraEnvironment, newSettings, indexFile);
+    }
+
+    /** Uses this file in place of the index of the worktree. */
+    GitProcess withIndexFile(Path newIndexFile) {
+        return new GitProcess(extraEnvironment, settings, Optional.of(newIndexFile));
     }
 
     /** The process gets no input: its standard input is closed at the start. */
@@ -64,6 +84,7 @@ final class GitProcess {
     private Process start(Path directory, List<String> arguments, Path outputFile, Path errorFile)
             throws IOException {
         List<String> command = new ArrayList<>(List.of("git"));
+        command.addAll(settings);
         command.addAll(arguments);
         ProcessBuilder builder = new ProcessBuilder(command)
                 .directory(directory.toFile())
@@ -73,6 +94,7 @@ final class GitProcess {
         environment.putAll(extraEnvironment);
         ChildEnvironment.removeAnthropicCredentials(environment);
         environment.keySet().removeAll(REDIRECTING_VARIABLES);
+        indexFile.ifPresent(file -> environment.put("GIT_INDEX_FILE", file.toString()));
         environment.putAll(ISOLATION);
         return builder.start();
     }
