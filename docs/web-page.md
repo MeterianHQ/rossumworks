@@ -210,7 +210,10 @@ While the collection is paused:
 - The worker does not assign a new issue to its account, so another factory can take the issue.
 - One exception: the worker blocks a new issue that has the label `factory:block` and is assigned to the account of
   the token. It writes the status comment and shows the card in Blocked, but no agent starts.
-- All the cards on the board continue. A card in Queued starts when a slot is free. All the buttons work.
+- An issue with a status comment of this factory is not new. For example, another account owned the issue for some
+  time. When the issue has no assignee again, the worker takes it back.
+- A card whose takeover still waits for a free slot goes away, because this factory has no record on the issue.
+- All the other cards on the board continue. A card in Queued starts when a slot is free. All the buttons work.
 
 **Resume** turns the collection on again. The worker then takes the waiting issues in about 2 seconds. With
 `only-assigned-issues: true`, it takes only the issues that are assigned to the account of the token.

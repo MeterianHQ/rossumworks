@@ -2094,6 +2094,42 @@ class WorkerTest {
     }
 
     @Test
+    void aPauseRemovesTheCardOfATakeOverThatWaitsForAFreeSlot() {
+        gitHub.removeLabel(ISSUE, FACTORY_LABEL);
+        writeAWaitForTheApprovalOnTheOtherIssue();
+        writeATakeOverOfAWaitForTheApproval();
+        Worker worker = createWorker(new FakeAgentRunner(), 1);
+        worker.pollOnce();
+        assertThat(findCard(board, ISSUE)).isPresent();
+
+        collectionSwitch().pause();
+        worker.pollOnce();
+
+        assertThat(findCard(board, ISSUE)).isEmpty();
+        assertThat(findCard(board, OTHER_ISSUE)).isPresent();
+        assertThat(readRecord(ISSUE)).isEmpty();
+
+        collectionSwitch().resume();
+        worker.pollOnce();
+
+        assertThat(findCard(board, ISSUE)).isPresent();
+    }
+
+    @Test
+    void aPausedCollectionStillBlocksANewIssueOfTheWorker() {
+        gitHub.assignBy(ISSUE, WORKER_LOGIN);
+        gitHub.addLabel(ISSUE, BLOCK_LABEL);
+        FakeAgentRunner agent = new FakeAgentRunner();
+        Worker worker = createWorker(agent, 2);
+        collectionSwitch().pause();
+
+        worker.pollOnce();
+
+        assertThat(readRecord(ISSUE).orElseThrow().column()).isEqualTo("blocked");
+        assertThat(agent.requests()).isEmpty();
+    }
+
+    @Test
     void aTakeOverOfAWaitForTheApprovalTakesAFreeSlot() {
         gitHub.removeLabel(ISSUE, FACTORY_LABEL);
         writeAWaitForTheApprovalOnTheOtherIssue();
@@ -2322,6 +2358,11 @@ class WorkerTest {
         @Override
         public void recordIssue(Issue issue, IssueRecord record) {
             board.recordIssue(issue, record);
+        }
+
+        @Override
+        public void forgetIssue(int issueNumber) {
+            board.forgetIssue(issueNumber);
         }
 
         @Override

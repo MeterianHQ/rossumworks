@@ -35,7 +35,7 @@ While the collection is paused:
 |---|---|
 | A new issue without an assignee | The worker does not assign it, writes no comment, and shows no card. Another factory can take it. |
 | A new issue that a person assigns to the account of the worker | The worker writes no comment and shows no card. The assignee stays. |
-| An issue with a record of another factory only | The same as a new issue: no takeover. |
+| An issue with a record of another factory only | The same as a new issue: no takeover. If a card already waits for a free slot, it goes away. |
 | A card in Queued | It starts when a slot is free. |
 | Any other card | It continues. Approve, Block, Enter, Continue, and Start again work as usual. |
 

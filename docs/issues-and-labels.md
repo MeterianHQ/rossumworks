@@ -14,6 +14,9 @@ At its next poll, the worker writes the status comment on the issue. Then the is
 The worker does not touch a new issue without an assignee. It writes one line about the issue in its output. To let
 the factory also take these issues, set `only-assigned-issues: false`. See [Configuration](configuration.md).
 
+While the [collection is paused](web-page.md#pause-the-collection-of-new-issues), the worker takes no new issue and
+writes nothing about it.
+
 The factory needs no GitHub Project. An issue that is assigned to another person gets no work. See
 [More than one factory](multiple-factories.md).
 

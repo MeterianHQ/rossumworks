@@ -21,6 +21,8 @@ of the new assignee.
   it to the account of its token again. To stop the work, add the label `factory:block`.
 - A stopped factory never takes a new issue without an assignee. It does not assign the issue, and it writes nothing
   on it.
+- While the [collection is paused](web-page.md#pause-the-collection-of-new-issues), a factory takes no new issue, also
+  when a person assigns the issue to the account of its token.
 - When the issue has more than one assignee, the earliest "assigned" event among the current assignees wins.
   When one of these assignees has no "assigned" event, the factory does not take the issue. In the two cases, a
   factory that loses removes the account of its token from the assignees.

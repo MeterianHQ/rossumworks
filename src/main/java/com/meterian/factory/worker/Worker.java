@@ -605,7 +605,7 @@ public final class Worker {
             }
             record = takenOver.get();
         } else if (ownRecord.isEmpty()) {
-            return collectsNewIssues() ? takeIntoQueue(issue) : Optional.empty();
+            return collectNewIssue(issue);
         } else {
             record = ownRecord.get();
         }
@@ -758,6 +758,15 @@ public final class Worker {
         if (issuesInWork.contains(issueNumber)) {
             enterRequestedIssues.add(issueNumber);
         }
+    }
+
+    /** A takeover that waited for a slot has a card already. Without the collection, this card goes away. */
+    private Optional<IssueRecord> collectNewIssue(Issue issue) {
+        if (collectsNewIssues()) {
+            return takeIntoQueue(issue);
+        }
+        board.forgetIssue(issue.number());
+        return Optional.empty();
     }
 
     /**
