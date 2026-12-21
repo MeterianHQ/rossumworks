@@ -1,0 +1,62 @@
+package com.meterian.factory.container;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.TreeMap;
+import java.util.stream.Stream;
+
+/** Finds the containers and the networks of the issues in Docker. */
+final class ContainerFinder {
+
+    private static final String SEPARATOR = "\t";
+
+    private final DockerCommand docker;
+
+    ContainerFinder(DockerCommand docker) {
+        this.docker = docker;
+    }
+
+    Optional<ExistingContainer> findContainer(String name) {
+        String format = String.join(SEPARATOR, "{{.Names}}", showLabel(ContainerLabels.WORK_FOLDER),
+                showLabel(ContainerLabels.SETTINGS_HASH));
+        return docker.run(List.of("container", "ls", "--all", "--filter", "name=" + name, "--format", format))
+                .lines()
+                .map(ContainerFinder::parseContainer)
+                .filter(container -> container.name().equals(name))
+                .findFirst();
+    }
+
+    /** The name of each container and network of the work folder, with the number of its issue. */
+    Map<String, Integer> findIssueNumbers(Path workFolder) {
+        Map<String, Integer> issueNumbers = new TreeMap<>();
+        issueNumbers.putAll(listIssueNumbers(workFolder, "{{.Names}}", "container", "ls", "--all"));
+        issueNumbers.putAll(listIssueNumbers(workFolder, "{{.Name}}", "network", "ls"));
+        return issueNumbers;
+    }
+
+    private Map<String, Integer> listIssueNumbers(Path workFolder, String showName, String... listCommand) {
+        List<String> filters = List.of("--filter", "label=" + ContainerLabels.WORK_FOLDER + "=" + workFolder,
+                "--filter", "label=" + ContainerLabels.ISSUE,
+                "--format", showName + SEPARATOR + showLabel(ContainerLabels.ISSUE));
+        Map<String, Integer> issueNumbers = new TreeMap<>();
+        docker.run(join(List.of(listCommand), filters)).lines()
+                .map(line -> line.split(SEPARATOR))
+                .forEach(fields -> issueNumbers.put(fields[0], Integer.valueOf(fields[1])));
+        return issueNumbers;
+    }
+
+    private static List<String> join(List<String> first, List<String> second) {
+        return Stream.concat(first.stream(), second.stream()).toList();
+    }
+
+    private static ExistingContainer parseContainer(String line) {
+        String[] fields = line.split(SEPARATOR, -1);
+        return new ExistingContainer(fields[0], fields[1], fields[2]);
+    }
+
+    private static String showLabel(String label) {
+        return "{{.Label \"" + label + "\"}}";
+    }
+}

@@ -27,6 +27,15 @@ the workflow Build always runs these tests. To run the tests of `page.js` alone,
 node --test src/test/javascript/page.test.js
 ```
 
+The integration tests of the containers need Docker 28 or later. Their names end with `DockerTest`, and
+`./mvnw verify` runs them. The first run downloads a small base image. A build without Docker skips these
+tests. When the variable `FACTORY_DOCKER_TESTS` has the value `required`, a missing Docker is a failure. The
+workflow Build sets this variable. To run these tests alone, use this command:
+
+```
+FACTORY_DOCKER_TESTS=required ./mvnw test -Dtest='*DockerTest'
+```
+
 The workflow [Build](.github/workflows/build.yml) runs the same build for each pull request and for each push
 to `main`. It also checks the workflow files with `actionlint`.
 
