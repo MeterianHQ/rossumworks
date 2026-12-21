@@ -46,13 +46,16 @@ class IssueContainersTest {
                 command -> assertThat(command).startsWith("container run --detach")
                         .endsWith(IMAGE_ID + " infinity"),
                 command -> assertThat(command).isEqualTo("container exec --user 0 " + NAME
-                        + " /bin/mkdir -p -m 1777 /workspace"));
+                        + " /bin/mkdir -p -m 1777 /workspace"),
+                command -> assertThat(command).startsWith("container exec --interactive " + NAME + " sh -c"),
+                command -> assertThat(command).isEqualTo("container exec --user 0 " + NAME
+                        + " /bin/chmod 1777 /workspace"));
     }
 
     @Test
     void aContainerWithTheSameSettingsRestarts() throws Exception {
         answerContainer(workFolder, SETTINGS.computeHash(IMAGE_ID));
-        docker.answer("container exec", "present\n");
+        docker.answer("container exec", "writable\n");
 
         createContainers(NO_LIVE_CONVERSATION).prepare(7);
 

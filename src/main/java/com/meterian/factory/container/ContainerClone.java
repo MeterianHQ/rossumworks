@@ -58,7 +58,8 @@ final class ContainerClone {
             folder=$(mktemp -d)
             trap 'rm -rf "$folder"' EXIT
             index=$(git rev-parse --git-path index)
-            if [ -f "$index" ]; then cp "$index" "$folder/index"; fi
+            # Git compares the time of the index with the time of each file, so the copy keeps the time.
+            if [ -f "$index" ]; then cp -p "$index" "$folder/index"; fi
             export GIT_INDEX_FILE="$folder/index"
             git add -A
             tree=$(git write-tree)

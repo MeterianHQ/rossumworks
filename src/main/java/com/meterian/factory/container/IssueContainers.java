@@ -11,11 +11,6 @@ import java.util.function.IntPredicate;
 /** The life of the containers of the issues: one container and one network for each issue. */
 public final class IssueContainers {
 
-    private static final String PRESENT = "present";
-    private static final String CHECK_WORKSPACE = """
-            if [ -d "$1" ]; then echo present; fi
-            """;
-
     private final DockerCommand docker;
     private final ContainerNames names;
     private final Path workFolder;
@@ -44,8 +39,13 @@ public final class IssueContainers {
      * its files, so the caller collects the work of the agent first.
      */
     public void prepare(int issueNumber) {
+        prepare(issueNumber, hasOpenLiveConversation.test(issueNumber));
+    }
+
+    /** For a caller that already knows if the issue has an open live conversation. */
+    void prepare(int issueNumber, boolean isConversationOpen) {
         Optional<ExistingContainer> container = findOwnContainer(issueNumber);
-        if (container.isPresent() && hasOpenLiveConversation.test(issueNumber)) {
+        if (container.isPresent() && isConversationOpen) {
             start(container.get());
             return;
         }
@@ -55,15 +55,14 @@ public final class IssueContainers {
         if (hasCurrentSettings) {
             restart(container.get());
         }
-        if (!hasCurrentSettings || !hasWorkspace(container.get())) {
+        if (!hasCurrentSettings || !hasWritableWorkspace(container.get())) {
             replace(issueNumber, imageId);
         }
     }
 
-    /** A stop of the worker during the creation leaves a container without the workspace, thus without files. */
-    private boolean hasWorkspace(ExistingContainer container) {
-        return new ContainerShell(docker, container.name()).run(CHECK_WORKSPACE, ContainerClone.WORKSPACE)
-                .equals(PRESENT);
+    /** A stop of the worker during the creation leaves a container without a writable workspace, thus without files. */
+    private boolean hasWritableWorkspace(ExistingContainer container) {
+        return new ContainerWorkspace(docker, container.name()).isWritable();
     }
 
     /** Gives a shell in the container of the issue, and starts a container that does not run. Empty without one. */

@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -115,8 +116,8 @@ public final class WorktreeTransfer {
     }
 
     /**
-     * Refuses a file that is not a bundle. Git uses such a file as the path of a repository, and the text gitdir: in
-     * it can name a repository that the agent made in the worktree.
+     * Refuses a file that is not a bundle. Git uses such a file as the path of a repository. The text gitdir: in the
+     * file can name a repository that the agent made in the worktree.
      */
     private static void verifySignature(Path bundle) {
         try (InputStream content = Files.newInputStream(bundle)) {
@@ -231,10 +232,11 @@ public final class WorktreeTransfer {
         }
     }
 
+    /** Git compares the time of the index with the time of each file, so the copy keeps the time. */
     private static void copyIfPresent(Path source, Path target) {
         try {
             if (Files.exists(source)) {
-                Files.copy(source, target);
+                Files.copy(source, target, StandardCopyOption.COPY_ATTRIBUTES);
             }
         } catch (IOException exception) {
             throw new GitException("The index " + source + " cannot be copied", exception);

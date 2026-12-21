@@ -22,11 +22,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.IntPredicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Copies the files of an issue to a container in a real Docker and back. The test acts as the agent there. */
 class IssueTransfersDockerTest {
@@ -295,6 +298,35 @@ class IssueTransfersDockerTest {
     }
 
     @Test
+    void prepareBringsTheWorkOfALiveConversationThatEndedAfterTheRecover() {
+        prepare(CommandType.LIVE_CONVERSATION);
+        execute("echo agreed > agreed.txt");
+        hasOpenLiveConversation.set(true);
+        transfers.recover(worktree);
+        hasOpenLiveConversation.set(false);
+
+        prepare(CommandType.LIVE_CONVERSATION);
+
+        assertThat(worktree.resolve("agreed.txt")).hasContent("agreed\n");
+        assertThat(execute("cat agreed.txt")).isEqualTo("agreed");
+    }
+
+    /** Only the first question about the conversation gets the answer that it is open. */
+    @Test
+    void aLiveConversationThatEndsDuringAPrepareKeepsItsFiles() {
+        prepare(CommandType.LIVE_CONVERSATION);
+        execute("echo agreed > agreed.txt");
+        hasOpenLiveConversation.set(true);
+
+        createTransfers(issueNumber -> hasOpenLiveConversation.getAndSet(false))
+                .prepare(worktree, new CommandContext(CommandType.LIVE_CONVERSATION, "main"));
+
+        assertThat(execute("cat agreed.txt")).isEqualTo("agreed");
+        transfers.recover(worktree);
+        assertThat(worktree.resolve("agreed.txt")).hasContent("agreed\n");
+    }
+
+    @Test
     void aContainerThatIsGoneGivesANoteAndTheNextContainerGetsTheResultFiles() throws IOException {
         prepare(CommandType.CODING_SESSION);
         execute("mkdir .factory-work; echo 'the change' > .factory-work/description.md");
@@ -365,12 +397,55 @@ class IssueTransfersDockerTest {
     @Test
     void aContainerWithoutTheWorkspaceIsReplaced() {
         prepare(CommandType.CODING_SESSION);
+        collect(CommandType.CODING_SESSION);
         execute("rm -rf /workspace/issue-7");
         docker.run("container", "exec", "--user", "0", container, "rmdir", "/workspace");
 
         prepare(CommandType.CODING_SESSION);
 
         assertThat(execute("cat a.txt")).isEqualTo("first");
+    }
+
+    /** The first image has the folder of root with the mode 755, and the second image has the folder of the user. */
+    @ParameterizedTest
+    @ValueSource(strings = {"root-workspace", "user-workspace"})
+    void anImageCanHaveTheWorkspace(String stage) {
+        image = docker.buildImage(stage);
+        transfers = createTransfers();
+
+        prepare(CommandType.CODING_SESSION);
+
+        assertThat(execute("cat a.txt")).isEqualTo("first");
+    }
+
+    /** A stop of the worker between the two commands of root leaves such a container. */
+    @Test
+    void aContainerWithAWorkspaceThatTheUserCannotWriteIsReplaced() {
+        prepare(CommandType.CODING_SESSION);
+        collect(CommandType.CODING_SESSION);
+        docker.run("container", "exec", "--user", "0", container, "chmod", "755", "/workspace");
+
+        prepare(CommandType.CODING_SESSION);
+
+        assertThat(execute("test -w /workspace && cat a.txt")).isEqualTo("first");
+    }
+
+    /** The size and the time of the file do not show the change, but git reads a file with the time of the index. */
+    @Test
+    void aChangeInTheSecondOfTheIndexComesToTheHost() {
+        prepare(CommandType.CODING_SESSION);
+        execute("""
+                git config core.trustctime false
+                echo 1.2 > version.txt
+                touch -d @1700000000 version.txt
+                git add version.txt
+                echo 1.3 > version.txt
+                touch -d @1700000000 version.txt .git/index
+                """);
+
+        collect(CommandType.CODING_SESSION);
+
+        assertThat(worktree.resolve("version.txt")).hasContent("1.3\n");
     }
 
     @Test
@@ -426,10 +501,13 @@ class IssueTransfersDockerTest {
     }
 
     private IssueTransfers createTransfers() {
+        return createTransfers(issueNumber -> hasOpenLiveConversation.get());
+    }
+
+    private IssueTransfers createTransfers(IntPredicate liveConversationCheck) {
         IssueContainers containers = new IssueContainers(docker.command(), repository, workFolder,
-                new ContainerSettings(image, "256m", List.of()), issueNumber -> hasOpenLiveConversation.get());
-        return new IssueTransfers(containers, workFolder, clone, issueNumber -> hasOpenLiveConversation.get(),
-                MAXIMUM_BUNDLE_BYTES);
+                new ContainerSettings(image, "256m", List.of()), liveConversationCheck);
+        return new IssueTransfers(containers, workFolder, clone, liveConversationCheck, MAXIMUM_BUNDLE_BYTES);
     }
 
     private void prepare(CommandType type) {

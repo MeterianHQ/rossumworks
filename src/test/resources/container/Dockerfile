@@ -11,3 +11,13 @@ ENTRYPOINT ["false"]
 
 FROM normal-user AS user-path
 ENV PATH=/home/factory/bin:$PATH
+
+FROM normal-user AS root-workspace
+USER root
+WORKDIR /workspace
+USER factory
+
+FROM root-workspace AS user-workspace
+USER root
+RUN chown factory:factory /workspace
+USER factory

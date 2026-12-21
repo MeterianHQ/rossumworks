@@ -70,6 +70,10 @@ public final class IssueTransfers {
      * worker runs them again. Thus their files stay in the container, and the next prepare replaces them.
      */
     public void recover(Path worktree) {
+        recover(worktree, hasOpenLiveConversation.test(WorkspaceLayout.issueNumberOf(worktree)));
+    }
+
+    private void recover(Path worktree, boolean isConversationOpen) {
         int issueNumber = WorkspaceLayout.issueNumberOf(worktree);
         Optional<CommandType> interrupted = markers.read(issueNumber);
         if (interrupted.isEmpty()) {
@@ -81,8 +85,7 @@ public final class IssueTransfers {
         };
         if (!hasWorkToKeep) {
             markers.delete(issueNumber);
-        } else if (interrupted.get() != CommandType.LIVE_CONVERSATION
-                || !hasOpenLiveConversation.test(issueNumber)) {
+        } else if (interrupted.get() != CommandType.LIVE_CONVERSATION || !isConversationOpen) {
             // After a crash of the worker, the command can still run and change the files.
             containers.endProcesses(issueNumber);
             bringFilesToTheHost(issueNumber, worktree);
@@ -91,14 +94,19 @@ public final class IssueTransfers {
 
     /**
      * Gives the issue a container that runs, with the files of the worktree. The transfer marker comes last, so that
-     * the recovery never reads a clone that is not complete. An open live conversation keeps its files.
+     * the recovery never reads a clone that is not complete. An open live conversation keeps its files. A live
+     * conversation can end after the last recover, so this first brings its files to the worktree.
      */
     public void prepare(Path worktree, CommandContext context) {
         int issueNumber = WorkspaceLayout.issueNumberOf(worktree);
-        containers.prepare(issueNumber);
-        if (hasOpenLiveConversation.test(issueNumber)) {
+        // The conversation can end at each moment, so all the steps use one answer.
+        boolean isConversationOpen = hasOpenLiveConversation.test(issueNumber);
+        if (isConversationOpen) {
+            containers.prepare(issueNumber, true);
             return;
         }
+        recover(worktree, false);
+        containers.prepare(issueNumber, false);
         ContainerShell shell = containers.openShell(issueNumber).orElseThrow(
                 () -> new DockerException("The container of the issue " + issueNumber + " is gone."));
         sendFilesToTheContainer(issueNumber, worktree, context, shell);

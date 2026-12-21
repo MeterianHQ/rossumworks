@@ -11,6 +11,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,6 +61,22 @@ class WorktreeTransferTest {
         assertThat(run(agent, "ls-tree", "-r", "--name-only", snapshot.commit())).isEqualTo("a.txt\nnew.txt");
         assertThat(snapshot.headCommit()).isEqualTo(run(worktree, "rev-parse", "HEAD"));
         assertThat(run(worktree, "status", "--porcelain")).isEqualTo(statusBefore);
+    }
+
+    /** The size and the time of the file do not show the change, but git reads a file with the time of the index. */
+    @Test
+    void theSnapshotHasAChangeInTheSecondOfTheIndex() throws IOException {
+        FileTime time = FileTime.from(Instant.ofEpochSecond(1_700_000_000));
+        Path file = worktree.resolve("version.txt");
+        run(clone, "config", "core.trustctime", "false");
+        Files.setLastModifiedTime(Files.writeString(file, "1.2\n"), time);
+        run(worktree, "add", "version.txt");
+        Files.setLastModifiedTime(Files.writeString(file, "1.3\n"), time);
+        Files.setLastModifiedTime(worktree.resolve(run(worktree, "rev-parse", "--git-path", "index")), time);
+
+        WorktreeTransfer.Snapshot snapshot = sendToTheAgent(Optional.empty(), Optional.empty());
+
+        assertThat(run(agent, "show", snapshot.commit() + ":version.txt")).isEqualTo("1.3");
     }
 
     @Test
