@@ -16,9 +16,11 @@ public record FactoryConfiguration(
         IsolationMode isolationMode,
         ClaudeSettings claude,
         Optional<WebSettings> web,
-        List<String> terminalCommand) {
+        List<String> terminalCommand,
+        boolean onlyAssignedIssues) {
 
     public static final List<String> DEFAULT_TERMINAL_COMMAND = List.of("gnome-terminal", "--");
+    public static final boolean DEFAULT_ONLY_ASSIGNED_ISSUES = true;
 
     private static final String CLONE_FOLDER = "repository";
     private static final String LIVE_FOLDER = "live";

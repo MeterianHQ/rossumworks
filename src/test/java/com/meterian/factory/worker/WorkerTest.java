@@ -183,7 +183,7 @@ class WorkerTest {
                 temporaryDirectory.resolve("work"), temporaryDirectory.resolve("gatekeeper.git"),
                 temporaryDirectory.resolve("live"), new WorkerLimits(parallelIssues, pollInterval, 0.90), Map.of(),
                 IsolationMode.SAME_USER, ClaudeSettings.createDefaults(), Optional.empty(),
-                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND);
+                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND, false);
     }
 
     private Worker createWorker(FakeAgentRunner agent, int parallelIssues) {

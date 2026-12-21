@@ -165,7 +165,7 @@ class IssueWorkflowTest {
                 temporaryDirectory.resolve("work"), temporaryDirectory.resolve("gatekeeper.git"),
                 temporaryDirectory.resolve("live"), WorkerLimits.createDefaults(), Map.of(),
                 IsolationMode.SAME_USER, ClaudeSettings.createDefaults(), Optional.empty(),
-                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND);
+                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND, false);
         DefinitionLookup withTheBuildOfTheTest = new DefinitionLookup() {
             @Override
             public FactoryDefinition definitionOf(IssueRecord record) {

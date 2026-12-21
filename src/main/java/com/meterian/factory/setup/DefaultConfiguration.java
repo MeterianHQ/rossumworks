@@ -34,6 +34,7 @@ public final class DefaultConfiguration {
                 IsolationMode.SAME_USER,
                 ClaudeSettings.createDefaults(),
                 Optional.of(new WebSettings(WebSettings.DEFAULT_ADDRESS, WebSettings.FREE_PORT, Optional.empty())),
-                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND);
+                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND,
+                FactoryConfiguration.DEFAULT_ONLY_ASSIGNED_ISSUES);
     }
 }

@@ -56,7 +56,7 @@ class IssueWorkspaceTest {
                 temporaryDirectory.resolve("work"), temporaryDirectory.resolve("gatekeeper.git"),
                 temporaryDirectory.resolve("live"), WorkerLimits.createDefaults(), Map.of(),
                 IsolationMode.SAME_USER, ClaudeSettings.createDefaults(), Optional.empty(),
-                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND);
+                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND, false);
         IssueWorkspace workspace = new IssueWorkspace(configuration, git, "main");
         Path mergeWorktree = temporaryDirectory.resolve("work").resolve("issue-2");
         workspace.create(2, mergeWorktree);
@@ -104,7 +104,7 @@ class IssueWorkspaceTest {
                 temporaryDirectory.resolve("work"), temporaryDirectory.resolve("gatekeeper.git"),
                 temporaryDirectory.resolve("live"), WorkerLimits.createDefaults(), Map.of(),
                 IsolationMode.SAME_USER, ClaudeSettings.createDefaults(), Optional.empty(),
-                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND);
+                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND, false);
         Path worktree = temporaryDirectory.resolve("work").resolve("issue-7");
 
         new IssueWorkspace(configuration, git, "main").createFromPushedBranch(7, worktree);
