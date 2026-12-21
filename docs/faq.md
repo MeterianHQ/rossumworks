@@ -45,7 +45,8 @@ If you want the factory to work with a different board, send a pull request. We 
 No. The board is not Trello. It is a web page of the worker, and it shows each issue of the factory as a card.
 The board looks like a Trello board, but it works differently:
 
-- You do not make the cards. A card shows when you add the label `factory` to an issue on GitHub.
+- You do not make the cards. A card shows when you assign an issue to the account of the token and add the
+  label `factory`.
 - You do not move the cards. The worker moves each card from column to column, as the issue goes through the
   workflow.
 - You control the work with the buttons on a card: Approve, Block, Start again, Continue, and Terminal or
@@ -144,10 +145,11 @@ If you want a model for each step, send a pull request. We are happy to look at 
 
 No. Only one factory works on an issue. The assignee of the issue decides which factory works on it.
 
-- A factory takes an issue with the label `factory` and no assignee. It assigns the issue to the account of
-  its token, and then it reads the issue again.
-- Two factories can assign the issue at the same time. Then the factory with the earliest "assigned" event
-  wins. The other factory removes its account from the assignees, and does no work on the issue.
+- A factory takes an issue with the label `factory` that is assigned to the account of its token. By default, it does
+  not touch a new issue without an assignee.
+- With `only-assigned-issues: false`, a factory also takes a new issue without an assignee. Two factories can then
+  assign the issue at the same time. The factory with the earliest "assigned" event wins. The other factory removes
+  its account from the assignees, and does no work on the issue.
 - The factory checks the assignee before each action and before each push. The gatekeeper also stops a push
   that can remove a commit of another factory.
 

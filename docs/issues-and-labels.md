@@ -5,12 +5,16 @@ The buttons of the board add the same labels. See [Web page](web-page.md).
 
 ## Give an issue to the factory
 
-Add the label `factory` to the issue. At its next poll, the worker assigns the issue to the GitHub account of
-its token, and writes the status comment on the issue. Then the issue follows the
+1. Assign the issue to the GitHub account of the token of the worker.
+2. Add the label `factory` to the issue.
+
+At its next poll, the worker writes the status comment on the issue. Then the issue follows the
 [workflow](../README.md).
 
-The factory needs no GitHub Project. The issue must have no assignee, or the assignee must be the account of
-the token. An issue that is assigned to another person gets no work. See
+The worker does not touch a new issue without an assignee. It writes one line about the issue in its output. To let
+the factory also take these issues, set `only-assigned-issues: false`. See [Configuration](configuration.md).
+
+The factory needs no GitHub Project. An issue that is assigned to another person gets no work. See
 [More than one factory](multiple-factories.md).
 
 ## The labels
@@ -80,7 +84,7 @@ and the comments of the issue.
 
 | To do this | Do this in the GitHub app |
 |---|---|
-| Give an issue to the factory | Add the label `factory`. |
+| Give an issue to the factory | Assign the issue to the account of the token. Then add the label `factory`. |
 | Follow the issue | Read the status comment. It shows the state and the newest note. The label `factory:is:<column>` shows the column, for example `factory:is:waits-for-you`. |
 | Approve the merge | When the issue has the label `factory:is:waits-for-you`, read the pull request. Then add the label `factory:approve`. |
 | Accept a new text of the issue | When you change the text, the issue waits for you. Add the label `factory:approve`. |
