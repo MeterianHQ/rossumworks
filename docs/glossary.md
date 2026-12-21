@@ -16,6 +16,7 @@ When a new document needs a new term, add the term to this page first.
 | card | One issue on the board. |
 | check run | A result of GitHub on a commit, for example a job of GitHub Actions. The merge gate reads the check runs that `merge.required-checks` names. It is not the tile "Last GitHub check" of the board, which gives the time of the last poll. See [Factory definition](factory-definition.md). |
 | coding agent | An AI program that writes code, for example Claude Code or Codex. Only [How this factory compares to others](comparison.md) uses it. |
+| console | The panel on the right of the board that shows the newest log events. It is closed until you click **Console**. See [Web page](web-page.md#the-console). |
 | daily budget | With an API key, the maximum cost of one day, in `limits.daily-budget-usd`. See [Providers](providers.md). |
 | default mode | The mode of `run --defaults`. The worker uses the default values and reads no `worker.yaml`. Without `.factory` on the default branch, it uses the built-in definition. See [Configuration](configuration.md#the-default-mode). |
 | definition | The folder `.factory` of your repository, or the definition folder. It holds the workflow, the prompts, the build command, the target branch, and the allowed tools. See [Factory definition](factory-definition.md). |
