@@ -875,4 +875,16 @@ class BoardPageTest {
         assertThat(html).contains("<script src=\"/page.js\" defer></script>");
         assertThat(html).doesNotContain("style=").doesNotContain("<style");
     }
+
+    @Test
+    void theBoardHasTheConsoleButtonAndAnEmptyPanel() {
+        String html = page.renderBoard(model(List.of()));
+
+        assertThat(html).contains("<button type=\"button\" id=\"console-button\" class=\"console-button\" "
+                        + "aria-expanded=\"false\" aria-controls=\"console\">Console</button>"
+                        + "<div class=\"factory-state")
+                .contains("<div class=\"workspace\"><main class=\"columns\">")
+                .contains("<div id=\"console-content\" class=\"console-content\"></div></aside></div>")
+                .contains("data-keep");
+    }
 }

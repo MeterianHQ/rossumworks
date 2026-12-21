@@ -100,6 +100,23 @@ Remote Control link.
 The board changes when the state of an issue changes. You do not need to load the page again. The board has a
 dark theme.
 
+### The console
+
+The button **Console** in the header opens the console on the right of the board. The console shows what the factory
+does, one line for each [log event](events.md). For example, a line shows a move of an issue, the result of a build,
+or the reason of a block. The newest line is at the end.
+
+- The console is closed until you click the button. A reload of the page keeps it open. A new tab starts with the
+  console closed.
+- A move has the color of its new column. A block and an error are red. A question and a wait are yellow.
+- When the end of the list is in view, the console follows the new lines. When you scroll up, it does not move.
+- The console shows the 200 newest lines, also after a restart of the worker. The file `events.jsonl` has all the
+  lines.
+- The console does not show the cost of each session. With an API key, the header shows the cost of today.
+- On a phone, the console covers the board.
+
+The console only shows data, and it makes no GitHub request.
+
 ## The buttons
 
 A button shows only when its action is possible. When you click, the worker checks the rule again.

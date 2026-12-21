@@ -7,6 +7,8 @@ read the file, and what each log event contains.
 The file is for a program that watches the factory, for example a script or a Claude Code session. It is
 separate from the log of the worker.
 
+To see the newest log events as a person, open the console of the board. See [Web page](web-page.md#the-console).
+
 ## The file
 
 - The file uses the JSON Lines format: each line is one complete JSON object for one log event.

@@ -23,6 +23,14 @@ import java.util.Optional;
 public final class BoardPage {
 
     private static final int OLD_CHECK_POLL_INTERVALS = 3;
+    /** page.js shows the button and opens the panel. The stylesheet hides both without the script. */
+    private static final String CONSOLE_BUTTON = "<button type=\"button\" id=\"console-button\" "
+            + "class=\"console-button\" aria-expanded=\"false\" aria-controls=\"console\">Console</button>";
+    /** An update of the board does not change an element with data-keep, so the lines stay. */
+    private static final String CONSOLE_PANEL = "<aside id=\"console\" class=\"console\" aria-label=\"Console\" "
+            + "data-keep><div class=\"console-head\"><h2>Console</h2><button type=\"button\" id=\"console-close\" "
+            + "class=\"console-close\" aria-label=\"Close the console\">×</button></div>"
+            + "<div id=\"console-content\" class=\"console-content\"></div></aside>";
 
     private final DateTimeFormatter timeFormat;
     private final CardRenderer cardRenderer;
@@ -46,11 +54,11 @@ public final class BoardPage {
     public String renderBoard(PageModel model) {
         StringBuilder html = new StringBuilder();
         appendHeader(html, model);
-        html.append("<main class=\"columns\">");
+        html.append("<div class=\"workspace\"><main class=\"columns\">");
         for (String column : findColumnsToShow(model)) {
             appendColumn(html, column, model);
         }
-        html.append("</main>");
+        html.append("</main>").append(CONSOLE_PANEL).append("</div>");
         return html.toString();
     }
 
@@ -59,6 +67,7 @@ public final class BoardPage {
                 .append("<span class=\"repository\">").append(Html.escape(model.repositoryFullName()))
                 .append("</span></div>");
         appendHealth(html, model);
+        html.append(CONSOLE_BUTTON);
         appendFactoryState(html, model.factoryState());
         html.append("</header>");
         model.definitionWarning().ifPresent(warning -> html.append("<p class=\"warning\">")
