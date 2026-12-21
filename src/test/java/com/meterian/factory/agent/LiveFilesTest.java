@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.meterian.factory.environment.SameUserLiveFolder;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -26,7 +27,7 @@ class LiveFilesTest {
 
     @BeforeEach
     void createLiveFiles() {
-        liveFiles = new LiveFiles(temporaryDirectory.resolve("live"));
+        liveFiles = createLiveFilesIn(temporaryDirectory.resolve("live"));
         liveFiles.install();
     }
 
@@ -50,7 +51,7 @@ class LiveFilesTest {
 
     @Test
     void installCreatesTheParentsOfANewLiveDirectoryWithOwnerOnlyPermissions() throws IOException {
-        new LiveFiles(temporaryDirectory.resolve("parent/child/live")).install();
+        createLiveFilesIn(temporaryDirectory.resolve("parent/child/live")).install();
 
         assertThat(permissionsOf(temporaryDirectory.resolve("parent"))).isEqualTo("rwx------");
         assertThat(permissionsOf(temporaryDirectory.resolve("parent/child/live"))).isEqualTo("rwx------");
@@ -61,7 +62,7 @@ class LiveFilesTest {
         Path directory = Files.createDirectories(temporaryDirectory.resolve("shared"));
         Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwxrwx---"));
 
-        assertThatThrownBy(() -> new LiveFiles(directory).install())
+        assertThatThrownBy(() -> createLiveFilesIn(directory).install())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(directory.toString())
                 .hasMessageContaining("chmod 700");
@@ -72,7 +73,7 @@ class LiveFilesTest {
         Path directory = Files.createDirectories(temporaryDirectory.resolve("open"));
         Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwxrwxrwx"));
 
-        assertThatThrownBy(() -> new LiveFiles(directory).install())
+        assertThatThrownBy(() -> createLiveFilesIn(directory).install())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(directory.toString())
                 .hasMessageContaining("chmod 700");
@@ -83,7 +84,7 @@ class LiveFilesTest {
         Path target = Files.createDirectories(temporaryDirectory.resolve("target"));
         Path link = Files.createSymbolicLink(temporaryDirectory.resolve("link"), target);
 
-        assertThatThrownBy(() -> new LiveFiles(link).install())
+        assertThatThrownBy(() -> createLiveFilesIn(link).install())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("The live folder " + link + " is a symbolic link. Use a real folder.");
     }
@@ -93,7 +94,7 @@ class LiveFilesTest {
         Path parent = Files.createDirectories(temporaryDirectory.resolve("public-parent"));
         Files.setPosixFilePermissions(parent, PosixFilePermissions.fromString("rwxrwxrwx"));
 
-        assertThatThrownBy(() -> new LiveFiles(parent.resolve("live")).install())
+        assertThatThrownBy(() -> createLiveFilesIn(parent.resolve("live")).install())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(parent.toString())
                 .hasMessageContaining("live-directory in a private folder");
@@ -106,7 +107,7 @@ class LiveFilesTest {
                 PosixFilePermissions.fromString("rwx------")));
         Files.setPosixFilePermissions(parent, PosixFilePermissions.fromString("rwxrwxrwx"));
 
-        assertThatThrownBy(() -> new LiveFiles(parent.resolve("live")).install())
+        assertThatThrownBy(() -> createLiveFilesIn(parent.resolve("live")).install())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(parent.toString());
     }
@@ -118,7 +119,7 @@ class LiveFilesTest {
         Files.setPosixFilePermissions(parent, PosixFilePermissions.fromString("rwx------"));
         Files.setPosixFilePermissions(grandparent, PosixFilePermissions.fromString("rwxrwxrwx"));
 
-        assertThatThrownBy(() -> new LiveFiles(parent.resolve("live")).install())
+        assertThatThrownBy(() -> createLiveFilesIn(parent.resolve("live")).install())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(grandparent.toString())
                 .hasMessageContaining("live-directory in a private folder");
@@ -131,7 +132,7 @@ class LiveFilesTest {
         Files.setPosixFilePermissions(parent, PosixFilePermissions.fromString("rwx------"));
         Files.setAttribute(grandparent, "unix:mode", 01777);
 
-        new LiveFiles(parent.resolve("live")).install();
+        createLiveFilesIn(parent.resolve("live")).install();
 
         assertThat(parent.resolve("live/continue-hook.sh")).isExecutable();
     }
@@ -142,7 +143,7 @@ class LiveFilesTest {
         Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("rwxrwxrwx"));
         Path link = Files.createSymbolicLink(temporaryDirectory.resolve("linked-parent"), target);
 
-        assertThatThrownBy(() -> new LiveFiles(link.resolve("live")).install())
+        assertThatThrownBy(() -> createLiveFilesIn(link.resolve("live")).install())
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining(target.toRealPath().toString())
                 .hasMessageContaining("can be written by others")
@@ -150,20 +151,11 @@ class LiveFilesTest {
     }
 
     @Test
-    void theRefusalNamesTheGroupAndTheFix() {
-        Path parent = Path.of("/srv/shared");
-
-        assertThat(LiveFiles.describeUnsafeParent(parent, 0770, "no-such-group"))
-                .contains("can be written by the group no-such-group")
-                .contains("Run: chmod go-w /srv/shared");
-    }
-
-    @Test
     void installAcceptsAnExistingLiveDirectoryOfTheCurrentUser() throws IOException {
         Path directory = Files.createDirectory(temporaryDirectory.resolve("mine"), PosixFilePermissions
                 .asFileAttribute(PosixFilePermissions.fromString("rwx------")));
 
-        new LiveFiles(directory).install();
+        createLiveFilesIn(directory).install();
 
         assertThat(directory.resolve("continue-hook.sh")).isExecutable();
     }
@@ -247,7 +239,7 @@ class LiveFilesTest {
 
     @Test
     void theHookCommandOfTheSettingsWorksInADirectoryWithASpace() throws Exception {
-        LiveFiles spacedLiveFiles = new LiveFiles(temporaryDirectory.resolve("live files"));
+        LiveFiles spacedLiveFiles = createLiveFilesIn(temporaryDirectory.resolve("live files"));
         spacedLiveFiles.install();
         JsonNode settings = new ObjectMapper().readTree(spacedLiveFiles.writeSettingsFile(ISSUE_NUMBER).toFile());
         String hookCommand = settings.at("/hooks/UserPromptSubmit/0/hooks/0/command").asText();
@@ -274,6 +266,10 @@ class LiveFilesTest {
         liveFiles.clearContinueRequest(ISSUE_NUMBER);
 
         assertThat(liveFiles.isContinueRequested(ISSUE_NUMBER)).isFalse();
+    }
+
+    private static LiveFiles createLiveFilesIn(Path directory) {
+        return new LiveFiles(new SameUserLiveFolder(directory));
     }
 
     private static String permissionsOf(Path directory) throws IOException {

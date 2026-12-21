@@ -3,12 +3,7 @@ package com.meterian.factory.agent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.channels.SeekableByteChannel;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
+import com.meterian.factory.environment.SessionFiles;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,32 +18,15 @@ public final class LiveContextReader {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    private final Path claudeHome;
+    private final SessionFiles sessionFiles;
 
-    public LiveContextReader(Path claudeHome) {
-        this.claudeHome = claudeHome;
+    public LiveContextReader(SessionFiles sessionFiles) {
+        this.sessionFiles = sessionFiles;
     }
 
     public Optional<Long> readTokensInUse(UUID sessionId, Path worktree) {
-        Path sessionFile = ClaudeSessionFile.locate(claudeHome, sessionId, worktree);
-        return readTail(sessionFile).flatMap(LiveContextReader::findTokensInLastAssistantLine);
-    }
-
-    private Optional<String> readTail(Path file) {
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-            return Optional.empty();
-        }
-        try (SeekableByteChannel channel = Files.newByteChannel(file, LinkOption.NOFOLLOW_LINKS)) {
-            long start = Math.max(0, channel.size() - TAIL_BYTES);
-            channel.position(start);
-            ByteBuffer buffer = ByteBuffer.allocate((int) (channel.size() - start));
-            while (buffer.hasRemaining() && channel.read(buffer) >= 0) {
-                continue;
-            }
-            return Optional.of(new String(buffer.array(), 0, buffer.position(), StandardCharsets.UTF_8));
-        } catch (IOException exception) {
-            return Optional.empty();
-        }
+        return sessionFiles.readEnd(sessionId, worktree, TAIL_BYTES)
+                .flatMap(LiveContextReader::findTokensInLastAssistantLine);
     }
 
     private static Optional<Long> findTokensInLastAssistantLine(String tail) {

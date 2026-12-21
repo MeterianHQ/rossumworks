@@ -1,0 +1,36 @@
+package com.meterian.factory.environment;
+
+import java.nio.file.Path;
+
+/**
+ * The place where the sessions, the builds, and the live conversations of the issues run. The worktree names the
+ * issue. A life-cycle step that fails throws an UncheckedIOException, so that the issue goes to the block state.
+ */
+public interface IssueEnvironment {
+
+    /** Recovers the files of a command that a stop of the worker interrupted. It runs before each action. */
+    void recover(Path worktree);
+
+    /** Makes the environment ready for a session, a build, or a live conversation. */
+    void prepare(Path worktree);
+
+    /** Builds the process of the command. The caller sets the output and starts the process. */
+    ProcessBuilder createProcess(IssueCommand command);
+
+    /** Ends the command and the processes that it started. The process comes from createProcess. */
+    void stop(Path worktree, Process process);
+
+    /** Brings the changed files to the worktree after a command, also after a command that failed. */
+    void collect(Path worktree);
+
+    /** Removes the environment of an issue that is done or that starts again. */
+    void remove(Path worktree);
+
+    ResultFiles resultFiles();
+
+    SessionFiles sessionFiles();
+
+    LiveConversations liveConversations();
+
+    LiveFolder liveFolder();
+}

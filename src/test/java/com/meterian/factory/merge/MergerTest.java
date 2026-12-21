@@ -23,6 +23,7 @@ import com.meterian.factory.testing.RecordStates;
 import com.meterian.factory.state.RiskLevel;
 import com.meterian.factory.state.Verdict;
 import com.meterian.factory.testing.FakeGitHubClient;
+import com.meterian.factory.testing.RecordingEnvironment;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -575,7 +576,9 @@ class MergerTest {
 
     private Merger createMerger(String buildCommand, Map<String, String> buildEnvironment,
                                 OwnershipGuard ownershipGuard) {
-        return new Merger(git, gitHub, new BuildRunner(), clone, "main",
+        BuildRunner buildRunner =
+                new BuildRunner(RecordingEnvironment.createSameUser(temporaryDirectory, System.getenv()));
+        return new Merger(git, gitHub, buildRunner, clone, "main",
                 new BuildSettings(buildCommand, buildEnvironment), gatekeeper, Duration.ZERO, ownershipGuard,
                 List.of());
     }

@@ -12,6 +12,8 @@ import com.meterian.factory.configuration.WebSettings;
 import com.meterian.factory.definition.BuiltInDefinition;
 import com.meterian.factory.definition.DefinitionChoice;
 import com.meterian.factory.definition.DefinitionLookup;
+import com.meterian.factory.environment.SameUserSessionFiles;
+import com.meterian.factory.environment.SessionFiles;
 import com.meterian.factory.events.EventsFile;
 import com.meterian.factory.events.FactoryVersion;
 import com.meterian.factory.git.Git;
@@ -622,9 +624,13 @@ class MainTest {
         Optional<WebServer> server = Main.createWebServer(configuration, Main.SharedState.create(configuration),
                 new FakeLiveSessions(), true, Main.createLabelWriter(new FakeGitHubClient()), BUILT_IN,
                 Optional::empty, () -> 0, () -> 0, () -> { },
-                temporaryDirectory.resolve("claude-home"));
+                createSessionFiles());
 
         assertThat(server).isEmpty();
+    }
+
+    private SessionFiles createSessionFiles() {
+        return new SameUserSessionFiles(temporaryDirectory.resolve("claude-home"));
     }
 
     @Test
@@ -655,7 +661,7 @@ class MainTest {
         FactoryConfiguration configuration = configuration(Optional.of(settings));
         WebServer server = Main.createWebServer(configuration, Main.SharedState.create(configuration),
                 new FakeLiveSessions(), true, Main.createLabelWriter(new FakeGitHubClient()), BUILT_IN,
-                Optional::empty, () -> 0, () -> 0, () -> { }, temporaryDirectory.resolve("claude-home")).orElseThrow();
+                Optional::empty, () -> 0, () -> 0, () -> { }, createSessionFiles()).orElseThrow();
         Main.startWebServer(server, settings, errors);
         return server;
     }
@@ -667,7 +673,7 @@ class MainTest {
             FactoryConfiguration configuration = configuration(Optional.of(webSettings("127.0.0.1", port)));
             WebServer server = Main.createWebServer(configuration, Main.SharedState.create(configuration),
                     new FakeLiveSessions(), true, Main.createLabelWriter(new FakeGitHubClient()), BUILT_IN,
-                    Optional::empty, () -> 0, () -> 0, () -> { }, temporaryDirectory.resolve("claude-home")).orElseThrow();
+                    Optional::empty, () -> 0, () -> 0, () -> { }, createSessionFiles()).orElseThrow();
 
             assertThatThrownBy(() -> Main.startWebServer(server, configuration.web().orElseThrow(), errors))
                     .isInstanceOf(Main.StartupException.class)
@@ -685,7 +691,7 @@ class MainTest {
                 RecordStates.move(RecordStates.queued(12).withAgentSessionStarted(), "waits-for-approval"));
         WebServer server = Main.createWebServer(configuration, shared, new FakeLiveSessions(), true,
                 Main.createLabelWriter(gitHub), BUILT_IN, Optional::empty, () -> 1, () -> 1, () -> { },
-                temporaryDirectory.resolve("claude-home")).orElseThrow();
+                createSessionFiles()).orElseThrow();
         Main.startWebServer(server, configuration.web().orElseThrow(), errors);
         try {
             HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();

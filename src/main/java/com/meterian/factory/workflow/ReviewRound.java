@@ -3,6 +3,7 @@ package com.meterian.factory.workflow;
 import com.meterian.factory.agent.AgentException;
 import com.meterian.factory.agent.CredentialMismatchException;
 import com.meterian.factory.agent.SessionReport;
+import com.meterian.factory.environment.ResultFiles;
 import com.meterian.factory.github.GitHubException;
 import com.meterian.factory.github.GitHubRateLimitException;
 import com.meterian.factory.github.Issue;
@@ -61,9 +62,11 @@ final class ReviewRound {
     private final StatusPublisher statusPublisher;
     private final PromptLibrary prompts;
     private final List<String> allowedTools;
+    private final ResultFiles resultFiles;
 
     ReviewRound(PhaseRunner phaseRunner, StatusPublisher statusPublisher, PromptLibrary prompts,
-                List<String> allowedTools) {
+                List<String> allowedTools, ResultFiles resultFiles) {
+        this.resultFiles = resultFiles;
         this.phaseRunner = phaseRunner;
         this.statusPublisher = statusPublisher;
         this.prompts = prompts;
@@ -89,7 +92,7 @@ final class ReviewRound {
             if (!report.success()) {
                 return Outcome.failedSession(reviewed);
             }
-            ReviewResult result = ReviewResultReader.read(worktree, reviewName);
+            ReviewResult result = ReviewResultReader.read(resultFiles, worktree, reviewName);
             Verdict verdict = judge(result, treeHash);
             IssueRecord judged = reviewed.withReview(reviewName, verdict);
             reviewed = isLastReview(reviewNames, reviewName) ? judged : publishVerdict(issue, reviewed, judged);
@@ -127,7 +130,7 @@ final class ReviewRound {
 
     private SessionReport runReview(Issue issue, String reviewName, Path worktree, ReviewScope scope)
             throws AgentException, CredentialMismatchException {
-        new FactoryFolder(worktree).deleteReviewResult(reviewName);
+        new FactoryFolder(resultFiles, worktree).deleteReviewResult(reviewName);
         String prompt = prompts.review(reviewName, issue, scope);
         return phaseRunner.runInNewSession(issue.number(), worktree, prompt, allowedTools);
     }

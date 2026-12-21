@@ -3,6 +3,7 @@ package com.meterian.factory.workflow;
 import com.meterian.factory.agent.AgentException;
 import com.meterian.factory.agent.CredentialMismatchException;
 import com.meterian.factory.agent.SessionReport;
+import com.meterian.factory.environment.ResultFiles;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.prompt.Finding;
 import com.meterian.factory.prompt.RiskResult;
@@ -29,7 +30,8 @@ final class RiskAction implements Action {
         if (!services.phaseRunner().mayStartPhase()) {
             return ActionResult.stay(record);
         }
-        new FactoryFolder(worktree).deleteRiskResult();
+        ResultFiles resultFiles = services.environment().resultFiles();
+        new FactoryFolder(resultFiles, worktree).deleteRiskResult();
         String headCommit = services.git().headCommit(worktree);
         SessionReport report = services.phaseRunner()
                 .runInNewSession(record.issueNumber(), worktree, version.prompts().risk(issue), version.allowedTools());
@@ -43,7 +45,7 @@ final class RiskAction implements Action {
         if (!report.success()) {
             return reviewSessionRetry.retryReviewRound(record);
         }
-        RiskResult risk = RiskResultReader.read(worktree);
+        RiskResult risk = RiskResultReader.read(resultFiles, worktree);
         IssueRecord assessed = record.withoutFailedReviewRounds().withRisk(risk.risk(), risk.small(), risk.reasons());
         return ActionResult.endWithFindings(assessed, "assessed", List.of(describeRisk(risk)));
     }

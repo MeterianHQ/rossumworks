@@ -14,6 +14,7 @@ import com.meterian.factory.definition.DefinitionVersionText;
 import com.meterian.factory.definition.FactoryDefinition;
 import com.meterian.factory.definition.StateDefinition;
 import com.meterian.factory.definition.Target;
+import com.meterian.factory.environment.IssueEnvironment;
 import com.meterian.factory.events.WorkerEvents;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.GitException;
@@ -80,10 +81,10 @@ public final class IssueWorkflow {
                          WorkspaceLayout layout, String workerLogin,
                          LiveSessions liveSessions, BoardUpdates board, ContextTracker contexts,
                          PageRequests pageRequests, RetrySettings retrySettings, OwnershipGuard ownershipGuard,
-                         LostIssues lostIssues, WorkerEvents events) {
+                         LostIssues lostIssues, WorkerEvents events, IssueEnvironment environment) {
         this(configuration, gitHub, git, agentRunner, definitions, buildRunner, mergeRetryDelay, guard, layout,
                 workerLogin, liveSessions, board, contexts, pageRequests, retrySettings, ownershipGuard, lostIssues,
-                events, Clock.systemUTC());
+                events, environment, Clock.systemUTC());
     }
 
     /**
@@ -93,6 +94,7 @@ public final class IssueWorkflow {
      * @param ownershipGuard  the check that this factory still owns the issue before a change on GitHub
      * @param lostIssues      the issues that another account owns now
      * @param events          the lines of the file events.jsonl, for a monitoring agent
+     * @param environment     the place where the sessions, the builds, and the live conversations run
      * @param clock           the time of the actions, for example the start of a wait for check runs
      */
     public IssueWorkflow(FactoryConfiguration configuration, GitHubClient gitHub, Git git, AgentRunner agentRunner,
@@ -101,9 +103,9 @@ public final class IssueWorkflow {
                          WorkspaceLayout layout, String workerLogin,
                          LiveSessions liveSessions, BoardUpdates board, ContextTracker contexts,
                          PageRequests pageRequests, RetrySettings retrySettings, OwnershipGuard ownershipGuard,
-                         LostIssues lostIssues, WorkerEvents events, Clock clock) {
+                         LostIssues lostIssues, WorkerEvents events, IssueEnvironment environment, Clock clock) {
         this.gitHub = gitHub;
-        this.moveRunner = new MoveRunner(events);
+        this.moveRunner = new MoveRunner(events, environment.resultFiles());
         this.limitCheck = new LimitCheck(moveRunner);
         this.actionEndReport = new ActionEndReport(events, Clock.systemUTC());
         this.definitions = definitions;
@@ -113,15 +115,15 @@ public final class IssueWorkflow {
         StatusPublisher statusPublisher = new StatusPublisher(gitHub, workerLogin, definitions, board, lostIssues);
         this.issueTextCheck = new IssueTextCheck(ownerApproval);
         PhaseRunner phaseRunner = new PhaseRunner(agentRunner, guard, contexts, events);
-        this.liveMode = new LiveMode(git, gitHub, liveSessions, pageRequests);
+        this.liveMode = new LiveMode(git, gitHub, liveSessions, pageRequests, environment);
         this.livePublisher = new LiveRecordPublisher(statusPublisher, liveSessions);
         this.unknownSessionCloser = new UnknownSessionCloser(liveSessions);
-        this.onAnyStateMoves = new OnAnyStateMoves(definitions, layout, events);
+        this.onAnyStateMoves = new OnAnyStateMoves(definitions, layout, events, environment.resultFiles());
         ForwardCheckFailure forwardCheckFailure =
                 new ForwardCheckFailure(statusPublisher, retrySettings.forwardChecks(), ownershipGuard);
         this.services = new ActionServices(configuration, gitHub, git, buildRunner, mergeRetryDelay, ownerApproval,
                 statusPublisher, forwardCheckFailure, phaseRunner, liveMode, liveSessions, reviewNotesToPublish,
-                retrySettings, ownershipGuard, events, clock);
+                retrySettings, ownershipGuard, events, clock, environment);
     }
 
     /** The review notes go to the pull request only after the record of their round is on GitHub. */
@@ -344,8 +346,10 @@ public final class IssueWorkflow {
     /** A refused agent session keeps the record from before the action: the worker shuts down. */
     private IssueRecord runActionAndCatchFailures(Issue issue, IssueRecord record, ActionSet actionSet)
             throws CredentialMismatchException {
+        Path worktree = layout.worktree(record.issueNumber());
         try {
-            return runAction(issue, record, actionSet, layout.worktree(record.issueNumber()));
+            services.environment().recover(worktree);
+            return runAction(issue, record, actionSet, worktree);
         } catch (PhaseRefusedException refused) {
             return restoreKeptRecordOnGitHub(issue, record);
         } catch (GitException | UncheckedIOException exception) {

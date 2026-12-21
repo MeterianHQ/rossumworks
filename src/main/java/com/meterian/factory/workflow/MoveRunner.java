@@ -5,6 +5,7 @@ import com.meterian.factory.definition.OnAnyState;
 import com.meterian.factory.definition.StateDefinition;
 import com.meterian.factory.definition.Target;
 import com.meterian.factory.definition.WorkflowDefinition;
+import com.meterian.factory.environment.ResultFiles;
 import com.meterian.factory.events.WorkerEvents;
 import com.meterian.factory.prompt.Finding;
 import com.meterian.factory.state.ActionType;
@@ -24,9 +25,11 @@ final class MoveRunner {
     private static final String CONFLICT_EVENT = "conflict";
 
     private final MoveReport moveReport;
+    private final ResultFiles resultFiles;
 
-    MoveRunner(WorkerEvents events) {
+    MoveRunner(WorkerEvents events, ResultFiles resultFiles) {
         this.moveReport = new MoveReport(events);
+        this.resultFiles = resultFiles;
     }
 
     /** Moves the issue by the on: entry of the event. The reason of the event becomes a note. */
@@ -89,7 +92,7 @@ final class MoveRunner {
      * A return with continue from the block target or the enter target, and a return to previous from a state that
      * waits for you, keep the pending prompt. Each other entry gets a new pending prompt.
      */
-    private static IssueRecord choosePendingPrompt(WorkflowDefinition workflow, IssueRecord record,
+    private IssueRecord choosePendingPrompt(WorkflowDefinition workflow, IssueRecord record,
             StateDefinition source, Optional<ActionResult.Event> event, Target target, Path worktree) {
         if (keepsThePendingPrompt(workflow.onAnyState(), source, target)) {
             return record;
@@ -148,9 +151,9 @@ final class MoveRunner {
                 && event.filter(found -> found.event().equals(CONFLICT_EVENT)).isPresent();
     }
 
-    private static IssueRecord withPendingFindings(IssueRecord record, PendingPrompt prompt, List<Finding> findings,
+    private IssueRecord withPendingFindings(IssueRecord record, PendingPrompt prompt, List<Finding> findings,
             Path worktree) {
-        new FactoryFolder(worktree).writePendingFindings(findings);
+        new FactoryFolder(resultFiles, worktree).writePendingFindings(findings);
         return record.withPendingPrompt(prompt);
     }
 

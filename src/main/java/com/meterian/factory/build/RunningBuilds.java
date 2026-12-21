@@ -1,6 +1,6 @@
 package com.meterian.factory.build;
 
-import com.meterian.factory.process.ProcessGroup;
+import com.meterian.factory.environment.IssueEnvironment;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -10,9 +10,14 @@ import java.util.Set;
 /** The builds that run now, one for each worktree. A stop ends the process group of the build. */
 final class RunningBuilds {
 
+    private final IssueEnvironment environment;
     private final Map<Path, Process> processes = new HashMap<>();
     private final Set<Path> stoppedWorktrees = new HashSet<>();
     private boolean refusesNewBuilds;
+
+    RunningBuilds(IssueEnvironment environment) {
+        this.environment = environment;
+    }
 
     /** Returns false when the builds stop: the caller must then end the process. */
     synchronized boolean register(Path worktree, Process process) {
@@ -47,7 +52,7 @@ final class RunningBuilds {
             }
             stoppedWorktrees.add(toKey(worktree));
         }
-        ProcessGroup.terminate(process);
+        environment.stop(worktree, process);
     }
 
     void stopAll() {

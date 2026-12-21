@@ -59,6 +59,7 @@ import com.meterian.factory.testing.FakeAgentRunner;
 import com.meterian.factory.testing.FakeGitHubClient;
 import com.meterian.factory.testing.FakeLiveSessions;
 import com.meterian.factory.testing.MutableClock;
+import com.meterian.factory.testing.RecordingEnvironment;
 import com.meterian.factory.usage.ContextTracker;
 import com.meterian.factory.usage.UsageTracker;
 import java.io.IOException;
@@ -101,13 +102,21 @@ class IssueWorkflowTest {
     private final FakeGitHubClient gitHub = new FakeGitHubClient();
     private final FakeAgentRunner agent = new FakeAgentRunner();
     private final UsageTracker usage = new UsageTracker(0.90, Clock.systemUTC());
-    private final BuildRunner buildRunner = new BuildRunner();
     private final FakeLiveSessions liveSessions = new FakeLiveSessions();
     private final PageRequests pageRequests = new PageRequests(Clock.systemUTC());
     private final MutableClock clock = new MutableClock(Instant.parse("2026-11-28T10:00:00Z"));
     private Path origin;
     private Path clone;
     private Path githubRepository;
+    private RecordingEnvironment environment;
+    private BuildRunner buildRunner;
+
+    @BeforeEach
+    void createTheEnvironment() {
+        environment = new RecordingEnvironment(
+                RecordingEnvironment.createSameUser(temporaryDirectory, System.getenv()));
+        buildRunner = new BuildRunner(environment);
+    }
 
     @BeforeEach
     void createRepositoriesAndIssue() {
@@ -182,7 +191,7 @@ class IssueWorkflowTest {
                 buildRunner, Duration.ZERO, usage,
                 new WorkspaceLayout(temporaryDirectory.resolve("work")), WORKER_LOGIN, liveSessions,
                 BoardUpdates.IGNORED, new ContextTracker(), pageRequests, retries, ownershipGuard, new LostIssues(),
-                events.workerEvents(), clock);
+                events.workerEvents(), environment, clock);
     }
 
     private IssueRecord advanceUntilWaiting(IssueWorkflow workflow, IssueRecord start) throws CredentialMismatchException {
@@ -290,6 +299,23 @@ class IssueWorkflowTest {
         assertThat(run(githubRepository, "branch", "--list", "factory/issue-7")).contains("factory/issue-7");
         assertThat(gitHub.pullRequests()).hasSize(1);
         assertThat(worktree()).doesNotExist();
+    }
+
+    /** The states are prepare, implement, build, review, risk, merge, and done. The fake agent runs no process. */
+    @Test
+    void recoversTheEnvironmentBeforeEachActionAndRemovesItAtTheStartAndAtTheEnd() throws CredentialMismatchException {
+        agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true);
+
+        advanceUntilWaiting(createWorkflow("true"), queuedRecord());
+
+        assertThat(environment.steps()).containsExactly(
+                "recover issue-7", "remove issue-7",
+                "recover issue-7",
+                "recover issue-7", "prepare issue-7", "create-process issue-7", "collect issue-7",
+                "recover issue-7",
+                "recover issue-7",
+                "recover issue-7",
+                "recover issue-7", "remove issue-7");
     }
 
     @Test

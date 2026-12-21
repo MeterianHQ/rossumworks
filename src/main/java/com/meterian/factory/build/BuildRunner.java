@@ -1,19 +1,16 @@
 package com.meterian.factory.build;
 
-import com.meterian.factory.agent.ClaudeCommand;
-import com.meterian.factory.process.ProcessGroup;
-import com.meterian.factory.process.ProcessGroupLauncher;
+import com.meterian.factory.environment.CommandInput;
+import com.meterian.factory.environment.IssueCommand;
+import com.meterian.factory.environment.IssueEnvironment;
 import java.io.BufferedReader;
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -25,16 +22,12 @@ public final class BuildRunner {
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(5);
     private static final String OUTPUT_NOT_ENDED = "The build output did not end.";
 
-    private final Map<String, String> parentEnvironment;
-    private final ProcessGroupLauncher processGroupLauncher = ProcessGroupLauncher.createForThisSystem();
-    private final RunningBuilds runningBuilds = new RunningBuilds();
+    private final IssueEnvironment environment;
+    private final RunningBuilds runningBuilds;
 
-    public BuildRunner() {
-        this(System.getenv());
-    }
-
-    BuildRunner(Map<String, String> parentEnvironment) {
-        this.parentEnvironment = parentEnvironment;
+    public BuildRunner(IssueEnvironment environment) {
+        this.environment = environment;
+        this.runningBuilds = new RunningBuilds(environment);
     }
 
     /** Ends the build that runs in the worktree, for example on a block of the issue. */
@@ -51,6 +44,15 @@ public final class BuildRunner {
         if (runningBuilds.refusesNewBuilds()) {
             return BuildOutcome.createStopped();
         }
+        environment.prepare(worktree);
+        try {
+            return runInEnvironment(worktree, settings);
+        } finally {
+            environment.collect(worktree);
+        }
+    }
+
+    private BuildOutcome runInEnvironment(Path worktree, BuildSettings settings) {
         Process process;
         try {
             process = startProcess(worktree, settings);
@@ -58,25 +60,25 @@ public final class BuildRunner {
             return new BuildOutcome(false, "The build did not start: " + exception.getMessage());
         }
         if (!runningBuilds.register(worktree, process)) {
-            endProcessGroup(process);
+            endProcessGroup(worktree, process);
             return BuildOutcome.createStopped();
         }
         try {
-            BuildOutcome outcome = collectOutcome(process);
+            BuildOutcome outcome = collectOutcome(worktree, process);
             return runningBuilds.wasStopped(worktree) ? BuildOutcome.createStopped() : outcome;
         } finally {
             runningBuilds.unregister(worktree);
-            endProcessGroup(process);
+            endProcessGroup(worktree, process);
         }
     }
 
-    private BuildOutcome collectOutcome(Process process) {
+    private BuildOutcome collectOutcome(Path worktree, Process process) {
         OutputTail tail = new OutputTail();
         CompletableFuture<Void> reading = CompletableFuture.runAsync(() -> readOutput(process, tail),
                 runnable -> Thread.ofVirtual().start(runnable));
         try {
             int exitCode = process.waitFor();
-            endProcessGroup(process);
+            endProcessGroup(worktree, process);
             reading.get(READ_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
             return BuildOutcome.createExited(exitCode, tail.text());
         } catch (InterruptedException exception) {
@@ -89,22 +91,18 @@ public final class BuildRunner {
         }
     }
 
-    private void endProcessGroup(Process process) {
+    private void endProcessGroup(Path worktree, Process process) {
         boolean wasInterrupted = Thread.interrupted();
-        ProcessGroup.terminate(process);
+        environment.stop(worktree, process);
         if (wasInterrupted) {
             Thread.currentThread().interrupt();
         }
     }
 
     private Process startProcess(Path worktree, BuildSettings settings) throws IOException {
-        Map<String, String> environment = new LinkedHashMap<>(parentEnvironment);
-        environment.putAll(settings.environment());
-        ProcessBuilder builder = processGroupLauncher.prepare(List.of("sh", "-c", settings.command()),
-                ClaudeCommand.environment(environment));
-        builder.directory(worktree.toFile());
+        ProcessBuilder builder = environment.createProcess(new IssueCommand(worktree,
+                List.of("sh", "-c", settings.command()), settings.environment(), CommandInput.NONE));
         builder.redirectErrorStream(true);
-        builder.redirectInput(ProcessBuilder.Redirect.from(new File("/dev/null")));
         return builder.start();
     }
 

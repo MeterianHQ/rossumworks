@@ -22,6 +22,7 @@ import com.meterian.factory.configuration.FactoryConfiguration;
 import com.meterian.factory.configuration.IsolationMode;
 import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.configuration.WorkerLimits;
+import com.meterian.factory.environment.IssueEnvironment;
 import com.meterian.factory.git.Gatekeeper;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.ProcessGit;
@@ -53,6 +54,7 @@ import com.meterian.factory.testing.FakeGitHubClient;
 import com.meterian.factory.testing.FakeLiveSessions;
 import com.meterian.factory.testing.MutableClock;
 import com.meterian.factory.testing.RecordStates;
+import com.meterian.factory.testing.RecordingEnvironment;
 import com.meterian.factory.usage.ContextTracker;
 import com.meterian.factory.usage.UsageTracker;
 import com.meterian.factory.workflow.IssueText;
@@ -206,7 +208,8 @@ class WorkerTest {
 
     private Worker createWorker(FakeAgentRunner agent, FactoryConfiguration configuration, BoardUpdates board,
                                 DefinitionSource versions) {
-        BuildRunner buildRunner = new BuildRunner();
+        IssueEnvironment environment = RecordingEnvironment.createSameUser(temporaryDirectory, System.getenv());
+        BuildRunner buildRunner = new BuildRunner(environment);
         OwnershipGuard ownershipGuard = new GitHubOwnershipGuard(gitHub, WORKER_LOGIN);
         LostIssues lostIssues = new LostIssues();
         IssueWorkflow workflow = new IssueWorkflow(configuration, gitHub, git, agent, versions,
@@ -215,14 +218,14 @@ class WorkerTest {
                 new WorkspaceLayout(configuration.workDirectory()), WORKER_LOGIN, liveSessions,
                 board, new ContextTracker(), pageRequests,
                 com.meterian.factory.workflow.RetrySettings.defaults(), ownershipGuard, lostIssues,
-                events.workerEvents());
+                events.workerEvents(), environment);
         ExecutorService executor = Executors.newFixedThreadPool(Math.max(1, configuration.limits().parallelIssues()));
         executors.add(executor);
         PhaseStopper phaseStopper = new PhaseStopper(agent, buildRunner,
                 new WorkspaceLayout(configuration.workDirectory()), liveSessions);
         return new Worker(configuration, gitHub, workflow, versions, phaseStopper, pageRequests, WORKER_LOGIN,
                 executor, liveSessions, Clock.systemUTC(), board, factorySwitch(), lostIssues,
-                events.workerEvents());
+                events.workerEvents(), environment.resultFiles());
     }
 
     /** Waits until the loops of the worker end. The worker gets no new loop after this call. */

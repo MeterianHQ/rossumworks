@@ -16,6 +16,7 @@ When a new document needs a new term, add the term to this page first.
 | card | One issue on the board. |
 | check run | A result of GitHub on a commit, for example a job of GitHub Actions. The merge gate reads the check runs that `merge.required-checks` names. It is not the tile "Last GitHub check" of the board, which gives the time of the last poll. See [Factory definition](factory-definition.md). |
 | coding agent | An AI program that writes code, for example Claude Code or Codex. Only [How this factory compares to others](comparison.md) uses it. |
+| container of the issue | In the isolation mode `container`, the Docker container where the sessions, the builds, and the live conversations of one issue run. This mode is not available yet. |
 | daily budget | With an API key, the maximum cost of one day, in `limits.daily-budget-usd`. See [Providers](providers.md). |
 | default mode | The mode of `run --defaults`. The worker uses the default values and reads no `worker.yaml`. Without `.factory` on the default branch, it uses the built-in definition. See [Configuration](configuration.md#the-default-mode). |
 | definition | The folder `.factory` of your repository, or the definition folder. It holds the workflow, the prompts, the build command, the target branch, and the allowed tools. See [Factory definition](factory-definition.md). |
@@ -29,6 +30,8 @@ When a new document needs a new term, add the term to this page first.
 | gate | A check that each change must pass before the merge: the build command, the reviews, the risk check, and the merge gate. See [FAQ](faq.md). |
 | gatekeeper | A local git repository. Each push of the worker goes through it, and it forwards the push to GitHub only when the push is safe. See [More than one factory](multiple-factories.md). |
 | hidden entry | A file or a folder whose name starts with a dot, for example `.git`. The worker skips the hidden entries of the definition folder. |
+| isolation mode | The rule that tells where the sessions, the builds, and the live conversations run: `isolation.mode` in `worker.yaml`. Today the only mode is `same-user`: they run as the user of the worker. |
+| issue environment | The place where the sessions, the builds, and the live conversations of an issue run. The isolation mode selects it. In the code, it is the interface `IssueEnvironment`. |
 | live conversation | A conversation between you and the agent of an issue, through Remote Control. |
 | live files | The files of the live mode in the live folder of the machine. See [Live mode](live-mode.md). |
 | live mode | The mode where you talk to the agent in a live conversation. Only the subscription has it. See [Live mode](live-mode.md). |
@@ -40,16 +43,19 @@ When a new document needs a new term, add the term to this page first.
 | paused entry | An entry into a state whose action started, and that a question of the agent or an Enter stops for a live conversation. The return with `continue` continues it, so the limit of the state does not count it again. See [Factory definition](factory-definition.md), section 8. |
 | previous | The last state with an action that does not wait for you. See [Factory definition](factory-definition.md). |
 | provider | The source of the access to Claude for the `claude` sessions, and of the payment: your Claude subscription, or an Anthropic API key. See [Providers](providers.md). |
+| proxy | In the isolation mode `container`, the program that lets a container of the issue connect only to the allowed hosts. |
 | quarantine flag | The mark `com.apple.quarantine` that a browser puts on a downloaded file on macOS. macOS blocks a program with this mark and no Apple signature. `xattr -d com.apple.quarantine <program>` removes the mark. See [Getting started](getting-started.md). |
 | record | The data of an issue that the worker keeps in the status comment, for example the state. |
 | Remote Control | The function of Claude Code that opens a session on claude.ai. |
 | request label | A label that tells the factory what to do: `factory`, `factory:approve`, `factory:block`, `factory:enter`, or `factory:start-again`. See [Issues and labels](issues-and-labels.md). |
+| result file | A file of the folder `.factory-work` in the worktree, for example `question.md`, `description.md`, or `risk.json`. The agent and the worker use it to give text to each other. |
 | review | A `claude` session that checks the change of the agent. Each review is a new session. |
 | review round | One run of all the reviews of the workflow. |
 | reviews approved tree | The git tree hash of the last review round where all the reviews approved. The next review round reads only the difference after it. It is not the tree that you approve for the merge. See [Factory definition](factory-definition.md), section 7. |
 | risk check | A `claude` session that gives the risk of the change (low, medium, or high), and tells if the change is small. |
 | session | A conversation with `claude`. The worker can continue the session of the agent. |
 | slot | A place for one card in work. A card in Queued, a card in Done, and a blocked card hold no slot. `limits.parallel-issues` gives the number of slots. See [Configuration](configuration.md). |
+| snapshot | A git commit of all the files of a worktree, without the files that git ignores. A transfer uses it. It is not a commit of the branch of the issue. |
 | start state | The first state of the workflow. In the default workflow, it is `prepare`. |
 | state | One step of the workflow. An issue is always in one state. |
 | status comment | The comment that the worker writes on each issue. It holds the state of the issue in the workflow. |
@@ -57,6 +63,7 @@ When a new document needs a new term, add the term to this page first.
 | target branch | The branch that the pull requests of the factory merge into: `merge.target-branch` in `.factory/factory.yaml`. |
 | task | One unit of work that a tool gets, for example an issue, a ticket, a prompt, or a specification. Only [How this factory compares to others](comparison.md) uses it. |
 | text-change state | The state where an issue goes when its text changed. In the default workflow, it is `text-changed`. |
+| transfer | In the isolation mode `container`, the copy of the files of an issue between the worktree and the container of the issue. |
 | type of tool | One of four architectures of the tools that give work to AI coding agents: workflow-driven, swarm-driven, backlog-driven, or specification-driven. Only [How this factory compares to others](comparison.md) uses it. |
 | usage window | A period of time, for example one week, with a limit on the use of the subscription. The worker reads the percent that you used. |
 | work folder | The folder of the worker, in `work-directory` of `worker.yaml`. The default is `~/.rossumworks/<owner>-<name>`. |

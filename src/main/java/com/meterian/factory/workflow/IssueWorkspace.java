@@ -1,13 +1,17 @@
 package com.meterian.factory.workflow;
 
 import com.meterian.factory.configuration.FactoryConfiguration;
+import com.meterian.factory.environment.IssueEnvironment;
 import com.meterian.factory.git.CloneLock;
 import com.meterian.factory.git.Gatekeeper;
 import com.meterian.factory.git.Git;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Creates and removes the worktree of an issue. Both steps are safe to run again. */
+/**
+ * Creates and removes the worktree of an issue. Both steps remove the old environment of the issue first, and both
+ * are safe to run again.
+ */
 final class IssueWorkspace {
 
     static final String GATEKEEPER_REMOTE = "gatekeeper";
@@ -17,8 +21,11 @@ final class IssueWorkspace {
     private final FactoryConfiguration configuration;
     private final Git git;
     private final String mergeTargetBranch;
+    private final IssueEnvironment environment;
 
-    IssueWorkspace(FactoryConfiguration configuration, Git git, String mergeTargetBranch) {
+    IssueWorkspace(FactoryConfiguration configuration, Git git, String mergeTargetBranch,
+                   IssueEnvironment environment) {
+        this.environment = environment;
         this.configuration = configuration;
         this.git = git;
         this.mergeTargetBranch = mergeTargetBranch;
@@ -37,6 +44,7 @@ final class IssueWorkspace {
      * gatekeeper then expects that commit on GitHub, so the next forward can replace it.
      */
     void createFromPushedBranch(int issueNumber, Path worktree) {
+        environment.remove(worktree);
         String branch = WorkspaceLayout.branch(issueNumber);
         Path clone = configuration.cloneDirectory();
         CloneLock.run(clone, () -> {
@@ -46,11 +54,13 @@ final class IssueWorkspace {
     }
 
     private void createFromBranch(int issueNumber, Path worktree, String startBranch) {
+        environment.remove(worktree);
         Path clone = configuration.cloneDirectory();
         CloneLock.run(clone, () -> createUnderLock(clone, issueNumber, worktree, startBranch));
     }
 
     void remove(Path worktree) {
+        environment.remove(worktree);
         Path clone = configuration.cloneDirectory();
         CloneLock.run(clone, () -> {
             removeIfPresent(clone, worktree);

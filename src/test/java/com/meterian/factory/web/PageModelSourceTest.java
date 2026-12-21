@@ -16,6 +16,7 @@ import com.meterian.factory.configuration.WorkerLimits;
 import com.meterian.factory.definition.BuiltInDefinition;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.FactoryDefinition;
+import com.meterian.factory.environment.SameUserSessionFiles;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.testing.RecordStates;
@@ -98,8 +99,9 @@ class PageModelSourceTest {
                 workDirectory, temporaryDirectory.resolve("gatekeeper.git"), temporaryDirectory.resolve("live"),
                 new WorkerLimits(3, Duration.ofSeconds(45), 0.90), Map.of(), IsolationMode.SAME_USER,
                 ClaudeSettings.createDefaults(), Optional.empty(), FactoryConfiguration.DEFAULT_TERMINAL_COMMAND);
-        return new PageModelSource(board, factorySwitch, usage, usage, contexts, new LiveContextReader(claudeHome()), liveSessions, true,
-                pageRequests, new WorkspaceLayout(workDirectory), configuration, definitions, () -> definitionWarning,
+        return new PageModelSource(board, factorySwitch, usage, usage, contexts,
+                new LiveContextReader(new SameUserSessionFiles(claudeHome())), liveSessions, true, pageRequests,
+                new WorkspaceLayout(workDirectory), configuration, definitions, () -> definitionWarning,
                 () -> usedSlots, () -> runningWork, clock);
     }
 

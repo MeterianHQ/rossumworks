@@ -24,6 +24,10 @@ import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.DefinitionSource;
 import com.meterian.factory.definition.FolderDefinitionVersions;
 import com.meterian.factory.definition.GitDefinitionVersions;
+import com.meterian.factory.environment.IssueEnvironment;
+import com.meterian.factory.environment.LiveFolder;
+import com.meterian.factory.environment.SameUserEnvironment;
+import com.meterian.factory.environment.SessionFiles;
 import com.meterian.factory.events.EventsFile;
 import com.meterian.factory.events.FactoryVersion;
 import com.meterian.factory.events.WorkerEvents;
@@ -371,31 +375,34 @@ public final class Main {
                                  String token, PrintStream errors,
                                  DefinitionChoice definition)
             throws InterruptedException, StartupException {
-        LiveFiles liveFiles = installLiveFiles(configuration);
+        Path claudeHome = findClaudeHome(System.getenv(), Path.of(System.getProperty("user.home")));
+        IssueEnvironment environment =
+                new SameUserEnvironment(claudeHome, configuration.liveDirectory(), System.getenv());
+        LiveFiles liveFiles = installLiveFiles(environment.liveFolder());
         GitHubClient gitHub = new HttpGitHubClient(GITHUB_API, token, configuration.repository(), createHttpClient());
         String workerLogin = gitHub.authenticatedLogin();
         SharedState shared = SharedState.create(configuration, provider);
-        Path claudeHome = findClaudeHome(System.getenv(), Path.of(System.getProperty("user.home")));
-        ClaudeAgentRunner agentRunner = new ClaudeAgentRunner(configuration.claude(), Clock.systemUTC(), claudeHome,
-                provider);
+        ClaudeAgentRunner agentRunner = new ClaudeAgentRunner(configuration.claude(), Clock.systemUTC(), provider,
+                environment);
         Git git = new ProcessGit();
         DefinitionSource definitions = createDefinitionSource(git, configuration, definition.folder());
         definitions.refresh();
         DefinitionReport.describe(definition, definitions).forEach(errors::println);
-        BuildRunner buildRunner = new BuildRunner();
-        LiveSessions liveSessions = createLiveSessions(configuration, provider, liveFiles);
+        BuildRunner buildRunner = new BuildRunner(environment);
+        LiveSessions liveSessions = createLiveSessions(configuration, provider, liveFiles, environment);
         IssueWorkflow workflow = createWorkflow(configuration, gitHub, git, agentRunner, buildRunner,
-                workerLogin, liveSessions, shared, definitions, retries);
+                workerLogin, liveSessions, shared, definitions, retries, environment);
         ExecutorService executor = Executors.newFixedThreadPool(configuration.limits().parallelIssues());
         PhaseStopper phaseStopper = new PhaseStopper(agentRunner, buildRunner,
                 new WorkspaceLayout(configuration.workDirectory()), liveSessions);
         Worker worker = new Worker(configuration, gitHub, workflow, definitions, phaseStopper, shared.pageRequests(),
                 workerLogin, executor, liveSessions, Clock.systemUTC(), shared.board(), shared.factorySwitch(),
-                shared.lostIssues(), shared.events());
+                shared.lostIssues(), shared.events(), environment.resultFiles());
         Optional<WebServer> webServer = createWebServer(configuration, shared, liveSessions, provider.hasLiveMode(),
                 createLabelWriter(gitHub),
                 definitions, definitions::warning,
-                worker::countUsedSlots, worker::countRunningWork, worker::requestEarlyPoll, claudeHome);
+                worker::countUsedSlots, worker::countRunningWork, worker::requestEarlyPoll,
+                environment.sessionFiles());
         startWebServerIfPresent(webServer, configuration, errors, worker);
         ContinueMarkerWatcher continueMarkerWatcher = new ContinueMarkerWatcher(configuration.liveDirectory(), () -> {
             shared.board().recordRequestChange();
@@ -425,12 +432,12 @@ public final class Main {
 
     /** API key mode has no live mode: an interactive claude gets no answer with the key. */
     private static LiveSessions createLiveSessions(FactoryConfiguration configuration, Provider provider,
-                                                   LiveFiles liveFiles) {
+                                                   LiveFiles liveFiles, IssueEnvironment environment) {
         if (!provider.hasLiveMode()) {
             return new UnavailableLiveSessions();
         }
-        return new TmuxLiveSessions(configuration.claude(), liveFiles, System.getenv(),
-                TmuxLiveSessions.DEFAULT_OPEN_TIMEOUT, configuration.terminalCommand());
+        return new TmuxLiveSessions(configuration.claude(), liveFiles, environment.liveConversations(),
+                System.getenv(), TmuxLiveSessions.DEFAULT_OPEN_TIMEOUT, configuration.terminalCommand());
     }
 
     /** With --definition, the definition folder. Else, the folder .factory of the default branch. */
@@ -478,11 +485,11 @@ public final class Main {
                                                Supplier<Optional<String>> definitionWarning,
                                                IntSupplier usedSlots, IntSupplier runningWork,
                                                Runnable earlyPollRequest,
-                                               Path claudeHome) {
+                                               SessionFiles sessionFiles) {
         return configuration.web().map(settings -> new WebServer(settings,
                 createLogin(settings),
                 new PageModelSource(shared.board(), shared.factorySwitch(), shared.usage(), shared.guard(),
-                        shared.contexts(), new LiveContextReader(claudeHome), liveSessions, liveModeAvailable,
+                        shared.contexts(), new LiveContextReader(sessionFiles), liveSessions, liveModeAvailable,
                         shared.pageRequests(),
                         new WorkspaceLayout(configuration.workDirectory()), configuration, definitions,
                         definitionWarning, usedSlots, runningWork, Clock.systemUTC()),
@@ -569,8 +576,8 @@ public final class Main {
     }
 
     /** The install runs before the first poll: a live folder that is not private stops the start. */
-    private static LiveFiles installLiveFiles(FactoryConfiguration configuration) throws StartupException {
-        LiveFiles liveFiles = new LiveFiles(configuration.liveDirectory());
+    private static LiveFiles installLiveFiles(LiveFolder liveFolder) throws StartupException {
+        LiveFiles liveFiles = new LiveFiles(liveFolder);
         try {
             liveFiles.install();
         } catch (IllegalStateException | UncheckedIOException | UnsupportedOperationException exception) {
@@ -599,12 +606,13 @@ public final class Main {
                                                 ClaudeAgentRunner agentRunner, BuildRunner buildRunner,
                                                 String workerLogin,
                                                 LiveSessions liveSessions, SharedState shared,
-                                                DefinitionSource definitions, RetrySettings retries) {
+                                                DefinitionSource definitions, RetrySettings retries,
+                                                IssueEnvironment environment) {
         WorkspaceLayout layout = new WorkspaceLayout(configuration.workDirectory());
         OwnershipGuard ownershipGuard = new GitHubOwnershipGuard(gitHub, workerLogin);
         return new IssueWorkflow(configuration, gitHub, git, agentRunner, definitions,
                 buildRunner, MERGE_RETRY_DELAY, shared.guard(), layout, workerLogin, liveSessions,
                 shared.board(), shared.contexts(), shared.pageRequests(), retries, ownershipGuard,
-                shared.lostIssues(), shared.events());
+                shared.lostIssues(), shared.events(), environment);
     }
 }

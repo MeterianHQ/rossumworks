@@ -6,6 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.meterian.factory.testing.TestTools;
 import com.meterian.factory.configuration.ClaudeSettings;
 import com.meterian.factory.configuration.FactoryConfiguration;
+import com.meterian.factory.environment.LiveConversations;
+import com.meterian.factory.environment.SameUserLiveConversations;
+import com.meterian.factory.environment.SameUserLiveFolder;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -43,7 +46,7 @@ class TmuxLiveSessionsTest {
 
     @BeforeEach
     void createTheLiveFiles() throws IOException {
-        liveFiles = new LiveFiles(directory.resolve("live"));
+        liveFiles = new LiveFiles(new SameUserLiveFolder(directory.resolve("live")));
         liveFiles.install();
         worktree = Files.createDirectories(directory.resolve("worktree"));
     }
@@ -207,9 +210,11 @@ class TmuxLiveSessionsTest {
 
     @Test
     void openClosesTheSessionWhenATmuxCommandFailsAfterTheStart() throws Exception {
-        TmuxLiveSessions sessions = new TmuxLiveSessions(settingsFor(Map.of()), liveFiles, System.getenv(),
-                SUCCESS_TIMEOUT, new TmuxCommand(tmuxThatFailsOnCapture().toString(), socketName),
-                new TerminalWindow(FactoryConfiguration.DEFAULT_TERMINAL_COMMAND, socketName, System.getenv()));
+        LiveConversations conversations = new SameUserLiveConversations(System.getenv());
+        TmuxLiveSessions sessions = new TmuxLiveSessions(settingsFor(Map.of()), liveFiles, conversations,
+                SUCCESS_TIMEOUT, new TmuxCommand(conversations, tmuxThatFailsOnCapture().toString(), socketName),
+                new TerminalWindow(conversations, FactoryConfiguration.DEFAULT_TERMINAL_COMMAND, socketName,
+                        System.getenv()));
 
         assertThatThrownBy(() -> sessions.open(ISSUE_NUMBER, UUID.randomUUID(), worktree, TestTools.ALLOWED_TOOLS))
                 .isInstanceOf(LiveSessionException.class)
@@ -353,9 +358,10 @@ class TmuxLiveSessionsTest {
     }
 
     private TmuxLiveSessions sessionsWithTerminal(Path terminal) throws IOException, URISyntaxException {
-        return new TmuxLiveSessions(settingsFor(Map.of()), liveFiles, System.getenv(), SUCCESS_TIMEOUT,
-                new TmuxCommand(socketName),
-                new TerminalWindow(List.of(terminal.toString()), socketName, System.getenv()));
+        LiveConversations conversations = new SameUserLiveConversations(System.getenv());
+        return new TmuxLiveSessions(settingsFor(Map.of()), liveFiles, conversations, SUCCESS_TIMEOUT,
+                new TmuxCommand(conversations, socketName),
+                new TerminalWindow(conversations, List.of(terminal.toString()), socketName, System.getenv()));
     }
 
     /** A terminal that writes its arguments to the output file and ends. */
@@ -368,7 +374,8 @@ class TmuxLiveSessionsTest {
 
     private TmuxLiveSessions sessionsFor(Map<String, String> options, Map<String, String> parent,
             Duration openTimeout) throws IOException, URISyntaxException {
-        return new TmuxLiveSessions(settingsFor(options), liveFiles, parent, openTimeout, socketName);
+        return new TmuxLiveSessions(settingsFor(options), liveFiles, new SameUserLiveConversations(parent), parent,
+                openTimeout, socketName);
     }
 
     private ClaudeSettings settingsFor(Map<String, String> options) throws IOException, URISyntaxException {

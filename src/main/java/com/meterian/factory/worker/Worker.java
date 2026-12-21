@@ -10,6 +10,7 @@ import com.meterian.factory.definition.DefinitionSource;
 import com.meterian.factory.definition.DefinitionVersion;
 import com.meterian.factory.definition.StateDefinition;
 import com.meterian.factory.definition.WorkflowDefinition;
+import com.meterian.factory.environment.ResultFiles;
 import com.meterian.factory.events.FactoryVersion;
 import com.meterian.factory.events.WorkerEvents;
 import com.meterian.factory.github.GitHubClient;
@@ -125,7 +126,8 @@ public final class Worker {
     public Worker(FactoryConfiguration configuration, GitHubClient gitHub, IssueWorkflow workflow,
                   DefinitionSource definitions, PhaseStopper phaseStopper, PageRequests pageRequests,
                   String workerLogin, ExecutorService executor, LiveSessions liveSessions, Clock clock,
-                  BoardUpdates board, FactorySwitch factorySwitch, LostIssues lostIssues, WorkerEvents events) {
+                  BoardUpdates board, FactorySwitch factorySwitch, LostIssues lostIssues, WorkerEvents events,
+                  ResultFiles resultFiles) {
         this.configuration = configuration;
         this.events = events;
         this.gitHub = gitHub;
@@ -140,7 +142,7 @@ public final class Worker {
         this.lostIssues = lostIssues;
         this.layout = new WorkspaceLayout(configuration.workDirectory());
         this.statusPublisher = new StatusPublisher(gitHub, workerLogin, definitions, board, lostIssues);
-        this.onAnyStateMoves = new OnAnyStateMoves(definitions, layout, events);
+        this.onAnyStateMoves = new OnAnyStateMoves(definitions, layout, events, resultFiles);
         this.workerMove = new WorkerMove(new MoveReport(events));
         this.restartPreparation = new RestartPreparation(gitHub, layout, definitions, workerMove);
         this.enterRequests = new EnterRequests(gitHub, workflow);

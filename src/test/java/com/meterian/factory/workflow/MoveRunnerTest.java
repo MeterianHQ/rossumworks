@@ -9,6 +9,8 @@ import com.meterian.factory.definition.DefinitionLoader;
 import com.meterian.factory.definition.FactoryDefinition;
 import com.meterian.factory.definition.StateDefinition;
 import com.meterian.factory.definition.Target;
+import com.meterian.factory.environment.ResultFiles;
+import com.meterian.factory.environment.SameUserResultFiles;
 import com.meterian.factory.prompt.Finding;
 import com.meterian.factory.prompt.RiskResult;
 import com.meterian.factory.state.ActionType;
@@ -66,7 +68,8 @@ class MoveRunnerTest {
     Path worktree;
 
     private final CollectedEvents events = new CollectedEvents();
-    private final MoveRunner moveRunner = new MoveRunner(events.workerEvents());
+    private final ResultFiles resultFiles = new SameUserResultFiles();
+    private final MoveRunner moveRunner = new MoveRunner(events.workerEvents(), resultFiles);
     private final FactoryDefinition definition = loadWorkflow();
 
     private static FactoryDefinition loadWorkflow() {
@@ -101,7 +104,7 @@ class MoveRunnerTest {
     }
 
     private Optional<List<Finding>> readPendingFindings() {
-        return new FactoryFolder(worktree).readPendingFindings();
+        return new FactoryFolder(resultFiles, worktree).readPendingFindings();
     }
 
     @Test

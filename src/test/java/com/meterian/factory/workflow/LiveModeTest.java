@@ -18,6 +18,7 @@ import com.meterian.factory.state.LiveSession;
 import com.meterian.factory.testing.FakeGitHubClient;
 import com.meterian.factory.testing.FakeLiveSessions;
 import com.meterian.factory.testing.RecordStates;
+import com.meterian.factory.testing.RecordingEnvironment;
 import com.meterian.factory.testing.TestTools;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -47,9 +48,12 @@ class LiveModeTest {
     private final FakeGitHubClient gitHub = new FakeGitHubClient();
     private final FakeLiveSessions liveSessions = new FakeLiveSessions();
     private Path worktree;
+    private RecordingEnvironment environment;
 
     @BeforeEach
     void createWorktreeAndIssue() {
+        environment = new RecordingEnvironment(
+                RecordingEnvironment.createSameUser(temporaryDirectory, System.getenv()));
         Path origin = createBare(temporaryDirectory.resolve("origin.git"));
         worktree = createClone(origin, temporaryDirectory.resolve("worktree"));
         gitHub.setAuthenticatedLogin("factory-bot");
@@ -59,7 +63,7 @@ class LiveModeTest {
     private final PageRequests pageRequests = new PageRequests(Clock.systemUTC());
 
     private LiveMode createLiveMode(LiveSessions sessions) {
-        return new LiveMode(git, gitHub, sessions, pageRequests);
+        return new LiveMode(git, gitHub, sessions, pageRequests, environment);
     }
 
     private LiveMode createLiveMode() {
@@ -284,6 +288,29 @@ class LiveModeTest {
 
         assertThat(liveSessions.closeCalls()).containsExactly(ISSUE);
         assertThat(question).doesNotExist();
+    }
+
+    /** The open fails, so only a step before it is in the list. */
+    @Test
+    void preparesTheEnvironmentBeforeTheOpen() {
+        liveSessions.failTheNextOpen();
+
+        assertThatThrownBy(() -> open(recordInState("live"))).isInstanceOf(LiveSessionException.class);
+
+        assertThat(environment.steps()).containsExactly("prepare worktree");
+    }
+
+    @Test
+    void collectsTheFilesAfterTheClose() throws Exception {
+        LiveMode liveMode = createLiveMode();
+        IssueRecord live = open(liveMode, recordInState("live"));
+        liveSessions.failTheNextClose();
+
+        assertThatThrownBy(() -> liveMode.close(live, worktree)).isInstanceOf(IllegalStateException.class);
+        assertThat(environment.steps()).containsExactly("prepare worktree");
+
+        liveMode.close(live, worktree);
+        assertThat(environment.steps()).containsExactly("prepare worktree", "collect worktree");
     }
 
     @Test

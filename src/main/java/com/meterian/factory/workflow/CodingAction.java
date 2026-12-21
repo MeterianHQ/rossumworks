@@ -39,7 +39,7 @@ final class CodingAction implements Action {
         if (!services.phaseRunner().mayStartPhase()) {
             return ActionResult.stay(record);
         }
-        FactoryFolder factoryFolder = new FactoryFolder(worktree);
+        FactoryFolder factoryFolder = new FactoryFolder(services.environment().resultFiles(), worktree);
         Optional<ImplementPrompt.Choice> prompt =
                 ImplementPrompt.choose(version.prompts(), issue, record, factoryFolder);
         if (prompt.isEmpty()) {
