@@ -384,7 +384,8 @@ public final class Main {
         SharedState shared = SharedState.create(configuration, provider);
         ClaudeAgentRunner agentRunner = new ClaudeAgentRunner(configuration.claude(), Clock.systemUTC(), provider,
                 environment);
-        Git git = new ProcessGit();
+        findIgnoredBuildVariables(configuration, environment).ifPresent(errors::println);
+        Git git = environment.worktreeGit();
         DefinitionSource definitions = createDefinitionSource(git, configuration, definition.folder());
         definitions.refresh();
         DefinitionReport.describe(definition, definitions).forEach(errors::println);
@@ -428,6 +429,16 @@ public final class Main {
         errors.println("The factory stopped: a claude session did not use the credential of the provider "
                 + provider.name().configurationValue() + ".");
         return EXIT_CREDENTIAL_MISMATCH;
+    }
+
+    /** The command create writes JAVA_HOME to worker.yaml, so the owner must know that it has no effect. */
+    static Optional<String> findIgnoredBuildVariables(FactoryConfiguration configuration,
+                                                      IssueEnvironment environment) {
+        if (environment.usesBuildVariablesOfTheMachine() || configuration.buildEnvironment().isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of("The worker ignores build.environment of worker.yaml: the builds run in a container, and"
+                + " its image sets the variables of the tools.");
     }
 
     /** API key mode has no live mode: an interactive claude gets no answer with the key. */

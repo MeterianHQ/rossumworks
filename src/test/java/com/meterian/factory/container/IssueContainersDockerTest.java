@@ -60,7 +60,7 @@ class IssueContainersDockerTest {
 
     @Test
     void theContainerHasThePropertiesOfTheDesign() throws IOException {
-        containers.prepare(7);
+        containers.prepare(7, false);
 
         JsonNode properties = inspect("container", container);
         JsonNode host = properties.get("HostConfig");
@@ -80,8 +80,12 @@ class IssueContainersDockerTest {
 
     @Test
     void theContainerIsOnlyInTheInternalNetworkOfItsIssue() throws IOException {
-        containers.prepare(7);
+        containers.prepare(7, false);
 
+        verifyOnlyTheIsolatedNetwork();
+    }
+
+    private void verifyOnlyTheIsolatedNetwork() throws IOException {
         JsonNode network = inspect("network", container);
         assertThat(inspect("container", container).at("/NetworkSettings/Networks").fieldNames())
                 .toIterable().containsExactly(container);
@@ -94,7 +98,7 @@ class IssueContainersDockerTest {
 
     @Test
     void theContainerHasOnlyTheVolumeOfClaudeAndTheReadOnlyFolders() throws IOException {
-        containers.prepare(7);
+        containers.prepare(7, false);
 
         assertThat(inspect("container", container).get("Mounts"))
                 .extracting(mount -> mount.get("Destination").asText()).containsExactlyInAnyOrder("/claude", "/tools");
@@ -105,8 +109,8 @@ class IssueContainersDockerTest {
     @Test
     void theContainersOfTwoIssuesShareTheVolumeOfClaude() throws IOException {
         createWorktree(8);
-        containers.prepare(7);
-        containers.prepare(8);
+        containers.prepare(7, false);
+        containers.prepare(8, false);
 
         execute("echo login > /claude/login.txt");
 
@@ -116,11 +120,11 @@ class IssueContainersDockerTest {
 
     @Test
     void theNextPrepareEndsEachProcessAndKeepsTheFiles() {
-        containers.prepare(7);
+        containers.prepare(7, false);
         execute("echo kept > /home/factory/file.txt; setsid sleep 1234 > /dev/null 2>&1 &");
         assertThat(execute("ps")).contains("sleep 1234");
 
-        containers.prepare(7);
+        containers.prepare(7, false);
 
         assertThat(execute("ps")).doesNotContain("sleep 1234");
         assertThat(execute("cat /home/factory/file.txt")).isEqualTo("kept");
@@ -128,20 +132,49 @@ class IssueContainersDockerTest {
 
     @Test
     void theNextPrepareStartsAStoppedContainer() {
-        containers.prepare(7);
+        containers.prepare(7, false);
         docker.run("container", "kill", container);
 
-        containers.prepare(7);
+        containers.prepare(7, false);
 
         assertThat(execute("echo runs")).isEqualTo("runs");
     }
 
+    /** The new network must have the same limits, and the files of the agent must stay. */
+    @Test
+    void aContainerWithoutItsNetworkGetsANewIsolatedNetworkAndKeepsItsFiles() throws IOException {
+        containers.prepare(7, false);
+        execute("echo kept > /home/factory/file.txt");
+        docker.run("container", "kill", container);
+        docker.run("network", "rm", container);
+
+        containers.prepare(7, false);
+
+        assertThat(execute("cat /home/factory/file.txt")).isEqualTo("kept");
+        verifyOnlyTheIsolatedNetwork();
+    }
+
+    /** A stop of the worker before the connection of the new network leaves such a network. */
+    @Test
+    void anotherNetworkWithTheSameNameIsAlsoReplaced() throws IOException {
+        containers.prepare(7, false);
+        execute("echo kept > /home/factory/file.txt");
+        docker.run("container", "kill", container);
+        docker.run("network", "rm", container);
+        docker.run("network", "create", container);
+
+        containers.prepare(7, false);
+
+        assertThat(execute("cat /home/factory/file.txt")).isEqualTo("kept");
+        verifyOnlyTheIsolatedNetwork();
+    }
+
     @Test
     void aNewMemoryLimitReplacesTheContainer() throws IOException {
-        containers.prepare(7);
+        containers.prepare(7, false);
         String firstId = inspect("container", container).get("Id").asText();
 
-        createContainers(createSettings("128m")).prepare(7);
+        createContainers(createSettings("128m")).prepare(7, false);
 
         JsonNode properties = inspect("container", container);
         assertThat(properties.get("Id").asText()).isNotEqualTo(firstId);
@@ -152,7 +185,7 @@ class IssueContainersDockerTest {
     void anImageThatRunsAsRootIsRefused() {
         ContainerSettings settings = new ContainerSettings(docker.buildImage("root-user"), "256m", List.of());
 
-        assertThatThrownBy(() -> createContainers(settings).prepare(7)).isInstanceOf(DockerException.class)
+        assertThatThrownBy(() -> createContainers(settings).prepare(7, false)).isInstanceOf(DockerException.class)
                 .hasMessageContaining("runs as root");
 
         assertThat(listNames("container")).isEmpty();
@@ -160,7 +193,7 @@ class IssueContainersDockerTest {
 
     @Test
     void removeDeletesTheContainerAndItsNetworkAndKeepsTheVolumeOfClaude() {
-        containers.prepare(7);
+        containers.prepare(7, false);
 
         containers.remove(7);
         containers.remove(7);
@@ -173,8 +206,8 @@ class IssueContainersDockerTest {
     @Test
     void onlyTheContainersWithoutAWorktreeGoAway() throws IOException {
         createWorktree(8);
-        containers.prepare(7);
-        containers.prepare(8);
+        containers.prepare(7, false);
+        containers.prepare(8, false);
         Files.delete(workFolder.resolve("issue-8"));
 
         containers.removeWithoutWorktree();
@@ -186,7 +219,7 @@ class IssueContainersDockerTest {
     /** A stop of the worker between the two steps of the creation leaves a network without a container. */
     @Test
     void aNetworkWithoutAContainerAndWithoutAWorktreeGoesAway() throws IOException {
-        containers.prepare(7);
+        containers.prepare(7, false);
         docker.run("container", "rm", "--force", container);
         Files.delete(workFolder.resolve("issue-7"));
 
@@ -197,11 +230,11 @@ class IssueContainersDockerTest {
 
     @Test
     void theContainersOfAnotherWorkFolderStay() throws IOException {
-        containers.prepare(7);
+        containers.prepare(7, false);
         Path otherWorkFolder = Files.createDirectory(directory.resolve("other-work"));
 
-        new IssueContainers(docker.command(), repository, otherWorkFolder, createSettings("256m"),
-                issueNumber -> false).removeWithoutWorktree();
+        new IssueContainers(docker.command(), repository, otherWorkFolder, createSettings("256m"))
+                .removeWithoutWorktree();
 
         assertThat(listNames("container")).isEqualTo(container);
     }
@@ -211,7 +244,7 @@ class IssueContainersDockerTest {
     }
 
     private IssueContainers createContainers(ContainerSettings settings) {
-        return new IssueContainers(docker.command(), repository, workFolder, settings, issueNumber -> false);
+        return new IssueContainers(docker.command(), repository, workFolder, settings);
     }
 
     private void createWorktree(int issueNumber) throws IOException {

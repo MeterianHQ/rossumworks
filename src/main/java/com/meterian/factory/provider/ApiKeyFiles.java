@@ -21,8 +21,8 @@ public final class ApiKeyFiles {
 
     public static final String FOLDER_NAME = "credentials";
 
-    private static final String HELPER_FILE_NAME = "api-key-helper.sh";
-    private static final String SETTINGS_FILE_NAME = "api-key-settings.json";
+    public static final String HELPER_FILE_NAME = "api-key-helper.sh";
+    public static final String SETTINGS_FILE_NAME = "api-key-settings.json";
     private static final String PRIVATE_DIRECTORY_PERMISSIONS = "rwx------";
     private static final String PRIVATE_EXECUTABLE_PERMISSIONS = "rwx------";
     private static final String PRIVATE_FILE_PERMISSIONS = "rw-------";
@@ -97,7 +97,8 @@ public final class ApiKeyFiles {
         }
     }
 
-    private static byte[] createHelper(String apiKey) {
+    /** The content of the script that prints the key. */
+    public static byte[] createHelper(String apiKey) {
         String script = "#!/bin/sh\n" + ShellQuoting.join(List.of("printf", "%s\\n", apiKey)) + "\n";
         return script.getBytes(StandardCharsets.UTF_8);
     }
@@ -106,7 +107,7 @@ public final class ApiKeyFiles {
      * The deny rules stop the file tools of the agent, and the Bash commands that claude can analyze, at the
      * folder of the key. A prompt in an issue thus cannot easily copy the key into a commit.
      */
-    private static byte[] createSettings(Path helper, Path folder) throws IOException {
+    public static byte[] createSettings(Path helper, Path folder) throws IOException {
         ObjectNode root = JSON.createObjectNode();
         root.put("apiKeyHelper", helper.toString());
         String folderPattern = "/" + folder + "/**";

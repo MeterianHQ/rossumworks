@@ -101,18 +101,32 @@ public final class WorktreeTransfer {
      * Checks each object of the bundle, and refuses for example a tree with a folder .git. Git 2.34 does not check
      * the objects of a bundle, but it checks the objects of a repository. Thus the bundle first goes to a separate
      * repository, and a refused object never comes to the clone.
+     *
+     * @param maximumNewBytes a small bundle can contain very large files. This is the maximum number of bytes that
+     *                        the files can have more than the files of the snapshot.
+     * @return false when the files are larger than the maximum; the clone then does not get them
      */
-    public void importBundle(int issueNumber, Path bundle) {
+    public boolean importBundle(int issueNumber, Path bundle, long maximumNewBytes) {
         verifySignature(bundle);
         Path quarantine = bundle.resolveSibling(bundle.getFileName() + ".quarantine").toAbsolutePath();
         deleteFolder(quarantine);
         try {
             createQuarantine(quarantine, issueNumber);
             fetchResult(quarantine, bundle, RESULT_REFERENCE);
+            if (!isWithinTheMaximum(quarantine, issueNumber, maximumNewBytes)) {
+                return false;
+            }
             CloneLock.run(clone, () -> fetchResult(clone, quarantine, nameResultReference(issueNumber)));
+            return true;
         } finally {
             deleteFolder(quarantine);
         }
+    }
+
+    private boolean isWithinTheMaximum(Path quarantine, int issueNumber, long maximumNewBytes) {
+        long snapshotBytes = git.sumFileSizes(quarantine, nameSnapshotReference(issueNumber), Long.MAX_VALUE);
+        long maximumBytes = snapshotBytes + maximumNewBytes;
+        return git.sumFileSizes(quarantine, RESULT_REFERENCE, maximumBytes) <= maximumBytes;
     }
 
     /**
@@ -143,8 +157,11 @@ public final class WorktreeTransfer {
         git.run(quarantine, "update-ref", snapshotReference, git.commitOf(clone, snapshotReference));
     }
 
+    /** The automatic maintenance of git can run after the fetch, when the worker deletes the quarantine. */
     private void fetchResult(Path repository, Path source, String targetReference) {
-        git.withSetting("fetch.fsckObjects=true").run(repository, "fetch", "--quiet", "--no-tags",
+        ProcessGit fetchGit = git.withSetting("fetch.fsckObjects=true")
+                .withSetting("maintenance.auto=false").withSetting("gc.auto=0");
+        fetchGit.run(repository, "fetch", "--quiet", "--no-tags",
                 "--no-write-fetch-head", "--no-recurse-submodules", source.toAbsolutePath().toString(),
                 "+" + RESULT_REFERENCE + ":" + targetReference);
     }

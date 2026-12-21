@@ -25,6 +25,7 @@ import com.meterian.factory.state.Verdict;
 import com.meterian.factory.testing.FakeGitHubClient;
 import com.meterian.factory.testing.RecordingEnvironment;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -415,6 +416,22 @@ class MergerTest {
         assertThat(merger.merge(worktree, reviewedRecord())).isInstanceOf(MergeResult.Merged.class);
     }
 
+    /** The issue goes to the block state. Continue must then find the reviewed files. */
+    @Test
+    void returnsToTheReviewedCommitWhenTheEnvironmentOfTheBuildFails() {
+        commitFile(worktree, "b.txt", "feature\n", "Feature");
+        IssueRecord record = reviewedRecord();
+        moveTheBase("c.txt", "base\n");
+        RecordingEnvironment environment = new RecordingEnvironment(
+                RecordingEnvironment.createSameUser(temporaryDirectory, System.getenv()));
+        environment.failEachPrepare();
+        Merger failingMerger = createMerger(new BuildRunner(environment), "true", Map.of(), OwnershipGuard.none());
+
+        assertThatThrownBy(() -> failingMerger.merge(worktree, record)).isInstanceOf(UncheckedIOException.class);
+
+        assertThat(git.headCommit(worktree)).isEqualTo(record.reviewedHeadCommit().orElseThrow());
+    }
+
     @Test
     void returnsToTheReviewedCommitWhenAnotherHeadFollowsARebase() {
         commitFile(worktree, "b.txt", "feature\n", "Feature");
@@ -578,6 +595,11 @@ class MergerTest {
                                 OwnershipGuard ownershipGuard) {
         BuildRunner buildRunner =
                 new BuildRunner(RecordingEnvironment.createSameUser(temporaryDirectory, System.getenv()));
+        return createMerger(buildRunner, buildCommand, buildEnvironment, ownershipGuard);
+    }
+
+    private Merger createMerger(BuildRunner buildRunner, String buildCommand, Map<String, String> buildEnvironment,
+                                OwnershipGuard ownershipGuard) {
         return new Merger(git, gitHub, buildRunner, clone, "main",
                 new BuildSettings(buildCommand, buildEnvironment), gatekeeper, Duration.ZERO, ownershipGuard,
                 List.of());

@@ -23,6 +23,7 @@ class ContainerSettingsTest {
         String hash = SETTINGS.computeHash("sha256:1");
 
         assertThat(SETTINGS.computeHash("sha256:2")).isNotEqualTo(hash);
+        assertThat(SETTINGS.computeHash("sha256:1", "next version")).isNotEqualTo(hash);
         assertThat(new ContainerSettings("my-image:2", "6g", List.of(TOOLS)).computeHash("sha256:1"))
                 .isNotEqualTo(hash);
         assertThat(new ContainerSettings("my-image:1", "4g", List.of(TOOLS)).computeHash("sha256:1"))

@@ -23,7 +23,12 @@ final class ContainerShell {
     private final String containerName;
 
     ContainerShell(DockerCommand docker, String containerName) {
-        this.docker = docker.withTimeout(TIMEOUT);
+        this(docker, containerName, TIMEOUT);
+    }
+
+    /** @param timeout the maximum time of each script */
+    ContainerShell(DockerCommand docker, String containerName, Duration timeout) {
+        this.docker = docker.withTimeout(timeout);
         this.containerName = containerName;
     }
 

@@ -7,7 +7,12 @@ import java.util.List;
 /** Creates the container of an issue and its network, with the limits that protect the owner. */
 final class ContainerCreator {
 
-    private static final String CLAUDE_FOLDER = "/claude";
+    /**
+     * The version of the definition of the container: the options of the commands of this class. A change of these
+     * options needs a new version. The next prepare then replaces each container with the old options.
+     */
+    static final String DEFINITION_VERSION = "1";
+
     private static final String MAXIMUM_PROCESSES = "2048";
 
     private final DockerCommand docker;
@@ -28,8 +33,14 @@ final class ContainerCreator {
         new ContainerWorkspace(docker, names.nameIssueContainer(issueNumber)).create();
     }
 
+    /** Connects a container that does not run to a new network with its name. The container keeps its files. */
+    void connectToNetwork(int issueNumber) {
+        String name = names.nameIssueContainer(issueNumber);
+        docker.run(List.of("network", "connect", name, name));
+    }
+
     /** The mode isolated gives the network no address on the host, so a container cannot connect to the host. */
-    private void createNetwork(int issueNumber) {
+    void createNetwork(int issueNumber) {
         List<String> command = new ArrayList<>(List.of("network", "create", "--internal", "--ipv6=false",
                 "--opt", "com.docker.network.bridge.gateway_mode_ipv4=isolated"));
         command.addAll(createOwnerLabels(issueNumber));
@@ -45,6 +56,7 @@ final class ContainerCreator {
                 "--memory", settings.memory(), "--pids-limit", MAXIMUM_PROCESSES));
         command.addAll(createOwnerLabels(issueNumber));
         command.addAll(List.of("--label", ContainerLabels.SETTINGS_HASH + "=" + settings.computeHash(imageId)));
+        command.addAll(ProxyVariables.createEmptyOptions());
         command.addAll(createMounts());
         command.addAll(List.of("--entrypoint", "sleep", imageId, "infinity"));
         docker.run(command);
@@ -56,8 +68,7 @@ final class ContainerCreator {
     }
 
     private List<String> createMounts() {
-        List<String> mounts = new ArrayList<>(List.of("--mount",
-                "type=volume,source=" + names.nameClaudeVolume() + ",target=" + CLAUDE_FOLDER));
+        List<String> mounts = new ArrayList<>(List.of("--mount", ClaudeVolume.toMountOption(names)));
         for (ReadOnlyMount mount : settings.readOnlyMounts()) {
             mounts.addAll(List.of("--mount", mount.toMountOption()));
         }

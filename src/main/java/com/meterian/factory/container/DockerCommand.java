@@ -1,6 +1,7 @@
 package com.meterian.factory.container;
 
 import com.meterian.factory.process.ChildEnvironment;
+import com.meterian.factory.process.ProcessGroupLauncher;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -11,7 +12,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
@@ -92,6 +95,17 @@ public final class DockerCommand {
         }
     }
 
+    /**
+     * Builds the process of a long command, for example a session. The caller sets the input and the output, and
+     * starts the process. The process leads its own process group: a Ctrl-C in the terminal of the worker thus does
+     * not end it before the worker stops the command in the container.
+     */
+    ProcessBuilder createLongProcess(List<String> arguments) {
+        Map<String, String> environment = new HashMap<>(System.getenv());
+        ChildEnvironment.removeAnthropicCredentials(environment);
+        return ProcessGroupLauncher.createForThisSystem().prepare(createCommand(arguments), environment);
+    }
+
     private static boolean copyOutput(Process process, Path outputFile, long maximumBytes) {
         try (InputStream source = process.getInputStream(); OutputStream target = Files.newOutputStream(outputFile)) {
             byte[] buffer = new byte[COPY_BUFFER_BYTES];
@@ -119,9 +133,13 @@ public final class DockerCommand {
     }
 
     private ProcessBuilder createBuilder(List<String> arguments) {
+        return new ProcessBuilder(createCommand(arguments));
+    }
+
+    private List<String> createCommand(List<String> arguments) {
         List<String> command = new ArrayList<>(List.of(program));
         command.addAll(arguments);
-        return new ProcessBuilder(command);
+        return command;
     }
 
     private static Process start(ProcessBuilder builder) throws IOException {
@@ -151,7 +169,8 @@ public final class DockerCommand {
 
     private static void verifySuccess(Process process, List<String> arguments, ErrorOutput errorOutput) {
         if (process.exitValue() != 0) {
-            throw new DockerException("The command " + describe(arguments) + " failed: " + errorOutput.readText());
+            throw new DockerException("The command " + describe(arguments) + " failed: "
+                    + CodeText.format(errorOutput.readText()));
         }
     }
 

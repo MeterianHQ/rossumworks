@@ -1,67 +1,52 @@
 package com.meterian.factory.build;
 
-import com.meterian.factory.environment.IssueEnvironment;
+import com.meterian.factory.environment.RunningCommand;
 import java.nio.file.Path;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
-/** The builds that run now, one for each worktree. A stop ends the process group of the build. */
+/** The builds that run now, one for each worktree. A stop ends the processes of the build. */
 final class RunningBuilds {
 
-    private final IssueEnvironment environment;
-    private final Map<Path, Process> processes = new HashMap<>();
-    private final Set<Path> stoppedWorktrees = new HashSet<>();
+    private final Map<Path, RunningCommand> builds = new HashMap<>();
     private boolean refusesNewBuilds;
 
-    RunningBuilds(IssueEnvironment environment) {
-        this.environment = environment;
-    }
-
     /** Returns false when the builds stop: the caller must then end the process. */
-    synchronized boolean register(Path worktree, Process process) {
+    synchronized boolean register(Path worktree, RunningCommand build) {
         if (refusesNewBuilds) {
             return false;
         }
-        processes.put(toKey(worktree), process);
-        stoppedWorktrees.remove(toKey(worktree));
+        builds.put(toKey(worktree), build);
         return true;
     }
 
     synchronized void unregister(Path worktree) {
-        processes.remove(toKey(worktree));
-        stoppedWorktrees.remove(toKey(worktree));
-    }
-
-    /** True when a stop ended the build that runs in the worktree. */
-    synchronized boolean wasStopped(Path worktree) {
-        return stoppedWorktrees.contains(toKey(worktree));
+        builds.remove(toKey(worktree));
     }
 
     synchronized boolean refusesNewBuilds() {
         return refusesNewBuilds;
     }
 
+    /** The stop can take some seconds, so it does not hold the lock. */
     void stop(Path worktree) {
-        Process process;
+        RunningCommand build;
         synchronized (this) {
-            process = processes.get(toKey(worktree));
-            if (process == null) {
-                return;
-            }
-            stoppedWorktrees.add(toKey(worktree));
+            build = builds.get(toKey(worktree));
         }
-        environment.stop(worktree, process);
+        if (build != null) {
+            build.requestStop();
+        }
     }
 
     void stopAll() {
-        Set<Path> worktrees;
+        List<RunningCommand> allBuilds;
         synchronized (this) {
             refusesNewBuilds = true;
-            worktrees = Set.copyOf(processes.keySet());
+            allBuilds = List.copyOf(builds.values());
         }
-        worktrees.forEach(this::stop);
+        allBuilds.forEach(RunningCommand::requestStop);
     }
 
     private static Path toKey(Path worktree) {

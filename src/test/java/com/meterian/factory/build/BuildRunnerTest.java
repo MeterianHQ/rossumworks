@@ -2,6 +2,7 @@ package com.meterian.factory.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.meterian.factory.definition.BuildDefinition;
@@ -162,15 +163,46 @@ class BuildRunnerTest {
         assertEquals(stepsOfOneBuild(), recordStepsOfBuild("exit 1"));
     }
 
+    @Test
+    void aStopThatStillRunsEndsBeforeTheCollectAndRunsOneTime() throws Exception {
+        RecordingEnvironment environment = createRecordingEnvironment();
+        environment.delayEachStop(Duration.ofMillis(500));
+        BuildRunner runner = new BuildRunner(environment);
+        CompletableFuture<BuildOutcome> running = CompletableFuture.supplyAsync(
+                () -> runner.run(worktree, "main", target("touch started; sleep 60", Map.of())));
+        waitForFile(worktree.resolve("started"));
+
+        runner.stopBuild(worktree);
+
+        assertTrue(running.get(20, TimeUnit.SECONDS).stopped());
+        assertEquals(stepsOfOneBuild(), environment.steps());
+    }
+
+    /** A variable with a zero character stops the start of the process. */
+    @Test
+    void theFailureOfTheStartStaysTheFirstExceptionWhenTheCollectAlsoFails() {
+        RecordingEnvironment environment = createRecordingEnvironment();
+        environment.failEachCollect();
+        BuildSettings wrongVariable = target("true", Map.of("WRONG", "a\0b"));
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> new BuildRunner(environment).run(worktree, "main", wrongVariable));
+
+        assertEquals("the transfer failed", exception.getSuppressed()[0].getCause().getMessage());
+    }
+
+    private RecordingEnvironment createRecordingEnvironment() {
+        return new RecordingEnvironment(RecordingEnvironment.createSameUser(worktree, System.getenv()));
+    }
+
     private List<String> recordStepsOfBuild(String buildCommand) {
-        RecordingEnvironment environment =
-                new RecordingEnvironment(RecordingEnvironment.createSameUser(worktree, System.getenv()));
+        RecordingEnvironment environment = createRecordingEnvironment();
         new BuildRunner(environment).run(worktree, "main", target(buildCommand, Map.of()));
         return environment.steps();
     }
 
     private List<String> stepsOfOneBuild() {
-        return Stream.of("prepare-BUILD-main", "create-process", "collect-BUILD")
+        return Stream.of("prepare-BUILD-main", "create-process", "stop", "collect-BUILD")
                 .map(step -> step + " " + worktree.getFileName())
                 .toList();
     }

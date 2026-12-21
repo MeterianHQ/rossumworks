@@ -1,5 +1,6 @@
 package com.meterian.factory.environment;
 
+import com.meterian.factory.git.Git;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -37,6 +38,12 @@ public interface IssueEnvironment {
 
     /** Removes the environment of an issue that is done or that starts again. */
     void remove(Path worktree);
+
+    /** The git for all the commands of the worker in the worktrees. */
+    Git worktreeGit();
+
+    /** True when a build gets the variables of build.environment in worker.yaml. */
+    boolean usesBuildVariablesOfTheMachine();
 
     ResultFiles resultFiles();
 

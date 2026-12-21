@@ -28,6 +28,19 @@ final class ContainerFinder {
                 .findFirst();
     }
 
+    /** A container refers to its network by the ID, so another network with the same name is not its network. */
+    boolean hasItsNetwork(String containerName) {
+        String networkId = docker.run(List.of("container", "inspect", "--format",
+                "{{range .NetworkSettings.Networks}}{{.NetworkID}}{{end}}", containerName)).strip();
+        return docker.run(List.of("network", "ls", "--no-trunc", "--quiet")).lines().anyMatch(networkId::equals);
+    }
+
+    /** True when the memory limit of the container ended a process since its last start. */
+    boolean hasReachedTheMemoryLimit(String name) {
+        String answer = docker.run(List.of("container", "inspect", "--format", "{{.State.OOMKilled}}", name));
+        return Boolean.parseBoolean(answer.strip());
+    }
+
     /** The name of each container and network of the work folder, with the number of its issue. */
     Map<String, Integer> findIssueNumbers(Path workFolder) {
         Map<String, Integer> issueNumbers = new TreeMap<>();
