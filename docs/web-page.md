@@ -179,8 +179,9 @@ While the factory is stopping or stopped:
 
 - No issue starts or continues. This includes the stopped issues and Start again.
 - The worker does not touch a new issue with the label `factory` and no assignee. It does not assign the issue, writes no
-  status comment, and shows no card. Thus another factory can take the issue. The worker takes it at the first
-  poll after **Start**, if no other factory took it first.
+  status comment, and shows no card. Thus another factory can take the issue. After **Start**, the worker takes the
+  issue only when a person assigns it to the account of the token. With `only-assigned-issues: false`, the worker takes
+  it at the first poll after **Start**, if no other factory took it first.
 - Block works at once. Enter opens the live conversation.
 - An Approve and a `/factory:continue` wait until you click **Start**. After a Continue, the card shows "Continue
   sent. The factory stops or is stopped, so the issue continues after you click Start."

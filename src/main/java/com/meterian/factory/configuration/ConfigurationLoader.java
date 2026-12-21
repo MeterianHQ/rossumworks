@@ -46,7 +46,8 @@ public final class ConfigurationLoader {
                 readIsolationMode(root),
                 claude,
                 readWebSettings(root),
-                readTerminalCommand(root));
+                readTerminalCommand(root),
+                root.findBoolean("only-assigned-issues").orElse(FactoryConfiguration.DEFAULT_ONLY_ASSIGNED_ISSUES));
     }
 
     /** The dotted paths of all the keys of the file, for example limits and limits.parallel-issues. */

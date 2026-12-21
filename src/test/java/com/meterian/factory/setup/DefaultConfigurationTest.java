@@ -63,4 +63,11 @@ class DefaultConfigurationTest {
         assertThat(loaded).usingRecursiveComparison().ignoringFields("web").isEqualTo(defaults);
         assertThat(loaded.web()).isEmpty();
     }
+
+    @Test
+    void takesOnlyAssignedIssues() {
+        FactoryConfiguration configuration = DefaultConfiguration.forRepository(REPOSITORY, Path.of("/home/user"));
+
+        assertThat(configuration.onlyAssignedIssues()).isTrue();
+    }
 }

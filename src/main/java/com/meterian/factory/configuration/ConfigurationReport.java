@@ -40,6 +40,7 @@ public final class ConfigurationReport {
         addLine("work-directory", configuration.workDirectory().toString());
         addLine("gatekeeper-directory", configuration.gatekeeperDirectory().toString());
         addLine("live-directory", configuration.liveDirectory().toString());
+        addLine("only-assigned-issues", String.valueOf(configuration.onlyAssignedIssues()));
         addLine("claude.provider", configuration.claude().provider().configurationValue());
         addLimits(configuration.limits());
         addLine("isolation.mode", configuration.isolationMode().name().toLowerCase(Locale.ROOT).replace('_', '-'));

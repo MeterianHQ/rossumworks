@@ -54,6 +54,11 @@ public final class StatusComment {
                 .isPresent();
     }
 
+    /** True when the worker has a status comment, also when its record does not parse. */
+    public static boolean hasStatusComment(List<IssueComment> comments, String workerLogin) {
+        return findNewestStatusComment(comments, workerLogin).isPresent();
+    }
+
     /** Changes the HTML comment markers, so that a text cannot open or close a hidden block. */
     public static String neutralizeCommentMarkers(String text) {
         return text.replace("<!--", "<! --").replace("-->", "-- >");

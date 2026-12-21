@@ -111,6 +111,8 @@ class WorkerTest {
             "An action after the merge failed: java.lang.IllegalStateException. The change is merged.";
     private static final String BROKEN_RECORD_NOTE =
             "The status record of the factory is broken. The factory does not work on this issue.";
+    private static final String BROKEN_STATUS_COMMENT =
+            "**Factory status:** Queued\n\n<!-- factory-record\n{broken\n-->";
     private static final String NO_CURRENT_VERSION_NOTE =
             "Start again has no effect: no version of .factory on the default branch loads.";
     private static final Duration TIME_BOUND = Duration.ofSeconds(30);
@@ -183,11 +185,20 @@ class WorkerTest {
     }
 
     private FactoryConfiguration createConfiguration(int parallelIssues, Duration pollInterval) {
+        return createConfiguration(parallelIssues, pollInterval, false);
+    }
+
+    private FactoryConfiguration createConfiguration(int parallelIssues, Duration pollInterval,
+                                                     boolean onlyAssignedIssues) {
         return new FactoryConfiguration(createRepositoryName(),
                 temporaryDirectory.resolve("work"), temporaryDirectory.resolve("gatekeeper.git"),
                 temporaryDirectory.resolve("live"), new WorkerLimits(parallelIssues, pollInterval, 0.90), Map.of(),
                 IsolationMode.SAME_USER, ClaudeSettings.createDefaults(), Optional.empty(),
-                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND);
+                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND, onlyAssignedIssues);
+    }
+
+    private Worker createWorkerForAssignedIssues() {
+        return createWorker(new FakeAgentRunner(), createConfiguration(0, Duration.ofSeconds(60), true));
     }
 
     private Worker createWorker(FakeAgentRunner agent, int parallelIssues) {
@@ -1316,7 +1327,7 @@ class WorkerTest {
 
     @Test
     void neverQueuesAnIssueWithABrokenRecordAgain() {
-        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, "**Factory status:** Queued\n\n<!-- factory-record\n{broken\n-->");
+        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, BROKEN_STATUS_COMMENT);
         Worker worker = createWorker(new FakeAgentRunner(), 2);
 
         worker.pollOnce();
@@ -2810,6 +2821,106 @@ class WorkerTest {
     }
 
     @Test
+    void leavesANewIssueWithoutAssigneeUntouched() {
+        Worker worker = createWorkerForAssignedIssues();
+
+        worker.pollOnce();
+
+        assertThat(gitHub.assigneesOf(ISSUE)).isEmpty();
+        assertThat(gitHub.commentsOf(ISSUE)).isEmpty();
+        assertThat(gitHub.columnOf(ISSUE)).isEmpty();
+        assertThat(findCard(board, ISSUE)).isEmpty();
+    }
+
+    @Test
+    void takesTheIssueAfterTheAssignmentToTheWorker() {
+        Worker worker = createWorkerForAssignedIssues();
+        worker.pollOnce();
+        gitHub.assignBy(ISSUE, WORKER_LOGIN);
+
+        worker.pollOnce();
+
+        assertThat(readRecord(ISSUE)).isPresent();
+        assertThat(findCard(board, ISSUE)).isPresent();
+    }
+
+    @Test
+    void assignsAStartedIssueAgainWhenItLosesItsAssignee() {
+        gitHub.assignBy(ISSUE, WORKER_LOGIN);
+        Worker worker = createWorkerForAssignedIssues();
+        worker.pollOnce();
+        gitHub.unassign(ISSUE, WORKER_LOGIN);
+
+        worker.pollOnce();
+
+        assertThat(gitHub.assigneesOf(ISSUE)).containsExactly(WORKER_LOGIN);
+        assertThat(findCard(board, ISSUE)).isPresent();
+    }
+
+    @Test
+    void assignsAndBlocksAnUnassignedIssueWithABrokenRecord() {
+        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, BROKEN_STATUS_COMMENT);
+        Worker worker = createWorkerForAssignedIssues();
+
+        worker.pollOnce();
+
+        assertThat(gitHub.assigneesOf(ISSUE)).containsExactly(WORKER_LOGIN);
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("blocked");
+    }
+
+    @Test
+    void leavesAnUnassignedIssueOfAnEarlierFactoryUntouched() {
+        recordAnEarlierAssignmentOfAlice();
+        addRecordOfAlice(RecordStates.move(RecordStates.queued(ISSUE), "review"));
+        Worker worker = createWorkerForAssignedIssues();
+
+        worker.pollOnce();
+
+        assertThat(gitHub.assigneesOf(ISSUE)).isEmpty();
+        assertThat(readRecord(ISSUE)).isEmpty();
+        assertThat(statusComments(ISSUE)).hasSize(1);
+    }
+
+    @Test
+    void anIssueThatBecomesNewAgainFreesItsSlot() throws InterruptedException {
+        runToTheMergeApproval();
+        Worker worker = createWorkerForAssignedIssues();
+        worker.pollOnce();
+        assertThat(worker.countUsedSlots()).isEqualTo(1);
+        gitHub.deleteCommentsOf(ISSUE);
+        gitHub.unassign(ISSUE, WORKER_LOGIN);
+
+        worker.pollOnce();
+
+        assertThat(worker.countUsedSlots()).isZero();
+        assertThat(findCard(board, ISSUE)).isEmpty();
+    }
+
+    @Test
+    void leavesAnUnassignedIssueWhenItsCommentsCannotBeRead() {
+        gitHub.failTheCommentsOf(ISSUE);
+        Worker worker = createWorkerForAssignedIssues();
+
+        worker.pollOnce();
+
+        assertThat(gitHub.assigneesOf(ISSUE)).isEmpty();
+        assertThat(findCard(board, ISSUE)).isEmpty();
+    }
+
+    @Test
+    void leavesTheRequestLabelsOfANewIssueWithoutAssignee() {
+        gitHub.addLabel(ISSUE, BLOCK_LABEL);
+        gitHub.addLabel(ISSUE, ENTER_LABEL);
+        Worker worker = createWorkerForAssignedIssues();
+
+        worker.pollOnce();
+
+        assertThat(gitHub.labelsOf(ISSUE)).contains(BLOCK_LABEL, ENTER_LABEL);
+        assertThat(gitHub.commentsOf(ISSUE)).isEmpty();
+        assertThat(gitHub.assigneesOf(ISSUE)).isEmpty();
+    }
+
+    @Test
     void aStoppedFactoryDoesNotAssignANewIssue() {
         Worker worker = createWorker(new FakeAgentRunner(), 0);
         factorySwitch().requestStop();
@@ -2845,6 +2956,17 @@ class WorkerTest {
 
         assertThat(gitHub.assigneesOf(ISSUE)).containsExactly(WORKER_LOGIN);
         assertThat(findCard(board, ISSUE)).isPresent();
+    }
+
+    @Test
+    void aStoppedFactoryAssignsAgainAnIssueWithABrokenRecord() {
+        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, BROKEN_STATUS_COMMENT);
+        Worker worker = createWorker(new FakeAgentRunner(), 0);
+        factorySwitch().requestStop();
+
+        worker.pollOnce();
+
+        assertThat(gitHub.assigneesOf(ISSUE)).containsExactly(WORKER_LOGIN);
     }
 
     @Test
