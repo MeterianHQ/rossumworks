@@ -103,6 +103,28 @@ The first release with native programs needs an upgrade text in its notes. A `ru
 earlier uses only the jar. Tell the users to replace `.factory/run.sh` with the new script, because `create`
 does not replace it.
 
+## The canary jar
+
+The workflow [Build](.github/workflows/build.yml) publishes the canary jar after each push to `main`. You can
+also start it by hand on `main`. The canary jar lets you run the newest `main` before the next release.
+
+The workflow does these steps:
+
+- The job "Build and test" keeps the jar that it tested. A failed build publishes no canary jar.
+- The job "Publish the canary jar" deletes the pre-release `canary` and its tag.
+- It makes the pre-release `canary` again on the commit of the run. The files are `rossumworks-canary.jar`
+  and `rossumworks-canary.jar.sha256`. The title gives the version and the commit.
+
+GitHub never gives a pre-release as the latest release. Thus `run.sh` does not use the canary jar.
+
+To get the canary jar, do these steps:
+
+1. Run `gh release download canary --repo MeterianHQ/rossumworks --pattern 'rossumworks-canary.jar*'`.
+2. Run `sha256sum --check rossumworks-canary.jar.sha256`.
+3. Run `java -jar rossumworks-canary.jar run --config <worker.yaml> --definition <folder>`.
+
+The canary jar needs a JDK 21 or later. For some seconds during each publish, no canary jar exists.
+
 ## The rules of the code
 
 The file [CLAUDE.md](CLAUDE.md) holds the rules of the project. They apply to people and to Claude. The rules
