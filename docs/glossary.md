@@ -13,6 +13,7 @@ When a new document needs a new term, add the term to this page first.
 | block state | The state where a blocked issue goes. In the default workflow, it is `blocked`. The error messages call it the block target. |
 | board | The web page of the worker. It shows each issue as a card. See [Web page](web-page.md). |
 | build command | The command that compiles and tests each change, in `build.command` of the definition. The exit code 0 means that the build passed. See [Factory definition](factory-definition.md). |
+| canary jar | The jar of the newest `main` that passes "Build and test". It is in the GitHub pre-release `canary`. It is not a release. See [Contributing](../CONTRIBUTING.md#the-canary-jar). |
 | card | One issue on the board. |
 | check run | A result of GitHub on a commit, for example a job of GitHub Actions. The merge gate reads the check runs that `merge.required-checks` names. It is not the tile "Last GitHub check" of the board, which gives the time of the last poll. See [Factory definition](factory-definition.md). |
 | coding agent | An AI program that writes code, for example Claude Code or Codex. Only [How this factory compares to others](comparison.md) uses it. |
