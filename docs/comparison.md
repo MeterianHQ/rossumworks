@@ -87,7 +87,8 @@ flowchart LR
     I3[Issue 3] --> A3[Agent sandbox] --> P3[Pull request]
 ```
 
-- **RossumWorks:** GitHub issues with the label `factory`, one git worktree for each issue.
+- **RossumWorks:** GitHub issues with the label `factory` that are assigned to the GitHub account of the
+  token, one git worktree for each issue.
 - **OpenAI Symphony:** issues of Linear and other trackers, one workspace folder for each issue.
 - **Machinist:** GitHub issue labels and Linear issues, among other triggers.
 - **Open SWE:** GitHub issues, Linear, and Slack, one sandbox for each thread.
@@ -123,7 +124,7 @@ The tables have short cells. The section of each tool gives the details and the 
 
 | Tool | Type and license | Where it runs | Input of work | Agents and models | Tracker and source control |
 |---|---|---|---|---|---|
-| RossumWorks | Open source, MIT | Your Linux or Mac computer. A cloud VM is possible, but not recommended. No Windows. | A GitHub issue with the label `factory` | Claude only, through the `claude` CLI. One model for all sessions. | GitHub only |
+| RossumWorks | Open source, MIT | Your Linux or Mac computer. A cloud VM is possible, but not recommended. No Windows. | A GitHub issue with the label `factory` that is assigned to the GitHub account of the token | Claude only, through the `claude` CLI. One model for all sessions. | GitHub only |
 | Fabro | Open source, MIT | A Fabro server: your laptop, your Docker host, or Railway. Sandboxes: local, Docker, or Daytona VMs. | A workflow graph and a goal, from the CLI, the web UI, or the REST API | Its own agent loop on many LLM APIs (Anthropic, OpenAI, Gemini, OpenRouter, and others). Other agents through ACP. | GitHub (pull requests, auto-merge). Slack. |
 | Loki Mode | Source-available, BUSL-1.1 | Your Mac or Linux computer, Docker, or GitHub Actions | A text task, a PRD file, or a GitHub, GitLab, or Jira issue. Linear through a tracker setup. | Claude Code by default. opencode for other models, also local models. | GitHub, GitLab, Jira, Linear, Slack |
 | Zeroshot | Open source, MIT, with a paid hosted Platform | Your computer, your Docker host, or the zeroshot Platform | A prompt in your agent or the CLI. A GitHub issue or pull request URL. | Claude Code, Codex, Copilot CLI, Pi, Antigravity, and others. One agent and model for each step. | GitHub, GitHub Enterprise, GitLab |
@@ -181,9 +182,9 @@ The tables have short cells. The section of each tool gives the details and the 
 ### RossumWorks
 
 RossumWorks is the factory of this repository. A worker on your machine polls GitHub for issues with the label
-`factory`. It starts `claude` sessions to write, review, and check the change, then opens and merges a pull
-request ([README](../README.md)). GitHub is the database: the status comment, the labels, and the assignee
-hold the state.
+`factory` that are assigned to the GitHub account of its token. It starts `claude` sessions to write, review,
+and check the change, then opens and merges a pull request ([README](../README.md)). GitHub is the database:
+the status comment, the labels, and the assignee hold the state.
 
 - **Strengths:** No server and no database to operate. A fixed set of gates in the default workflow: the build
   command, four reviews, the risk check, and the merge gate ([FAQ](faq.md)). The workflow is configurable

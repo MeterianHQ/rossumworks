@@ -78,13 +78,13 @@ Tests on 2026-12-16 used Docker 29.10.2, git 2.34.1, and tmux 3.2a on Linux. The
 | With the gateway mode `isolated`, an internal network has no address on the host. | The container has no path to a service on the host. |
 | `./mvnw verify` of this repository passed in a container with no capabilities. | The limits of the container permit a normal build. |
 
-These points have no test yet:
+The manual test of 2026-12-21 passed for these points:
 
 - a `claude` session with a login in a container
 - Remote Control through the proxy
 - Maven through the proxy
 
-See "The test that a person does before issue 4".
+See the result in "The test that a person does before issue 4".
 
 ## The parts
 
@@ -440,11 +440,34 @@ A person must do this test, because the factory has no Claude login to give to a
 4. Run two sessions in two containers with the same volume. Check that the login stays valid.
 5. Run one Maven build through the proxy with an empty Maven repository.
 
-**The result:** not done yet.
+**The result:** the five steps passed on 2026-12-21, on Linux, with `claude` 2.1.353 and a Claude subscription.
 
-**The necessary hosts of `claude`:** not known yet.
+1. The login worked through the proxy. `claude auth status` gives the end of the login: about 29 days later. A person
+   must then log in again.
+2. The session gave its answer and a `rate_limit_event`. The event had only the window `seven_day`. The parser of the
+   worker accepts this.
+3. The link worked. A message from the browser arrived in the session, and the answer arrived in the browser.
+4. Two sessions at the same time passed three times, and both containers stayed logged in. This test was shorter than
+   the life of the access token, which is some hours. **The renewal of the token with two containers has no test yet.**
+5. The build passed with an empty Maven repository: 1844 tests, 0 failures, 38 skipped. 36 of the skipped tests need
+   Docker. The build needed only the host `repo.maven.apache.org`.
 
-Write both here. Issues 1 to 3 do not need the result, so the factory can start them before this test. Do not start
+**The necessary hosts of `claude`:** `api.anthropic.com` and `platform.claude.com`.
+
+`claude` also requested these hosts. The proxy refused them, and steps 1 to 4 passed without them. Do not add them to
+the list:
+
+- `downloads.claude.ai`
+- `github.com`
+- `http-intake.logs.us5.datadoghq.com`
+- `mcp-proxy.anthropic.com`
+- `raw.githubusercontent.com`
+
+**A gap of the proxy:** the option `ConnectPort 443` of `tinyproxy` limits only the method `CONNECT`. In the test, a
+plain HTTP request to port 80 or 8080 of an allowed host passed. This does not agree with "The network filter". Issue 5
+must close this gap.
+
+Issues 1 to 3 do not need the result, so the factory can start them before this test. Do not start
 issue 4 before steps 1, 2, and 4 pass. Do not start issue 5 before the list of the hosts is here. Do not start issue 6
 before step 3 passes. When a step fails, change this design first.
 
