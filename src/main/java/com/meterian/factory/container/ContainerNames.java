@@ -17,6 +17,10 @@ final class ContainerNames {
         return prefix + "-issue-" + issueNumber;
     }
 
+    String nameProxyContainer() {
+        return prefix + "-proxy";
+    }
+
     String nameClaudeVolume() {
         return prefix + "-claude";
     }

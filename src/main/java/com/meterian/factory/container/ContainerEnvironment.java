@@ -135,6 +135,11 @@ public final class ContainerEnvironment implements IssueEnvironment {
         throw new UnsupportedOperationException(NO_LIVE_MODE);
     }
 
+    /** Starts the proxy with the current allowed hosts, for the start of the worker. */
+    public void startProxy() {
+        containers.startProxy();
+    }
+
     /**
      * Gives the API key to the sessions of all the containers.
      *

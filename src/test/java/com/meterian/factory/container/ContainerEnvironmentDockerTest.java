@@ -75,6 +75,7 @@ class ContainerEnvironmentDockerTest {
     @AfterEach
     void removeEverything() {
         environment.remove(worktree);
+        docker.run("container", "rm", "--force", namePrefix + "-proxy");
         docker.run("volume", "rm", "--force", namePrefix + "-claude");
     }
 
@@ -136,7 +137,12 @@ class ContainerEnvironmentDockerTest {
                 .containsExactlyInAnyOrder("ALL_PROXY", "CLAUDE_CONFIG_DIR", "FTP_PROXY", "HOME", "HOSTNAME",
                         "HTTPS_PROXY", "HTTP_PROXY", "LANG", "NO_PROXY", "PATH", "PWD", "SHLVL", "_", "all_proxy",
                         "ftp_proxy", "http_proxy", "https_proxy", "no_proxy");
-        assertThat(execute("grep -i _proxy= /tmp/environment.txt").lines()).allMatch(line -> line.endsWith("="));
+        assertThat(execute("grep -i _proxy= /tmp/environment.txt").lines()).containsExactlyInAnyOrder(
+                "HTTP_PROXY=http://factory-proxy:8888", "http_proxy=http://factory-proxy:8888",
+                "HTTPS_PROXY=http://factory-proxy:8888", "https_proxy=http://factory-proxy:8888",
+                "NO_PROXY=localhost,127.0.0.1,::1", "no_proxy=localhost,127.0.0.1,::1",
+                "FTP_PROXY=", "ftp_proxy=", "ALL_PROXY=", "all_proxy=");
+        assertThat(docker.run("container", "inspect", namePrefix + "-proxy")).doesNotContain("secret");
         assertThat(execute("grep -E '^(HOME|CLAUDE_CONFIG_DIR)=' /tmp/environment.txt | sort"))
                 .isEqualTo("CLAUDE_CONFIG_DIR=/claude\nHOME=/home/factory");
     }
@@ -275,7 +281,7 @@ class ContainerEnvironmentDockerTest {
 
     private ContainerEnvironment createEnvironment(DockerCommand command) {
         return new ContainerEnvironment(command, repository, workFolder, clone,
-                new ContainerSettings(image, "64m", List.of()), issueNumber -> false);
+                new ContainerSettings(image, "64m", List.of(), List.of()), issueNumber -> false);
     }
 
     private void prepareSession() {

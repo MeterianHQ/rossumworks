@@ -31,6 +31,7 @@ class IssueContainersDockerTest {
     private final RepositoryName repository = new RepositoryName("Tests", UUID.randomUUID().toString());
     private final String namePrefix = "rossumworks-tests-" + repository.name();
     private final String container = namePrefix + "-issue-7";
+    private final String proxy = namePrefix + "-proxy";
     private Path workFolder;
     private Path tools;
     private IssueContainers containers;
@@ -55,6 +56,7 @@ class IssueContainersDockerTest {
         Files.deleteIfExists(workFolder.resolve("issue-7"));
         Files.deleteIfExists(workFolder.resolve("issue-8"));
         containers.removeWithoutWorktree();
+        docker.run("container", "rm", "--force", proxy);
         docker.run("volume", "rm", "--force", namePrefix + "-claude");
     }
 
@@ -145,7 +147,7 @@ class IssueContainersDockerTest {
     void aContainerWithoutItsNetworkGetsANewIsolatedNetworkAndKeepsItsFiles() throws IOException {
         containers.prepare(7, false);
         execute("echo kept > /home/factory/file.txt");
-        docker.run("container", "kill", container);
+        docker.run("container", "kill", container, proxy);
         docker.run("network", "rm", container);
 
         containers.prepare(7, false);
@@ -159,9 +161,9 @@ class IssueContainersDockerTest {
     void anotherNetworkWithTheSameNameIsAlsoReplaced() throws IOException {
         containers.prepare(7, false);
         execute("echo kept > /home/factory/file.txt");
-        docker.run("container", "kill", container);
+        docker.run("container", "kill", container, proxy);
         docker.run("network", "rm", container);
-        docker.run("network", "create", container);
+        docker.run("network", "create", "--label", "rossumworks.work-folder=" + workFolder, container);
 
         containers.prepare(7, false);
 
@@ -183,7 +185,8 @@ class IssueContainersDockerTest {
 
     @Test
     void anImageThatRunsAsRootIsRefused() {
-        ContainerSettings settings = new ContainerSettings(docker.buildImage("root-user"), "256m", List.of());
+        ContainerSettings settings = new ContainerSettings(docker.buildImage("root-user"), "256m", List.of(),
+                List.of());
 
         assertThatThrownBy(() -> createContainers(settings).prepare(7, false)).isInstanceOf(DockerException.class)
                 .hasMessageContaining("runs as root");
@@ -198,7 +201,7 @@ class IssueContainersDockerTest {
         containers.remove(7);
         containers.remove(7);
 
-        assertThat(listNames("container")).isEmpty();
+        assertThat(listNames("container")).isEqualTo(proxy);
         assertThat(listNames("network")).isEmpty();
         assertThat(listNames("volume")).isEqualTo(namePrefix + "-claude");
     }
@@ -212,7 +215,7 @@ class IssueContainersDockerTest {
 
         containers.removeWithoutWorktree();
 
-        assertThat(listNames("container")).isEqualTo(container);
+        assertThat(listNames("container").lines()).containsExactlyInAnyOrder(container, proxy);
         assertThat(listNames("network")).isEqualTo(container);
     }
 
@@ -236,11 +239,11 @@ class IssueContainersDockerTest {
         new IssueContainers(docker.command(), repository, otherWorkFolder, createSettings("256m"))
                 .removeWithoutWorktree();
 
-        assertThat(listNames("container")).isEqualTo(container);
+        assertThat(listNames("container").lines()).containsExactlyInAnyOrder(container, proxy);
     }
 
     private ContainerSettings createSettings(String memory) {
-        return new ContainerSettings(image, memory, List.of(new ReadOnlyMount(tools, "/tools")));
+        return new ContainerSettings(image, memory, List.of(new ReadOnlyMount(tools, "/tools")), List.of());
     }
 
     private IssueContainers createContainers(ContainerSettings settings) {

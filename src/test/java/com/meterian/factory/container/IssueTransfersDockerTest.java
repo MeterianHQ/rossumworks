@@ -74,6 +74,7 @@ class IssueTransfersDockerTest {
     @AfterEach
     void removeEverything() {
         transfers.remove(worktree);
+        docker.run("container", "rm", "--force", namePrefix + "-proxy");
         docker.run("volume", "rm", "--force", namePrefix + "-claude");
     }
 
@@ -398,7 +399,7 @@ class IssueTransfersDockerTest {
     void recoverBringsTheWorkOfAContainerWithoutItsNetwork() {
         prepare(CommandType.CODING_SESSION);
         execute("echo work > work.txt");
-        docker.run("container", "kill", container);
+        docker.run("container", "kill", container, namePrefix + "-proxy");
         docker.run("network", "rm", container);
 
         transfers.recover(worktree);
@@ -552,7 +553,7 @@ class IssueTransfersDockerTest {
 
     private IssueTransfers createTransfers(IntPredicate liveConversationCheck) {
         IssueContainers containers = new IssueContainers(docker.command(), repository, workFolder,
-                new ContainerSettings(image, "256m", List.of()));
+                new ContainerSettings(image, "256m", List.of(), List.of()));
         return new IssueTransfers(containers, workFolder, clone, liveConversationCheck, MAXIMUM_BUNDLE_BYTES);
     }
 
