@@ -3,12 +3,17 @@ package com.meterian.factory.container;
 import com.meterian.factory.process.ChildEnvironment;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InterruptedIOException;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 
 /** Runs docker commands on the machine of the worker. Each command has a time limit. */
@@ -18,6 +23,7 @@ public final class DockerCommand {
     private static final Duration DEFAULT_TIMEOUT = Duration.ofMinutes(2);
     private static final File EMPTY_INPUT = new File("/dev/null");
     private static final int WORDS_OF_THE_NAME = 2;
+    private static final int COPY_BUFFER_BYTES = 64 * 1024;
 
     private final String program;
     private final Duration timeout;
@@ -40,32 +46,92 @@ public final class DockerCommand {
      */
     String run(List<String> arguments) {
         Path outputFile = null;
-        Path errorFile = null;
         try {
             outputFile = Files.createTempFile("factory-docker", ".out");
-            errorFile = Files.createTempFile("factory-docker", ".err");
-            Process process = start(arguments, outputFile, errorFile);
+            Process process = start(arguments, outputFile);
+            ErrorOutput errorOutput = ErrorOutput.readFrom(process);
             waitForTheEnd(process, arguments);
-            verifySuccess(process, arguments, errorFile);
+            verifySuccess(process, arguments, errorOutput);
             return Files.readString(outputFile);
         } catch (IOException exception) {
-            throw new DockerException("The command " + describe(arguments)
-                    + " cannot run. Make sure that Docker is installed.", exception);
+            throw createStartFailure(arguments, exception);
         } finally {
             deleteQuietly(outputFile);
-            deleteQuietly(errorFile);
         }
     }
 
-    private Process start(List<String> arguments, Path outputFile, Path errorFile) throws IOException {
+    /** The same docker with a longer time limit, for a command that copies large files. */
+    DockerCommand withTimeout(Duration newTimeout) {
+        return new DockerCommand(program, newTimeout);
+    }
+
+    /**
+     * Runs the command with an input file and writes its standard output to a file. The command ends when its output
+     * is larger than the maximum, so that a container cannot fill the disk of the host.
+     *
+     * @return false when the output is larger than the maximum; the output file is then not complete
+     * @throws DockerException when the command fails, with the message of Docker
+     */
+    boolean writeOutput(List<String> arguments, Path inputFile, Path outputFile, long maximumBytes) {
+        try {
+            Process process = start(createBuilder(arguments).redirectInput(inputFile.toFile()));
+            ErrorOutput errorOutput = ErrorOutput.readFrom(process);
+            CompletableFuture<Boolean> isComplete = CompletableFuture.supplyAsync(
+                    () -> copyOutput(process, outputFile, maximumBytes), task -> Thread.ofVirtual().start(task));
+            waitForTheEnd(process, arguments);
+            if (!isComplete.join()) {
+                return false;
+            }
+            verifySuccess(process, arguments, errorOutput);
+            return true;
+        } catch (IOException exception) {
+            throw createStartFailure(arguments, exception);
+        } catch (CompletionException exception) {
+            throw new DockerException("The output of the command " + describe(arguments) + " cannot be written: "
+                    + exception.getCause().getMessage());
+        }
+    }
+
+    private static boolean copyOutput(Process process, Path outputFile, long maximumBytes) {
+        try (InputStream source = process.getInputStream(); OutputStream target = Files.newOutputStream(outputFile)) {
+            byte[] buffer = new byte[COPY_BUFFER_BYTES];
+            long copiedBytes = 0;
+            int readBytes;
+            while ((readBytes = source.read(buffer)) >= 0) {
+                copiedBytes += readBytes;
+                if (copiedBytes > maximumBytes) {
+                    process.destroyForcibly();
+                    return false;
+                }
+                target.write(buffer, 0, readBytes);
+            }
+            return true;
+        } catch (IOException exception) {
+            process.destroyForcibly();
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    private Process start(List<String> arguments, Path outputFile) throws IOException {
+        return start(createBuilder(arguments)
+                .redirectInput(EMPTY_INPUT)
+                .redirectOutput(outputFile.toFile()));
+    }
+
+    private ProcessBuilder createBuilder(List<String> arguments) {
         List<String> command = new ArrayList<>(List.of(program));
         command.addAll(arguments);
-        ProcessBuilder builder = new ProcessBuilder(command)
-                .redirectInput(EMPTY_INPUT)
-                .redirectOutput(outputFile.toFile())
-                .redirectError(errorFile.toFile());
+        return new ProcessBuilder(command);
+    }
+
+    private static Process start(ProcessBuilder builder) throws IOException {
         ChildEnvironment.removeAnthropicCredentials(builder.environment());
         return builder.start();
+    }
+
+    private static DockerException createStartFailure(List<String> arguments, IOException exception) {
+        return new DockerException("The command " + describe(arguments)
+                + " cannot run. Make sure that Docker is installed.", exception);
     }
 
     private void waitForTheEnd(Process process, List<String> arguments) {
@@ -83,10 +149,9 @@ public final class DockerCommand {
         }
     }
 
-    private static void verifySuccess(Process process, List<String> arguments, Path errorFile) throws IOException {
+    private static void verifySuccess(Process process, List<String> arguments, ErrorOutput errorOutput) {
         if (process.exitValue() != 0) {
-            throw new DockerException("The command " + describe(arguments) + " failed: "
-                    + Files.readString(errorFile).strip());
+            throw new DockerException("The command " + describe(arguments) + " failed: " + errorOutput.readText());
         }
     }
 

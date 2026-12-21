@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.meterian.factory.agent.LiveSessionException;
 import com.meterian.factory.agent.LiveSessions;
+import com.meterian.factory.environment.CommandType;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.GitException;
 import com.meterian.factory.git.ProcessGit;
@@ -75,7 +76,7 @@ class LiveModeTest {
     }
 
     private IssueRecord open(LiveMode liveMode, IssueRecord record) throws LiveSessionException {
-        return liveMode.open(record, worktree, TestTools.ALLOWED_TOOLS);
+        return liveMode.open(record, worktree, TestTools.ALLOWED_TOOLS, "main");
     }
 
     private IssueRecord open(IssueRecord record) throws LiveSessionException {
@@ -297,7 +298,7 @@ class LiveModeTest {
 
         assertThatThrownBy(() -> open(recordInState("live"))).isInstanceOf(LiveSessionException.class);
 
-        assertThat(environment.steps()).containsExactly("prepare worktree");
+        assertThat(environment.steps()).containsExactly("prepare-LIVE_CONVERSATION-main worktree");
     }
 
     @Test
@@ -307,10 +308,11 @@ class LiveModeTest {
         liveSessions.failTheNextClose();
 
         assertThatThrownBy(() -> liveMode.close(live, worktree)).isInstanceOf(IllegalStateException.class);
-        assertThat(environment.steps()).containsExactly("prepare worktree");
+        assertThat(environment.steps()).containsExactly("prepare-LIVE_CONVERSATION-main worktree");
 
         liveMode.close(live, worktree);
-        assertThat(environment.steps()).containsExactly("prepare worktree", "collect worktree");
+        assertThat(environment.steps()).containsExactly("prepare-LIVE_CONVERSATION-main worktree",
+                "collect-LIVE_CONVERSATION worktree");
     }
 
     @Test
@@ -318,7 +320,7 @@ class LiveModeTest {
         Path folderWithoutGit = Files.createDirectories(temporaryDirectory.resolve("no-git"));
 
         assertThatThrownBy(() -> createLiveMode().open(recordInState("live"), folderWithoutGit,
-                TestTools.ALLOWED_TOOLS)).isInstanceOf(GitException.class);
+                TestTools.ALLOWED_TOOLS, "main")).isInstanceOf(GitException.class);
         assertThat(liveSessions.openCalls()).isEmpty();
     }
 
@@ -332,6 +334,7 @@ class LiveModeTest {
                 .satisfies(failure -> assertThat(failure.getSuppressed()).singleElement()
                         .isInstanceOf(IllegalStateException.class));
         assertThat(liveSessions.closeCalls()).containsExactly(ISSUE);
+        assertThat(environment.uncollectedCommand()).contains(CommandType.LIVE_CONVERSATION);
     }
 
     /** Live sessions that show a forged link, as a confused screen of tmux can do. */

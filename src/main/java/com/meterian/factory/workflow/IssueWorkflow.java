@@ -343,12 +343,28 @@ public final class IssueWorkflow {
         return onAnyStateMoves.moveToBlockTarget(record, note + CONTINUE_HINT);
     }
 
-    /** A refused agent session keeps the record from before the action: the worker shuts down. */
     private IssueRecord runActionAndCatchFailures(Issue issue, IssueRecord record, ActionSet actionSet)
             throws CredentialMismatchException {
         Path worktree = layout.worktree(record.issueNumber());
+        return addNotesOfTheEnvironment(recoverAndRunAction(issue, record, actionSet, worktree), worktree);
+    }
+
+    /** The newest note of the action stays the newest note, because the card shows it. */
+    private IssueRecord addNotesOfTheEnvironment(IssueRecord record, Path worktree) {
+        IssueRecord noted = record;
+        for (String note : services.environment().takeNotes(worktree)) {
+            noted = noted.withNote(note);
+        }
+        return record.newestNote().map(noted::withNewestNote).orElse(noted);
+    }
+
+    /** A refused agent session keeps the record from before the action: the worker shuts down. */
+    private IssueRecord recoverAndRunAction(Issue issue, IssueRecord record, ActionSet actionSet, Path worktree)
+            throws CredentialMismatchException {
         try {
-            services.environment().recover(worktree);
+            if (!record.action().map(ActionType::discardsTheWork).orElse(false)) {
+                services.environment().recover(worktree);
+            }
             return runAction(issue, record, actionSet, worktree);
         } catch (PhaseRefusedException refused) {
             return restoreKeptRecordOnGitHub(issue, record);

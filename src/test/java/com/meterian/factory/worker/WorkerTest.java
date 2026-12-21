@@ -22,7 +22,7 @@ import com.meterian.factory.configuration.FactoryConfiguration;
 import com.meterian.factory.configuration.IsolationMode;
 import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.configuration.WorkerLimits;
-import com.meterian.factory.environment.IssueEnvironment;
+import com.meterian.factory.environment.CommandType;
 import com.meterian.factory.git.Gatekeeper;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.ProcessGit;
@@ -129,6 +129,8 @@ class WorkerTest {
 
     private final Git git = new ProcessGit();
     private final CollectedEvents events = new CollectedEvents();
+    /** The environment of the newest worker. */
+    private RecordingEnvironment environment;
     private final FakeGitHubClient gitHub = new FakeGitHubClient();
     private final FakeLiveSessions liveSessions = new FakeLiveSessions();
     private final List<ExecutorService> executors = new ArrayList<>();
@@ -208,7 +210,8 @@ class WorkerTest {
 
     private Worker createWorker(FakeAgentRunner agent, FactoryConfiguration configuration, BoardUpdates board,
                                 DefinitionSource versions) {
-        IssueEnvironment environment = RecordingEnvironment.createSameUser(temporaryDirectory, System.getenv());
+        environment = new RecordingEnvironment(
+                RecordingEnvironment.createSameUser(temporaryDirectory, System.getenv()));
         BuildRunner buildRunner = new BuildRunner(environment);
         OwnershipGuard ownershipGuard = new GitHubOwnershipGuard(gitHub, WORKER_LOGIN);
         LostIssues lostIssues = new LostIssues();
@@ -2336,6 +2339,7 @@ class WorkerTest {
         assertThat(record.newestNote()).contains("The owner blocked the issue.");
         assertThat(record.live()).isEmpty();
         assertThat(record.notes()).doesNotContain(ENDED_NOTE);
+        assertThat(environment.uncollectedCommand()).contains(CommandType.LIVE_CONVERSATION);
     }
 
     @Test

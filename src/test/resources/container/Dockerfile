@@ -1,6 +1,6 @@
 # The image of the integration tests with a real Docker. The build context is src/test/resources.
 FROM alpine:3.22 AS root-user
-RUN apk add --no-cache bash
+RUN apk add --no-cache bash git
 
 FROM root-user AS normal-user
 COPY --chmod=755 fake-claude.sh /usr/local/bin/claude
@@ -8,3 +8,16 @@ RUN adduser -D factory && mkdir /claude && chown factory:factory /claude
 USER factory
 # The entry point of an image must not replace the main process of the container.
 ENTRYPOINT ["false"]
+
+FROM normal-user AS user-path
+ENV PATH=/home/factory/bin:$PATH
+
+FROM normal-user AS root-workspace
+USER root
+WORKDIR /workspace
+USER factory
+
+FROM root-workspace AS user-workspace
+USER root
+RUN chown factory:factory /workspace
+USER factory

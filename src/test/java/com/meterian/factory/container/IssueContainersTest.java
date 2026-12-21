@@ -44,16 +44,23 @@ class IssueContainersTest {
                 command -> assertThat(command).isEqualTo("network rm --force " + NAME),
                 command -> assertThat(command).startsWith("network create").endsWith(NAME),
                 command -> assertThat(command).startsWith("container run --detach")
-                        .endsWith(IMAGE_ID + " infinity"));
+                        .endsWith(IMAGE_ID + " infinity"),
+                command -> assertThat(command).isEqualTo("container exec --user 0 " + NAME
+                        + " /bin/mkdir -p -m 1777 /workspace"),
+                command -> assertThat(command).startsWith("container exec --interactive " + NAME + " sh -c"),
+                command -> assertThat(command).isEqualTo("container exec --user 0 " + NAME
+                        + " /bin/chmod 1777 /workspace"));
     }
 
     @Test
     void aContainerWithTheSameSettingsRestarts() throws Exception {
         answerContainer(workFolder, SETTINGS.computeHash(IMAGE_ID));
+        docker.answer("container exec", "writable\n");
 
         createContainers(NO_LIVE_CONVERSATION).prepare(7);
 
-        assertThat(changingCommands()).containsExactly("container restart -t 0 " + NAME);
+        assertThat(changingCommands()).startsWith("container restart -t 0 " + NAME)
+                .noneMatch(command -> command.startsWith("container run") || command.contains("--user 0"));
     }
 
     @Test
@@ -63,7 +70,7 @@ class IssueContainersTest {
         createContainers(NO_LIVE_CONVERSATION).prepare(7);
 
         assertThat(changingCommands()).contains("container rm --force --volumes " + NAME)
-                .last().asString().startsWith("container run --detach");
+                .anyMatch(command -> command.startsWith("container run --detach"));
     }
 
     @Test

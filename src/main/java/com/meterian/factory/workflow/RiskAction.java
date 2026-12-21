@@ -3,6 +3,8 @@ package com.meterian.factory.workflow;
 import com.meterian.factory.agent.AgentException;
 import com.meterian.factory.agent.CredentialMismatchException;
 import com.meterian.factory.agent.SessionReport;
+import com.meterian.factory.environment.CommandContext;
+import com.meterian.factory.environment.CommandType;
 import com.meterian.factory.environment.ResultFiles;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.prompt.Finding;
@@ -34,7 +36,8 @@ final class RiskAction implements Action {
         new FactoryFolder(resultFiles, worktree).deleteRiskResult();
         String headCommit = services.git().headCommit(worktree);
         SessionReport report = services.phaseRunner()
-                .runInNewSession(record.issueNumber(), worktree, version.prompts().risk(issue), version.allowedTools());
+                .runInNewSession(record.issueNumber(), worktree, version.prompts().risk(issue), version.allowedTools(),
+                        new CommandContext(CommandType.CHECK_SESSION, version.mergeTargetBranch()));
         if (services.git().hasUncommittedChanges(worktree)
                 || !services.git().headCommit(worktree).equals(headCommit)) {
             return ActionResult.block(record, "The risk session changed the files.");

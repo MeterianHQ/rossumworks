@@ -25,6 +25,7 @@ final class ContainerCreator {
     void create(int issueNumber, String imageId) {
         createNetwork(issueNumber);
         createContainer(issueNumber, imageId);
+        new ContainerWorkspace(docker, names.nameIssueContainer(issueNumber)).create();
     }
 
     /** The mode isolated gives the network no address on the host, so a container cannot connect to the host. */

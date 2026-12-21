@@ -218,6 +218,9 @@ exists, the step does this:
 | A live conversation that is still open | It does nothing. The close of the conversation collects the files. |
 | A build, a review, or the risk check | It deletes the marker and discards the files of the container. These commands must not change the files, and the action runs again. |
 
+The step does not run before the actions `prepare` and `finish`. These actions discard the files of the container and
+remove it. Thus a transfer that fails each time does not block a start from the beginning or the cleanup.
+
 In the mode `same-user`, the step does nothing.
 
 ### The git rules on the host

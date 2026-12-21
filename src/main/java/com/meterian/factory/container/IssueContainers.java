@@ -39,17 +39,42 @@ public final class IssueContainers {
      * its files, so the caller collects the work of the agent first.
      */
     public void prepare(int issueNumber) {
+        prepare(issueNumber, hasOpenLiveConversation.test(issueNumber));
+    }
+
+    /** For a caller that already knows if the issue has an open live conversation. */
+    void prepare(int issueNumber, boolean isConversationOpen) {
         Optional<ExistingContainer> container = findOwnContainer(issueNumber);
-        if (container.isPresent() && hasOpenLiveConversation.test(issueNumber)) {
+        if (container.isPresent() && isConversationOpen) {
             start(container.get());
             return;
         }
         String imageId = image.readId();
-        if (container.isPresent() && container.get().settingsHash().equals(settings.computeHash(imageId))) {
+        boolean hasCurrentSettings = container.isPresent()
+                && container.get().settingsHash().equals(settings.computeHash(imageId));
+        if (hasCurrentSettings) {
             restart(container.get());
-        } else {
+        }
+        if (!hasCurrentSettings || !hasWritableWorkspace(container.get())) {
             replace(issueNumber, imageId);
         }
+    }
+
+    /** A stop of the worker during the creation leaves a container without a writable workspace, thus without files. */
+    private boolean hasWritableWorkspace(ExistingContainer container) {
+        return new ContainerWorkspace(docker, container.name()).isWritable();
+    }
+
+    /** Gives a shell in the container of the issue, and starts a container that does not run. Empty without one. */
+    Optional<ContainerShell> openShell(int issueNumber) {
+        Optional<ExistingContainer> container = findOwnContainer(issueNumber);
+        container.ifPresent(this::start);
+        return container.map(found -> new ContainerShell(docker, found.name()));
+    }
+
+    /** Ends each process in the container of the issue, when it exists. The files stay. */
+    void endProcesses(int issueNumber) {
+        findOwnContainer(issueNumber).ifPresent(this::restart);
     }
 
     /** Removes the container and the network of the issue, when they exist. The volume of claude stays. */

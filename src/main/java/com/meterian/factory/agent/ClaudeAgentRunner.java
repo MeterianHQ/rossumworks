@@ -69,13 +69,13 @@ public final class ClaudeAgentRunner implements AgentRunner {
     /** The collect comes after the end of the process, also when the session failed or stopped. */
     private SessionReport runInEnvironment(PhaseRequest request, Run run)
             throws AgentException, CredentialMismatchException {
-        environment.prepare(request.workingDirectory());
+        environment.prepare(request.workingDirectory(), request.context());
         try {
             run.attach(startProcess(request));
             return readSession(request, run);
         } finally {
             run.end();
-            environment.collect(request.workingDirectory());
+            environment.collect(request.workingDirectory(), request.context().type());
         }
     }
 

@@ -64,6 +64,7 @@ When a new document needs a new term, add the term to this page first.
 | task | One unit of work that a tool gets, for example an issue, a ticket, a prompt, or a specification. Only [How this factory compares to others](comparison.md) uses it. |
 | text-change state | The state where an issue goes when its text changed. In the default workflow, it is `text-changed`. |
 | transfer | In the isolation mode `container`, the copy of the files of an issue between the worktree and the container of the issue. |
+| transfer marker | A file in the work folder that tells which command changes the files in the container of an issue. The worker deletes it when the files are in the worktree. |
 | type of tool | One of four architectures of the tools that give work to AI coding agents: workflow-driven, swarm-driven, backlog-driven, or specification-driven. Only [How this factory compares to others](comparison.md) uses it. |
 | usage window | A period of time, for example one week, with a limit on the use of the subscription. The worker reads the percent that you used. |
 | work folder | The folder of the worker, in `work-directory` of `worker.yaml`. The default is `~/.rossumworks/<owner>-<name>`. |

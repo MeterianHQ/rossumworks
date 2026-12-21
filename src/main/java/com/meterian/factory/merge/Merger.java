@@ -155,7 +155,7 @@ public final class Merger {
         }
         String headCommit = perform("The read of the head commit", () -> git.headCommit(worktree));
         String treeHash = perform("The read of the tree hash", () -> git.treeHashOf(worktree, headCommit));
-        BuildOutcome outcome = buildRunner.run(worktree, build);
+        BuildOutcome outcome = buildRunner.run(worktree, mergeTargetBranch, build);
         if (outcome.stopped()) {
             return new MergeResult.Postponed(outcome.outputTail());
         }

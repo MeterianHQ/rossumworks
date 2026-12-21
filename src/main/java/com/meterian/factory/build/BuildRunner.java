@@ -1,6 +1,8 @@
 package com.meterian.factory.build;
 
+import com.meterian.factory.environment.CommandContext;
 import com.meterian.factory.environment.CommandInput;
+import com.meterian.factory.environment.CommandType;
 import com.meterian.factory.environment.IssueCommand;
 import com.meterian.factory.environment.IssueEnvironment;
 import java.io.BufferedReader;
@@ -40,15 +42,16 @@ public final class BuildRunner {
         runningBuilds.stopAll();
     }
 
-    public BuildOutcome run(Path worktree, BuildSettings settings) {
+    /** @param targetBranch the target branch of the issue, without the prefix origin/ */
+    public BuildOutcome run(Path worktree, String targetBranch, BuildSettings settings) {
         if (runningBuilds.refusesNewBuilds()) {
             return BuildOutcome.createStopped();
         }
-        environment.prepare(worktree);
+        environment.prepare(worktree, new CommandContext(CommandType.BUILD, targetBranch));
         try {
             return runInEnvironment(worktree, settings);
         } finally {
-            environment.collect(worktree);
+            environment.collect(worktree, CommandType.BUILD);
         }
     }
 
