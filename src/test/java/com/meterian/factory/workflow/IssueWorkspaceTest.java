@@ -58,7 +58,8 @@ class IssueWorkspaceTest {
                 temporaryDirectory.resolve("work"), temporaryDirectory.resolve("gatekeeper.git"),
                 temporaryDirectory.resolve("live"), WorkerLimits.createDefaults(), Map.of(),
                 IsolationMode.SAME_USER, ClaudeSettings.createDefaults(), Optional.empty(),
-                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND);
+                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND,
+                false);
         IssueEnvironment environment = RecordingEnvironment.createSameUser(temporaryDirectory, System.getenv());
         IssueWorkspace workspace = new IssueWorkspace(configuration, git, "main", environment);
         Path mergeWorktree = temporaryDirectory.resolve("work").resolve("issue-2");
@@ -107,7 +108,7 @@ class IssueWorkspaceTest {
                 temporaryDirectory.resolve("work"), temporaryDirectory.resolve("gatekeeper.git"),
                 temporaryDirectory.resolve("live"), WorkerLimits.createDefaults(), Map.of(),
                 IsolationMode.SAME_USER, ClaudeSettings.createDefaults(), Optional.empty(),
-                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND);
+                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND, false);
         Path worktree = temporaryDirectory.resolve("work").resolve("issue-7");
 
         RecordingEnvironment environment = new RecordingEnvironment(

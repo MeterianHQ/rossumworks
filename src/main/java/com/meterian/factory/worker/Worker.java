@@ -120,6 +120,7 @@ public final class Worker {
     private final PollSlotChecks pollSlotChecks = new PollSlotChecks();
     private final WaitingTakeOvers waitingTakeOvers = new WaitingTakeOvers();
     private final StartRefusals startRefusals = new StartRefusals();
+    private final UnassignedIssueNotices unassignedIssueNotices = new UnassignedIssueNotices();
     private volatile boolean credentialMismatchFound;
     private boolean labelsEnsured;
 
@@ -162,8 +163,8 @@ public final class Worker {
     /**
      * Reads the definition of the default branch, then the labeled issues once: block requests, intake, and the
      * start of the issues up to the limit. In a wait for the reset of the GitHub rate limit, the poll sends no
-     * request. A stopped factory starts no issue, and it leaves a new issue untouched, so that another factory can
-     * take it.
+     * request. A stopped factory starts no issue. A stopped factory, and a factory with only-assigned-issues, leave
+     * a new issue without an assignee untouched.
      */
     public void pollOnce() {
         if (isStopped() || rateLimitWait.isWaiting()) {
@@ -180,6 +181,7 @@ public final class Worker {
             cardSlots.forgetAllExcept(labeledNumbers);
             waitingTakeOvers.forgetAllExcept(labeledNumbers);
             startRefusals.forgetAllExcept(labeledNumbers);
+            unassignedIssueNotices.forgetAllExcept(labeledNumbers);
             List<Issue> ownedIssues = claimOwnedIssues(labeledIssues);
             board.recordPoll(ownedIssues);
             Set<Integer> earlierLiveIssues = liveSessionSlots.startPoll();
@@ -454,9 +456,12 @@ public final class Worker {
     }
 
     private Optional<Issue> claimIssue(Issue issue) {
-        if (isNewIssueOfAStoppedFactory(issue)) {
+        if (leavesNewIssuesWithoutAssignee() && isNewIssueWithoutAssignee(issue)) {
+            cardSlots.forget(issue.number());
+            reportMissingAssignee(issue.number());
             return Optional.empty();
         }
+        unassignedIssueNotices.forget(issue.number());
         Ownership ownership = issueClaim.claim(issue);
         if (ownership == Ownership.OWNED) {
             forgetEarlierLoss(issue.number());
@@ -475,13 +480,23 @@ public final class Worker {
         releasedIssues.forgetRelease(issueNumber);
     }
 
-    /**
-     * A stopped factory leaves a new issue untouched, so that another factory can take it. It does not assign
-     * itself to an issue without assignee, unless the factory works on it or has a record on it.
-     */
-    private boolean isNewIssueOfAStoppedFactory(Issue issue) {
-        return factorySwitch.isStopRequested() && issue.assignees().isEmpty() && !isInWork(issue.number())
-                && readRecord(issue.number()).isEmpty();
+    /** Another factory, or a person, can then take the issue. */
+    private boolean leavesNewIssuesWithoutAssignee() {
+        return configuration.onlyAssignedIssues() || factorySwitch.isStopRequested();
+    }
+
+    /** An assignment does not start the work of a stopped factory, so a stopped factory writes no line. */
+    private void reportMissingAssignee(int issueNumber) {
+        if (!factorySwitch.isStopRequested() && unassignedIssueNotices.remember(issueNumber)) {
+            LOGGER.log(System.Logger.Level.INFO, "The issue #{0} has the label factory but no assignee."
+                    + " Assign it to {1} to start the work.", String.valueOf(issueNumber), workerLogin);
+        }
+    }
+
+    /** An issue is not new when the factory works on it, or has a status comment on it. */
+    private boolean isNewIssueWithoutAssignee(Issue issue) {
+        return issue.assignees().isEmpty() && !isInWork(issue.number())
+                && !StatusComment.hasStatusComment(gitHub.comments(issue.number()), workerLogin);
     }
 
     /**

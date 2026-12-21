@@ -3,6 +3,7 @@ repository: octocat/hello-world
 work-directory: /home/user/.rossumworks/work
 gatekeeper-directory: /home/user/.rossumworks/gatekeeper.git
 # live-directory: /path/to/live         # optional, default: <work-directory>/live
+# only-assigned-issues: false           # optional, default: true; false also takes an issue without an assignee
 limits:                 # all keys optional
   parallel-issues: 2
   poll-interval: 60s

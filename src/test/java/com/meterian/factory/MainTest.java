@@ -565,7 +565,7 @@ class MainTest {
                 temporaryDirectory.resolve("gatekeeper.git"), temporaryDirectory.resolve("live"),
                 new WorkerLimits(2, Duration.ofSeconds(60), 0.90), Map.of(), IsolationMode.SAME_USER,
                 ClaudeSettings.createDefaults(),
-                web, FactoryConfiguration.DEFAULT_TERMINAL_COMMAND);
+                web, FactoryConfiguration.DEFAULT_TERMINAL_COMMAND, false);
     }
 
     @Test
