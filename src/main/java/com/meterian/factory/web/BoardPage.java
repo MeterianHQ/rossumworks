@@ -59,7 +59,7 @@ public final class BoardPage {
                 .append("<span class=\"repository\">").append(Html.escape(model.repositoryFullName()))
                 .append("</span></div>");
         appendHealth(html, model);
-        appendFactoryState(html, model.factoryState());
+        appendControls(html, model);
         html.append("</header>");
         model.definitionWarning().ifPresent(warning -> html.append("<p class=\"warning\">")
                 .append(Html.escape(warning)).append("</p>"));
@@ -67,6 +67,8 @@ public final class BoardPage {
             html.append("<p class=\"warning\">The last GitHub check is old.</p>");
         }
         describeFactoryState(model.factoryState())
+                .ifPresent(notice -> html.append("<p class=\"notice\">").append(notice).append("</p>"));
+        describePausedCollection(model)
                 .ifPresent(notice -> html.append("<p class=\"notice\">").append(notice).append("</p>"));
         model.phasesResumeAt().ifPresent(resumesAt -> html.append("<p class=\"notice\">")
                 .append(Html.escape("New phases start again at " + formatTime(resumesAt) + "."))
@@ -91,18 +93,56 @@ public final class BoardPage {
                 .append("</span><span class=\"tile-value\">").append(Html.escape(value)).append("</span></div>");
     }
 
-    /**
-     * The state is the last item of the header, so it shows in the top right corner. The key of the form lets
-     * page.js replace Stop with Start, so that the focus does not go from one action to the other.
-     */
+    /** The state of the factory is the last item of the header, so it shows in the top right corner. */
+    private void appendControls(StringBuilder html, PageModel model) {
+        html.append("<div class=\"controls\">");
+        appendCollection(html, model.collectionPaused());
+        appendFactoryState(html, model.factoryState());
+        html.append("</div>");
+    }
+
+    private void appendCollection(StringBuilder html, boolean paused) {
+        String state = paused ? "off" : "on";
+        html.append("<div class=\"collection collection-").append(state).append("\">")
+                .append("<span class=\"collection-value\">New issues: ").append(paused ? "Off" : "On")
+                .append("</span>");
+        if (paused) {
+            appendControlButton(html, "collection", "resume", "Resume");
+        } else {
+            appendControlButton(html, "collection", "pause", "Pause");
+        }
+        html.append("</div>");
+    }
+
     private void appendFactoryState(StringBuilder html, FactoryState state) {
-        boolean running = state == FactoryState.RUNNING;
-        String action = running ? "stop" : "start";
         html.append("<div class=\"factory-state state-").append(toClassName(state)).append("\">")
-                .append("<span class=\"factory-state-value\">").append(state.displayName()).append("</span>")
-                .append("<form method=\"post\" action=\"/factory/").append(action)
-                .append("\" data-key=\"factory-").append(action).append("\"><button>")
-                .append(running ? "Stop" : "Start").append("</button></form></div>");
+                .append("<span class=\"factory-state-value\">").append(state.displayName()).append("</span>");
+        if (state == FactoryState.RUNNING) {
+            appendControlButton(html, "factory", "stop", "Stop");
+        } else {
+            appendControlButton(html, "factory", "start", "Start");
+        }
+        html.append("</div>");
+    }
+
+    /**
+     * The key of the form lets page.js replace the button with its opposite, for example Stop with Start, so that
+     * the focus does not go from one action to the other.
+     */
+    private void appendControlButton(StringBuilder html, String control, String action, String label) {
+        html.append("<form method=\"post\" action=\"/").append(control).append("/").append(action)
+                .append("\" data-key=\"").append(control).append("-").append(action).append("\"><button>")
+                .append(label).append("</button></form>");
+    }
+
+    /** The cards of a stopped factory do not continue, so the notice does not tell it. */
+    private Optional<String> describePausedCollection(PageModel model) {
+        if (!model.collectionPaused()) {
+            return Optional.empty();
+        }
+        String notice = "The collection of new issues is paused.";
+        return Optional.of(model.factoryState() == FactoryState.RUNNING
+                ? notice + " The cards on the board continue." : notice);
     }
 
     private Optional<String> describeFactoryState(FactoryState state) {

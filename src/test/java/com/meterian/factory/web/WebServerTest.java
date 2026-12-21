@@ -129,7 +129,7 @@ class WebServerTest {
                 new WorkerLimits(3, Duration.ofSeconds(45), 0.90), Map.of(), IsolationMode.SAME_USER,
                 ClaudeSettings.createDefaults(), Optional.empty(), FactoryConfiguration.DEFAULT_TERMINAL_COMMAND, false);
         UsageTracker usage = new UsageTracker(0.90, clock);
-        return new PageModelSource(board, factorySwitch, usage, usage, new ContextTracker(),
+        return new PageModelSource(board, factorySwitch, collectionSwitch, usage, usage, new ContextTracker(),
                 new LiveContextReader(temporaryDirectory.resolve("claude-home")), liveSessions, true, pageRequests,
                 new WorkspaceLayout(workDirectory), configuration,
                 DefinitionLookup.builtInOnly(BuiltInDefinition.load()), Optional::empty, () -> 1, () -> 1, clock);
