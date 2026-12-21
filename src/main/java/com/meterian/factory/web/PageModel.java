@@ -25,6 +25,7 @@ import java.util.stream.Collectors;
  * @param liveModeAvailable false in API key mode: the page then shows no live mode button
  * @param definitionWarning the reason why the definition of the default branch does not load, if it does not
  * @param factoryState      the state of the whole factory: running, stopping, or stopped
+ * @param collectionPaused  true when the owner paused the collection of new issues
  * @param budget            the cost of today and the daily budget, only in API key mode
  * @param columns           the columns of the page: queued, then the columns of the newest good definition
  */
@@ -50,6 +51,7 @@ public record PageModel(
         boolean liveModeAvailable,
         Optional<String> definitionWarning,
         FactoryState factoryState,
+        boolean collectionPaused,
         List<String> columns) {
 
     public PageModel {

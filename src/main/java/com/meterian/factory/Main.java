@@ -8,6 +8,7 @@ import com.meterian.factory.agent.LiveSessions;
 import com.meterian.factory.agent.TmuxLiveSessions;
 import com.meterian.factory.agent.UnavailableLiveSessions;
 import com.meterian.factory.board.BoardState;
+import com.meterian.factory.board.CollectionSwitch;
 import com.meterian.factory.board.FactorySwitch;
 import com.meterian.factory.build.BuildRunner;
 import com.meterian.factory.configuration.ConfigurationException;
@@ -131,8 +132,8 @@ public final class Main {
 
     /** The objects in memory that the worker, the workflow, and the page share. Main makes each one once. */
     record SharedState(BoardState board, ContextTracker contexts, PageRequests pageRequests, UsageTracker usage,
-                       PhaseGuard guard, FactorySwitch factorySwitch, LostIssues lostIssues, WorkerEvents events,
-                       ConsoleLines consoleLines) {
+                       PhaseGuard guard, FactorySwitch factorySwitch, CollectionSwitch collectionSwitch,
+                       LostIssues lostIssues, WorkerEvents events, ConsoleLines consoleLines) {
 
         static SharedState create(FactoryConfiguration configuration) throws StartupException {
             return create(configuration, new SubscriptionProvider());
@@ -150,7 +151,8 @@ public final class Main {
             PhaseGuard guard = createGuard(provider, usage, new CostEvents(eventsFile.file(), events));
             return new SharedState(board, new ContextTracker(),
                     new PageRequests(Clock.systemUTC()), usage, guard,
-                    new FactorySwitch(configuration.workDirectory()), new LostIssues(), events, consoleLines);
+                    new FactorySwitch(configuration.workDirectory()),
+                    new CollectionSwitch(configuration.workDirectory()), new LostIssues(), events, consoleLines);
         }
 
         private static PhaseGuard createGuard(Provider provider, UsageTracker usage, CostEvents costEvents)
@@ -400,7 +402,7 @@ public final class Main {
                 new WorkspaceLayout(configuration.workDirectory()), liveSessions);
         Worker worker = new Worker(configuration, gitHub, workflow, definitions, phaseStopper, shared.pageRequests(),
                 workerLogin, executor, liveSessions, Clock.systemUTC(), shared.board(), shared.factorySwitch(),
-                shared.lostIssues(), shared.events());
+                shared.collectionSwitch(), shared.lostIssues(), shared.events());
         Optional<WebServer> webServer = createWebServer(configuration, shared, liveSessions, provider.hasLiveMode(),
                 createLabelWriter(gitHub),
                 definitions, definitions::warning,
@@ -490,14 +492,15 @@ public final class Main {
                                                Path claudeHome) {
         return configuration.web().map(settings -> new WebServer(settings,
                 createLogin(settings),
-                new PageModelSource(shared.board(), shared.factorySwitch(), shared.usage(), shared.guard(),
+                new PageModelSource(shared.board(), shared.factorySwitch(), shared.collectionSwitch(), shared.usage(),
+                        shared.guard(),
                         shared.contexts(), new LiveContextReader(claudeHome), liveSessions, liveModeAvailable,
                         shared.pageRequests(),
                         new WorkspaceLayout(configuration.workDirectory()), configuration, definitions,
                         definitionWarning, usedSlots, runningWork, Clock.systemUTC()),
                 new BoardPage(ZoneId.systemDefault()), shared.board(),
                 new PageActions(labels, shared.pageRequests(), liveSessions, liveModeAvailable, shared.board(),
-                        shared.factorySwitch(), earlyPollRequest, definitions),
+                        shared.factorySwitch(), shared.collectionSwitch(), earlyPollRequest, definitions),
                 new ConsoleRenderer(shared.consoleLines(), ZoneId.systemDefault(), Clock.systemUTC())));
     }
 
