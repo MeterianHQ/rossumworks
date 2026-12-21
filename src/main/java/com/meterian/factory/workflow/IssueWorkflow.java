@@ -62,6 +62,7 @@ public final class IssueWorkflow {
     private final OwnerApproval ownerApproval;
     private final IssueTextCheck issueTextCheck;
     private final LiveMode liveMode;
+    private final LiveFileCollector liveFileCollector;
     private final LiveRecordPublisher livePublisher;
     private final UnknownSessionCloser unknownSessionCloser;
     private final OnAnyStateMoves onAnyStateMoves;
@@ -116,8 +117,9 @@ public final class IssueWorkflow {
         this.issueTextCheck = new IssueTextCheck(ownerApproval);
         PhaseRunner phaseRunner = new PhaseRunner(agentRunner, guard, contexts, events);
         this.liveMode = new LiveMode(git, gitHub, liveSessions, pageRequests, environment);
-        this.livePublisher = new LiveRecordPublisher(statusPublisher, liveSessions);
-        this.unknownSessionCloser = new UnknownSessionCloser(liveSessions);
+        this.liveFileCollector = new LiveFileCollector(environment);
+        this.livePublisher = new LiveRecordPublisher(statusPublisher, liveSessions, liveFileCollector, layout);
+        this.unknownSessionCloser = new UnknownSessionCloser(liveSessions, liveFileCollector, layout);
         this.onAnyStateMoves = new OnAnyStateMoves(definitions, layout, events, environment.resultFiles());
         ForwardCheckFailure forwardCheckFailure =
                 new ForwardCheckFailure(statusPublisher, retrySettings.forwardChecks(), ownershipGuard);
@@ -461,6 +463,7 @@ public final class IssueWorkflow {
             return record;
         }
         liveSessions.close(record.issueNumber());
+        liveFileCollector.collectAfterTheClose(layout.worktree(record.issueNumber()));
         return record.withoutLive();
     }
 

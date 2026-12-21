@@ -1,9 +1,10 @@
 # The image of the integration tests with a real Docker. The build context is src/test/resources.
 FROM alpine:3.22 AS root-user
-RUN apk add --no-cache bash git
+RUN apk add --no-cache bash git jq tmux
 
 FROM root-user AS normal-user
 COPY --chmod=755 fake-claude.sh /usr/local/bin/claude
+COPY --chmod=755 fake-claude-live.sh /usr/local/bin/claude-live
 COPY stream/ /opt/stream/
 RUN adduser -D factory && mkdir /claude && chown factory:factory /claude
 USER factory

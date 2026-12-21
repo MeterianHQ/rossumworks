@@ -15,10 +15,15 @@ final class LiveRecordPublisher {
 
     private final StatusPublisher statusPublisher;
     private final LiveSessions liveSessions;
+    private final LiveFileCollector fileCollector;
+    private final WorkspaceLayout layout;
 
-    LiveRecordPublisher(StatusPublisher statusPublisher, LiveSessions liveSessions) {
+    LiveRecordPublisher(StatusPublisher statusPublisher, LiveSessions liveSessions, LiveFileCollector fileCollector,
+                        WorkspaceLayout layout) {
         this.statusPublisher = statusPublisher;
         this.liveSessions = liveSessions;
+        this.fileCollector = fileCollector;
+        this.layout = layout;
     }
 
     IssueRecord publish(Issue issue, IssueRecord before, IssueRecord after) {
@@ -47,7 +52,8 @@ final class LiveRecordPublisher {
             return statusPublisher.publish(issue, before, after);
         } catch (RuntimeException exception) {
             if (opensASession(before, after)) {
-                LiveSessionClosing.closeAfterAFailure(liveSessions, after.issueNumber(), exception);
+                LiveSessionClosing.closeAfterAFailure(liveSessions, fileCollector, after.issueNumber(),
+                        layout.worktree(after.issueNumber()), exception);
             }
             throw exception;
         }

@@ -136,7 +136,8 @@ public final class DockerCommand {
         return new ProcessBuilder(createCommand(arguments));
     }
 
-    private List<String> createCommand(List<String> arguments) {
+    /** The program docker with the arguments, for a caller that starts the process. */
+    List<String> createCommand(List<String> arguments) {
         List<String> command = new ArrayList<>(List.of(program));
         command.addAll(arguments);
         return command;

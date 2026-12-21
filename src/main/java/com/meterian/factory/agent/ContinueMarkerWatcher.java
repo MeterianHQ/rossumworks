@@ -1,5 +1,6 @@
 package com.meterian.factory.agent;
 
+import com.meterian.factory.environment.ContinueRequestWatcher;
 import java.io.IOException;
 import java.nio.file.ClosedWatchServiceException;
 import java.nio.file.Path;
@@ -12,7 +13,7 @@ import java.nio.file.WatchService;
  * Tells at once when a continue marker appears in the live folder. The hook of /factory:continue only writes a file,
  * so without this watcher the worker and the page see the request only at the next poll.
  */
-public final class ContinueMarkerWatcher implements AutoCloseable {
+public final class ContinueMarkerWatcher implements ContinueRequestWatcher {
 
     private static final System.Logger LOGGER = System.getLogger(ContinueMarkerWatcher.class.getName());
 
@@ -26,6 +27,7 @@ public final class ContinueMarkerWatcher implements AutoCloseable {
     }
 
     /** The watch is active when this method returns. */
+    @Override
     public void start() throws IOException {
         watchService = liveDirectory.getFileSystem().newWatchService();
         liveDirectory.register(watchService, StandardWatchEventKinds.ENTRY_CREATE);

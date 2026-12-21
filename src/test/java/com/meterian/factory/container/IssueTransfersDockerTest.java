@@ -261,7 +261,7 @@ class IssueTransfersDockerTest {
         assertThat(workFolder.resolve("transfers")).isEmptyDirectory();
     }
 
-    /** These closes make no collect: a block, a failed action, a closed issue, and an unknown session. */
+    /** The owner can end the conversation, and a collect after a close can fail. */
     @Test
     void recoverBringsTheWorkOfALiveConversationThatClosedWithoutACollect() {
         prepare(CommandType.LIVE_CONVERSATION);
