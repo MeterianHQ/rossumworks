@@ -31,7 +31,7 @@ class IssueContainersDockerTest {
     private final RepositoryName repository = new RepositoryName("Tests", UUID.randomUUID().toString());
     private final String namePrefix = "rossumworks-tests-" + repository.name();
     private final String container = namePrefix + "-issue-7";
-    private final String proxy = namePrefix + "-proxy";
+    private String proxy;
     private Path workFolder;
     private Path tools;
     private IssueContainers containers;
@@ -45,6 +45,7 @@ class IssueContainersDockerTest {
     @BeforeEach
     void createWorkFolder() throws IOException {
         workFolder = Files.createDirectory(directory.resolve("work"));
+        proxy = new ContainerNames(repository).nameProxyContainer(workFolder);
         tools = Files.createDirectory(directory.resolve("tools,1"));
         Files.writeString(tools.resolve("tool.txt"), "tool");
         createWorktree(7);
@@ -240,6 +241,29 @@ class IssueContainersDockerTest {
                 .removeWithoutWorktree();
 
         assertThat(listNames("container").lines()).containsExactlyInAnyOrder(container, proxy);
+    }
+
+    /** The proxy of the earlier work folder stays after its last issue. */
+    @Test
+    void theNextWorkFolderOfTheRepositoryRunsAndRemovesItsIssues() throws IOException {
+        containers.prepare(7, false);
+        containers.remove(7);
+        Path nextWorkFolder = Files.createDirectory(directory.resolve("next-work"));
+        String nextProxy = new ContainerNames(repository).nameProxyContainer(nextWorkFolder);
+        IssueContainers nextContainers =
+                new IssueContainers(docker.command(), repository, nextWorkFolder, createSettings("256m"));
+
+        try {
+            nextContainers.prepare(7, false);
+            assertThat(listNames("container").lines()).containsExactlyInAnyOrder(container, proxy, nextProxy);
+
+            nextContainers.remove(7);
+            assertThat(listNames("container").lines()).containsExactlyInAnyOrder(proxy, nextProxy);
+            assertThat(listNames("network")).isEmpty();
+        } finally {
+            docker.run("container", "rm", "--force", container, nextProxy);
+            docker.run("network", "rm", "--force", container);
+        }
     }
 
     private ContainerSettings createSettings(String memory) {

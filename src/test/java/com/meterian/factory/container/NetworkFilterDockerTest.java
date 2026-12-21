@@ -39,8 +39,8 @@ class NetworkFilterDockerTest {
     private final String namePrefix = "rossumworks-tests-" + repository.name();
     private final String container = namePrefix + "-issue-7";
     private final String otherContainer = namePrefix + "-issue-8";
-    private final String proxy = namePrefix + "-proxy";
     private final String server = namePrefix + "-server";
+    private String proxy;
     private Path workFolder;
     private IssueContainers containers;
 
@@ -53,6 +53,7 @@ class NetworkFilterDockerTest {
     @BeforeEach
     void prepareContainer() throws IOException {
         workFolder = Files.createDirectory(directory.resolve("work"));
+        proxy = new ContainerNames(repository).nameProxyContainer(workFolder);
         Files.createDirectory(workFolder.resolve("issue-7"));
         Files.createDirectory(workFolder.resolve("issue-8"));
         containers = createContainers("allowed.test");

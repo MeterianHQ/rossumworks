@@ -49,6 +49,7 @@ class IssueTransfersDockerTest {
     private final AtomicBoolean hasOpenLiveConversation = new AtomicBoolean();
     private final ProcessGit git = ProcessGit.createWithoutSymbolicLinks();
     private Path clone;
+    private String proxy;
     private Path workFolder;
     private Path worktree;
     private IssueTransfers transfers;
@@ -62,6 +63,7 @@ class IssueTransfersDockerTest {
     @BeforeEach
     void createWorktree() throws IOException {
         workFolder = Files.createDirectory(directory.resolve("work"));
+        proxy = new ContainerNames(repository).nameProxyContainer(workFolder);
         clone = createClone(createBare(directory.resolve("origin.git")), workFolder.resolve("repository"));
         commitFile(clone, ".gitignore", "target/\n", "Ignore the build folder");
         run(clone, "push", "-q", "origin", "main");
@@ -74,7 +76,7 @@ class IssueTransfersDockerTest {
     @AfterEach
     void removeEverything() {
         transfers.remove(worktree);
-        docker.run("container", "rm", "--force", namePrefix + "-proxy");
+        docker.run("container", "rm", "--force", proxy);
         docker.run("volume", "rm", "--force", namePrefix + "-claude");
     }
 
@@ -399,7 +401,7 @@ class IssueTransfersDockerTest {
     void recoverBringsTheWorkOfAContainerWithoutItsNetwork() {
         prepare(CommandType.CODING_SESSION);
         execute("echo work > work.txt");
-        docker.run("container", "kill", container, namePrefix + "-proxy");
+        docker.run("container", "kill", container, proxy);
         docker.run("network", "rm", container);
 
         transfers.recover(worktree);

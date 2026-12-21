@@ -17,7 +17,6 @@ class IssueContainersTest {
 
     private static final String NAME = "rossumworks-octocat-hello-issue-7";
     private static final String IMAGE_ID = "sha256:1";
-    private static final String PROXY = "rossumworks-octocat-hello-proxy";
     private static final ContainerSettings SETTINGS =
             new ContainerSettings("my-image:1", "6g", List.of(), List.of(new AllowedHost("repo.example.com")));
 
@@ -26,6 +25,7 @@ class IssueContainersTest {
 
     private FakeDocker docker;
     private Path workFolder;
+    private String proxy;
 
     @BeforeEach
     void createFakeDocker() throws IOException {
@@ -33,6 +33,7 @@ class IssueContainersTest {
         docker.answer("image inspect", IMAGE_ID + "\n");
         docker.answer("container run", "1000\n");
         workFolder = Files.createDirectory(directory.resolve("work"));
+        proxy = new ContainerNames(new RepositoryName("octocat", "hello")).nameProxyContainer(workFolder);
     }
 
     @Test
@@ -60,15 +61,15 @@ class IssueContainersTest {
 
         assertThat(changingCommands())
                 .anyMatch(command -> command.startsWith("image build --quiet --tag " + ProxyImage.name()))
-                .anyMatch(command -> command.startsWith("container run --detach --pull never --name " + PROXY))
-                .last().isEqualTo("network connect --alias factory-proxy " + NAME + " " + PROXY);
+                .anyMatch(command -> command.startsWith("container run --detach --pull never --name " + proxy))
+                .last().isEqualTo("network connect --alias factory-proxy " + NAME + " " + proxy);
     }
 
     @Test
     void theProxyGetsItsLimitsAndTheAllowedHostsButNoLabelOfAnIssue() throws Exception {
         createContainers().startProxy();
 
-        assertThat(changingCommands()).contains("container run --detach --pull never --name " + PROXY
+        assertThat(changingCommands()).contains("container run --detach --pull never --name " + proxy
                 + " --network bridge --init --cap-drop ALL --security-opt no-new-privileges"
                 + " --sysctl net.ipv4.ip_forward=0 --memory 256m --pids-limit 1024"
                 + " --log-driver local --log-opt max-size=10m --label rossumworks.work-folder=" + workFolder
@@ -89,10 +90,10 @@ class IssueContainersTest {
 
     @Test
     void aProxyOfAnotherWorkFolderIsNeverChanged() throws Exception {
-        docker.answer("container ls", String.join("\t", PROXY, "/other/work", "", "running", "bridge") + "\n");
+        docker.answer("container ls", String.join("\t", proxy, "/other/work", "", "running", "bridge") + "\n");
 
         assertThatThrownBy(() -> createContainers().startProxy()).isInstanceOf(DockerException.class)
-                .hasMessage("The container " + PROXY + " belongs to the work folder /other/work.");
+                .hasMessage("The container " + proxy + " belongs to the work folder /other/work.");
         assertThat(changingCommands()).isEmpty();
     }
 
@@ -101,7 +102,7 @@ class IssueContainersTest {
         docker.fail("container exec", "the container is not running");
 
         assertThatThrownBy(() -> createContainers().startProxy()).isInstanceOf(DockerException.class)
-                .hasMessage("The proxy does not start. Read its log with this command: docker logs " + PROXY
+                .hasMessage("The proxy does not start. Read its log with this command: docker logs " + proxy
                         + ". The command docker container exec failed: ` the container is not running `");
     }
 
@@ -109,11 +110,11 @@ class IssueContainersTest {
     @Test
     void theProxyLeavesTheNetworkBeforeItsRemoval() throws Exception {
         docker.answer("container ls",
-                String.join("\t", PROXY, workFolder.toString(), "", "running", "bridge," + NAME) + "\n");
+                String.join("\t", proxy, workFolder.toString(), "", "running", "bridge," + NAME) + "\n");
 
         createContainers().remove(7);
 
-        assertThat(changingCommands()).containsExactly("network disconnect --force " + NAME + " " + PROXY,
+        assertThat(changingCommands()).containsExactly("network disconnect --force " + NAME + " " + proxy,
                 "network rm --force " + NAME);
     }
 

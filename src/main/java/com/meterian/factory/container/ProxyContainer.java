@@ -34,7 +34,7 @@ final class ProxyContainer {
         this.docker = docker;
         this.finder = new ContainerFinder(docker);
         this.image = new ProxyImage(docker);
-        this.name = names.nameProxyContainer();
+        this.name = names.nameProxyContainer(workFolder);
         this.workFolder = workFolder;
         this.allowedHosts = allowedHosts;
     }

@@ -51,6 +51,7 @@ class ContainerEnvironmentDockerTest {
     private final RepositoryName repository = new RepositoryName("Tests", UUID.randomUUID().toString());
     private final String namePrefix = "rossumworks-tests-" + repository.name();
     private final String container = namePrefix + "-issue-7";
+    private String proxy;
     private Path workFolder;
     private Path clone;
     private Path worktree;
@@ -65,6 +66,7 @@ class ContainerEnvironmentDockerTest {
     @BeforeEach
     void createWorktree() throws IOException {
         workFolder = Files.createDirectory(directory.resolve("work"));
+        proxy = new ContainerNames(repository).nameProxyContainer(workFolder);
         clone = createClone(createBare(directory.resolve("origin.git")), workFolder.resolve("repository"));
         worktree = workFolder.resolve("issue-7");
         environment = createEnvironment(docker.command());
@@ -75,7 +77,7 @@ class ContainerEnvironmentDockerTest {
     @AfterEach
     void removeEverything() {
         environment.remove(worktree);
-        docker.run("container", "rm", "--force", namePrefix + "-proxy");
+        docker.run("container", "rm", "--force", proxy);
         docker.run("volume", "rm", "--force", namePrefix + "-claude");
     }
 
@@ -142,7 +144,7 @@ class ContainerEnvironmentDockerTest {
                 "HTTPS_PROXY=http://factory-proxy:8888", "https_proxy=http://factory-proxy:8888",
                 "NO_PROXY=localhost,127.0.0.1,::1", "no_proxy=localhost,127.0.0.1,::1",
                 "FTP_PROXY=", "ftp_proxy=", "ALL_PROXY=", "all_proxy=");
-        assertThat(docker.run("container", "inspect", namePrefix + "-proxy")).doesNotContain("secret");
+        assertThat(docker.run("container", "inspect", proxy)).doesNotContain("secret");
         assertThat(execute("grep -E '^(HOME|CLAUDE_CONFIG_DIR)=' /tmp/environment.txt | sort"))
                 .isEqualTo("CLAUDE_CONFIG_DIR=/claude\nHOME=/home/factory");
     }
