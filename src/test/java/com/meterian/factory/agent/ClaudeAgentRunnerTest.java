@@ -309,6 +309,24 @@ class ClaudeAgentRunnerTest {
         assertThat(environment.steps()).containsExactlyElementsOf(stepsOfOneSession());
     }
 
+    /** The worker sends the stop of a block only one time. The usage of the session still counts. */
+    @Test
+    void aStopDuringTheCollectGivesAStoppedReportWithTheUsageOfTheSession() throws Exception {
+        SessionReport finished = runnerFor("success.jsonl", "", "0").runPhase(requestOf(7));
+        RecordingEnvironment environment = new RecordingEnvironment(createEnvironment(System.getenv()));
+        ClaudeAgentRunner runner = runnerIn(environment, "success.jsonl");
+        environment.runDuringEachCollect(() -> runner.stopPhase(7));
+
+        SessionReport report = runner.runPhase(requestOf(7));
+
+        assertThat(report.stopped()).isTrue();
+        assertThat(report.success()).isFalse();
+        assertThat(report.usageWindows()).extracting(UsageWindow::utilization).containsExactly(0.37);
+        assertThat(report.contextUsage()).isPresent().isEqualTo(finished.contextUsage());
+        assertThat(report.costUsd()).isEqualTo(finished.costUsd());
+        assertThat(environment.steps()).containsExactlyElementsOf(stepsOfOneSession());
+    }
+
     @Test
     void theFailureOfTheSessionStaysTheFirstExceptionWhenTheCollectAlsoFails() throws Exception {
         RecordingEnvironment environment = new RecordingEnvironment(createEnvironment(System.getenv()));

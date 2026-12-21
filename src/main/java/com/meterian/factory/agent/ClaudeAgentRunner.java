@@ -73,10 +73,19 @@ public final class ClaudeAgentRunner implements AgentRunner {
     private SessionReport runInEnvironment(PhaseRequest request, RunningCommand run)
             throws AgentException, CredentialMismatchException {
         environment.prepare(request.workingDirectory(), request.context());
+        SessionReport report;
         try (run) {
             run.attach(startProcess(request));
-            return readSession(request, run);
+            report = readSession(request, run);
         }
+        // The check after the close: a stop during the collect is not lost.
+        return run.isStopRequested() ? createUnsuccessfulReport(report, true) : report;
+    }
+
+    /** The usage and the cost of the session stay in the report. */
+    private static SessionReport createUnsuccessfulReport(SessionReport report, boolean stopped) {
+        return new SessionReport(false, report.resultText(), report.apiKeySource(),
+                report.contextUsage(), report.usageWindows(), stopped, report.costUsd());
     }
 
     @Override
@@ -175,11 +184,7 @@ public final class ClaudeAgentRunner implements AgentRunner {
             throw new CredentialMismatchException(UNKNOWN_SOURCE_MESSAGE);
         }
         provider.verifyFinishedSession(report);
-        if (run.isStopRequested() || (report.success() && exitCode != 0)) {
-            return new SessionReport(false, report.resultText(), report.apiKeySource(),
-                    report.contextUsage(), report.usageWindows(), run.isStopRequested(), report.costUsd());
-        }
-        return report;
+        return report.success() && exitCode != 0 ? createUnsuccessfulReport(report, false) : report;
     }
 
     private void logStandardError(Process process, int issueNumber) {
