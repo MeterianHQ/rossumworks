@@ -10,6 +10,7 @@ import static com.meterian.factory.testing.TemporaryRepository.run;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meterian.factory.board.BoardState;
+import com.meterian.factory.board.CollectionSwitch;
 import com.meterian.factory.board.FactorySwitch;
 import com.meterian.factory.build.BuildRunner;
 import com.meterian.factory.configuration.ClaudeSettings;
@@ -197,8 +198,8 @@ class GitHubRequestBudgetTest {
         ExecutorService executor = Executors.newFixedThreadPool(1);
         PhaseStopper phaseStopper = new PhaseStopper(agent, buildRunner, layout, liveSessions);
         return new Worker(configuration, gitHub, workflow, versions, phaseStopper, pageRequests, WORKER_LOGIN,
-                executor, liveSessions, clock, board, new FactorySwitch(temporaryDirectory.resolve("work")), lostIssues,
-                CollectedEvents.discarded());
+                executor, liveSessions, clock, board, new FactorySwitch(temporaryDirectory.resolve("work")),
+                new CollectionSwitch(temporaryDirectory.resolve("work")), lostIssues, CollectedEvents.discarded());
     }
 
     private Optional<IssueRecord> readRecord() {
@@ -598,6 +599,16 @@ class GitHubRequestBudgetTest {
     void aStoppedFactoryWritesNoLineAboutTheAssignee() {
         worker = createWorker(new FakeAgentRunner(), mainFileFor(BUILD_COMMAND), true);
         new FactorySwitch(temporaryDirectory.resolve("work")).requestStop();
+        worker = createWorker(new FakeAgentRunner(), mainFileFor(BUILD_COMMAND), true);
+
+        worker.pollOnce();
+
+        assertThat(countNoAssigneeLines()).isZero();
+    }
+
+    @Test
+    void aPausedCollectionWritesNoLineAboutTheAssignee() {
+        new CollectionSwitch(temporaryDirectory.resolve("work")).pause();
         worker = createWorker(new FakeAgentRunner(), mainFileFor(BUILD_COMMAND), true);
 
         worker.pollOnce();

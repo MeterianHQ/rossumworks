@@ -15,6 +15,7 @@ import com.meterian.factory.agent.PhaseRequest;
 import com.meterian.factory.board.BoardState;
 import com.meterian.factory.board.BoardUpdates;
 import com.meterian.factory.board.IssueCard;
+import com.meterian.factory.board.CollectionSwitch;
 import com.meterian.factory.board.FactorySwitch;
 import com.meterian.factory.build.BuildRunner;
 import com.meterian.factory.configuration.ClaudeSettings;
@@ -122,6 +123,7 @@ class WorkerTest {
     Path temporaryDirectory;
 
     private FactorySwitch factorySwitch;
+    private CollectionSwitch collectionSwitch;
 
     private final PageRequests pageRequests = new PageRequests(Clock.systemUTC());
     private final MutableClock clock = new MutableClock(Instant.parse("2026-11-01T09:00:00Z"));
@@ -169,6 +171,13 @@ class WorkerTest {
             factorySwitch = new FactorySwitch(temporaryDirectory.resolve("work"));
         }
         return factorySwitch;
+    }
+
+    private CollectionSwitch collectionSwitch() {
+        if (collectionSwitch == null) {
+            collectionSwitch = new CollectionSwitch(temporaryDirectory.resolve("work"));
+        }
+        return collectionSwitch;
     }
 
     private void addLabeledIssue(int number) {
@@ -232,7 +241,7 @@ class WorkerTest {
         PhaseStopper phaseStopper = new PhaseStopper(agent, buildRunner,
                 new WorkspaceLayout(configuration.workDirectory()), liveSessions);
         return new Worker(configuration, gitHub, workflow, versions, phaseStopper, pageRequests, WORKER_LOGIN,
-                executor, liveSessions, Clock.systemUTC(), board, factorySwitch(), lostIssues,
+                executor, liveSessions, Clock.systemUTC(), board, factorySwitch(), collectionSwitch(), lostIssues,
                 events.workerEvents());
     }
 
@@ -597,6 +606,127 @@ class WorkerTest {
         worker.pollOnce();
         waitUntil(() -> !agent.requests().isEmpty());
         waitForTheLoops();
+    }
+
+    @Test
+    void aPausedCollectionLeavesANewIssueUntouched() {
+        FakeAgentRunner agent = new FakeAgentRunner();
+        Worker worker = createWorker(agent, 2);
+        collectionSwitch().pause();
+
+        worker.pollOnce();
+
+        assertThatTheIssueIsUntouched();
+        assertThat(gitHub.assigneesOf(ISSUE)).isEmpty();
+        assertThat(agent.requests()).isEmpty();
+    }
+
+    @Test
+    void aPausedCollectionLeavesANewIssueThatAPersonAssignsToTheWorker() {
+        gitHub.assignBy(ISSUE, WORKER_LOGIN);
+        FakeAgentRunner agent = new FakeAgentRunner();
+        Worker worker = createWorker(agent, 2);
+        collectionSwitch().pause();
+
+        worker.pollOnce();
+
+        assertThatTheIssueIsUntouched();
+        assertThat(gitHub.assigneesOf(ISSUE)).containsExactly(WORKER_LOGIN);
+        assertThat(agent.requests()).isEmpty();
+    }
+
+    @Test
+    void aPausedCollectionDoesNotTakeOverAnIssueOfAnEarlierOwner() {
+        recordAnEarlierAssignmentOfAlice();
+        addRecordOfAlice(RecordStates.move(RecordStates.queued(ISSUE), "review"));
+        gitHub.assignBy(ISSUE, WORKER_LOGIN);
+        Worker worker = createWorker(new FakeAgentRunner(), 0);
+        collectionSwitch().pause();
+
+        worker.pollOnce();
+
+        assertThat(readRecord(ISSUE)).isEmpty();
+        assertThat(statusComments(ISSUE)).hasSize(1);
+    }
+
+    @Test
+    void aQueuedCardStartsWhileTheCollectionIsPaused() throws InterruptedException {
+        createWorker(new FakeAgentRunner(), 0).pollOnce();
+        assertThat(readRecord(ISSUE).orElseThrow().column()).isEqualTo("queued");
+        addLabeledIssue(OTHER_ISSUE);
+        FakeAgentRunner agent = new FakeAgentRunner().thenChangeNothing();
+        Worker worker = createWorker(agent, 2);
+        collectionSwitch().pause();
+
+        worker.pollOnce();
+        waitUntil(() -> !agent.requests().isEmpty());
+        waitForTheLoops();
+
+        assertThat(agent.requests()).extracting(PhaseRequest::issueNumber).containsOnly(ISSUE);
+        assertThat(readRecord(OTHER_ISSUE)).isEmpty();
+    }
+
+    @Test
+    void aStartedCardContinuesWhileTheCollectionIsPaused() throws InterruptedException {
+        createWorker(new FakeAgentRunner(), 0).pollOnce();
+        IssueRecord started = RecordStates.move(readRecord(ISSUE).orElseThrow().withAgentSessionStarted(),
+                "implement");
+        gitHub.editComment(started.statusCommentId().orElseThrow(),
+                StatusComment.render(started, LIMITS, RecordStates.REVIEW_NAMES));
+        FakeAgentRunner agent = new FakeAgentRunner().thenChangeNothing();
+        Worker worker = createWorker(agent, 2);
+        collectionSwitch().pause();
+
+        worker.pollOnce();
+        waitUntil(() -> !agent.requests().isEmpty());
+        waitForTheLoops();
+
+        assertThat(agent.requests()).extracting(PhaseRequest::issueNumber).containsOnly(ISSUE);
+    }
+
+    @Test
+    void theWorkerCollectsTheIssueAtTheFirstPollAfterTheResume() {
+        Worker worker = createWorker(new FakeAgentRunner(), 0);
+        collectionSwitch().pause();
+        worker.pollOnce();
+
+        collectionSwitch().resume();
+        worker.pollOnce();
+
+        assertThat(readRecord(ISSUE)).isPresent();
+        assertThat(findCard(board, ISSUE)).isPresent();
+    }
+
+    @Test
+    void aStartOfTheFactoryDoesNotResumeTheCollection() {
+        Worker worker = createWorker(new FakeAgentRunner(), 0);
+        collectionSwitch().pause();
+        factorySwitch().requestStop();
+        worker.pollOnce();
+
+        factorySwitch().start();
+        worker.pollOnce();
+
+        assertThatTheIssueIsUntouched();
+    }
+
+    @Test
+    void aResumeOfTheCollectionDoesNotStartTheFactory() {
+        Worker worker = createWorker(new FakeAgentRunner(), 0);
+        collectionSwitch().pause();
+        factorySwitch().requestStop();
+        worker.pollOnce();
+
+        collectionSwitch().resume();
+        worker.pollOnce();
+
+        assertThatTheIssueIsUntouched();
+    }
+
+    private void assertThatTheIssueIsUntouched() {
+        assertThat(gitHub.commentsOf(ISSUE)).isEmpty();
+        assertThat(gitHub.columnOf(ISSUE)).isEmpty();
+        assertThat(findCard(board, ISSUE)).isEmpty();
     }
 
     @Test
