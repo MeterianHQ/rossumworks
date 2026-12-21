@@ -3,7 +3,10 @@ package com.meterian.factory.worker;
 import java.util.HashSet;
 import java.util.Set;
 
-/** The issues with a log line about their missing assignee, so that each poll does not write the line again. */
+/**
+ * The issues with a log line about their missing assignee, so that each poll does not write the line again. Only the
+ * poll thread uses this class.
+ */
 final class UnassignedIssueNotices {
 
     private final Set<Integer> issuesWithNotice = new HashSet<>();

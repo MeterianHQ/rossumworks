@@ -123,7 +123,7 @@ The comments of the worker mention nobody.
 
 - When the token belongs to you, GitHub sends you no notification for these comments.
 - With a separate GitHub account for the worker, you get a notification only for the issues that you watch.
-  Assign the issues to the account of the worker, or to nobody.
+  Assign the issues to the account of the worker.
 
 ## The language of the agents
 

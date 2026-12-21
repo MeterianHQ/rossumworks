@@ -455,6 +455,7 @@ public final class Worker {
 
     private Optional<Issue> claimIssue(Issue issue) {
         if (leavesNewIssuesWithoutAssignee() && isNewIssueWithoutAssignee(issue)) {
+            cardSlots.forget(issue.number());
             reportMissingAssignee(issue.number());
             return Optional.empty();
         }

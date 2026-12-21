@@ -48,7 +48,8 @@ class ConfigurationReportTest {
         FactoryConfiguration configuration = new FactoryConfiguration(REPOSITORY, DEFAULTS.workDirectory(),
                 DEFAULTS.gatekeeperDirectory(), DEFAULTS.liveDirectory(), DEFAULTS.limits(),
                 Map.of("JAVA_HOME", "/secret/path"), DEFAULTS.isolationMode(), DEFAULTS.claude(),
-                Optional.of(new WebSettings("127.0.0.1", 8090, Optional.of(hash))), DEFAULTS.terminalCommand(), DEFAULTS.onlyAssignedIssues());
+                Optional.of(new WebSettings("127.0.0.1", 8090, Optional.of(hash))), DEFAULTS.terminalCommand(),
+                DEFAULTS.onlyAssignedIssues());
 
         String text = String.join("\n", ConfigurationReport.describe(configuration, Set.of("web", "web.password-hash", "build", "build.environment")));
 
@@ -62,7 +63,8 @@ class ConfigurationReportTest {
     void tellsWhenThereIsNoPage() {
         FactoryConfiguration configuration = new FactoryConfiguration(REPOSITORY, DEFAULTS.workDirectory(),
                 DEFAULTS.gatekeeperDirectory(), DEFAULTS.liveDirectory(), DEFAULTS.limits(), Map.of(),
-                DEFAULTS.isolationMode(), DEFAULTS.claude(), Optional.empty(), DEFAULTS.terminalCommand(), DEFAULTS.onlyAssignedIssues());
+                DEFAULTS.isolationMode(), DEFAULTS.claude(), Optional.empty(), DEFAULTS.terminalCommand(),
+                DEFAULTS.onlyAssignedIssues());
 
         assertThat(ConfigurationReport.describe(configuration, Set.of())).contains("  web: no web page (default)");
     }

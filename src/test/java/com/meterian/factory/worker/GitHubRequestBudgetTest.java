@@ -582,6 +582,19 @@ class GitHubRequestBudgetTest {
     }
 
     @Test
+    void anIssueThatGetsTheLabelAgainGetsTheLogLineAgain() {
+        worker = createWorker(new FakeAgentRunner(), mainFileFor(BUILD_COMMAND), true);
+        worker.pollOnce();
+        fakeGitHub.removeLabel(ISSUE, "factory");
+        worker.pollOnce();
+        fakeGitHub.addLabel(ISSUE, "factory");
+
+        worker.pollOnce();
+
+        assertThat(countNoAssigneeLines()).isEqualTo(2);
+    }
+
+    @Test
     void aStoppedFactoryWritesNoLineAboutTheAssignee() {
         worker = createWorker(new FakeAgentRunner(), mainFileFor(BUILD_COMMAND), true);
         new FactorySwitch(temporaryDirectory.resolve("work")).requestStop();

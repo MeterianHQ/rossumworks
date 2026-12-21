@@ -2875,6 +2875,45 @@ class WorkerTest {
     }
 
     @Test
+    void anIssueThatBecomesNewAgainFreesItsSlot() throws InterruptedException {
+        runToTheMergeApproval();
+        Worker worker = createWorkerForAssignedIssues();
+        worker.pollOnce();
+        assertThat(worker.countUsedSlots()).isEqualTo(1);
+        gitHub.deleteCommentsOf(ISSUE);
+        gitHub.unassign(ISSUE, WORKER_LOGIN);
+
+        worker.pollOnce();
+
+        assertThat(worker.countUsedSlots()).isZero();
+        assertThat(findCard(board, ISSUE)).isEmpty();
+    }
+
+    @Test
+    void leavesAnUnassignedIssueWhenItsCommentsCannotBeRead() {
+        gitHub.failTheCommentsOf(ISSUE);
+        Worker worker = createWorkerForAssignedIssues();
+
+        worker.pollOnce();
+
+        assertThat(gitHub.assigneesOf(ISSUE)).isEmpty();
+        assertThat(findCard(board, ISSUE)).isEmpty();
+    }
+
+    @Test
+    void leavesTheRequestLabelsOfANewIssueWithoutAssignee() {
+        gitHub.addLabel(ISSUE, BLOCK_LABEL);
+        gitHub.addLabel(ISSUE, ENTER_LABEL);
+        Worker worker = createWorkerForAssignedIssues();
+
+        worker.pollOnce();
+
+        assertThat(gitHub.labelsOf(ISSUE)).contains(BLOCK_LABEL, ENTER_LABEL);
+        assertThat(gitHub.commentsOf(ISSUE)).isEmpty();
+        assertThat(gitHub.assigneesOf(ISSUE)).isEmpty();
+    }
+
+    @Test
     void aStoppedFactoryDoesNotAssignANewIssue() {
         Worker worker = createWorker(new FakeAgentRunner(), 0);
         factorySwitch().requestStop();

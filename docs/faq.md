@@ -158,11 +158,11 @@ To select the factory, assign the issue to the account of that factory before yo
 
 ### Is there a first gate where we discuss how to do the issue, when it is not simple?
 
-The default workflow has no separate step for a discussion before the work starts. The label `factory` is the
-gate. You have three ways to discuss the issue:
+The default workflow has no separate step for a discussion before the work starts. The assignment
+and the label `factory` are the gate. You have three ways to discuss the issue:
 
-- **Before the label.** Discuss the issue on GitHub. Then write the decisions in the text of the issue, and add
-  the label `factory`. The agent reads only the title and the text of the issue. It does not read the comments.
+- **Before the label.** Discuss the issue on GitHub. Then write the decisions in the text of the issue. Assign
+  the issue to the account of the token, and add the label `factory`. The agent reads only the title and the text of the issue. It does not read the comments.
 - **When the agent has a question.** The agent writes a short plan first. When a question changes what it
   builds, the agent stops and asks you. In the default workflow, the issue then goes to the live mode, and you
   answer in a live conversation.
