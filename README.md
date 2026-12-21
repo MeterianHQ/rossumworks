@@ -110,10 +110,11 @@ Done. Each issue of the factory is a card that moves from column to column. The 
 approve the merge, block the issue, or talk to its agent. Only the subscription has the live mode, so with an
 API key you cannot talk to the agent.
 
-To give the factory an issue, assign the issue to the account of the token on GitHub, and add the label
+To give the factory an issue, assign the issue to the GitHub account of the token, and add the label
 `factory`. At its next poll, the worker takes the issue, and its card shows in Queued. When the work is done,
 the issue has a pull request with the change. You can give the factory as many issues as you want. By default,
-the worker works on two issues at the same time, and the others wait in Queued. See [Configuration](docs/configuration.md).
+the worker works on two issues at the same time, and the others wait in Queued. See
+[Configuration](docs/configuration.md).
 
 [Getting started](docs/getting-started.md) gives the full procedure and the parameters of `create`.
 [Web page](docs/web-page.md) tells all about the board and its buttons.

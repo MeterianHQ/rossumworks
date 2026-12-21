@@ -201,16 +201,28 @@ class FakeElement extends FakeNode {
         this.ownerDocument.focusedElement = this;
     }
 
-    // Each child of a list of cards has the height CARD_HEIGHT. Every other element starts at the top.
+    // Each child of a scroll list has the height CARD_HEIGHT. Every other element starts at the top.
     getBoundingClientRect() {
         const parent = this.parentNode;
-        if (parent === null || !parent.classList || !parent.classList.contains("cards")) {
+        if (parent === null || !parent.classList || !isScrollList(parent)) {
             return { top: 0, bottom: LIST_HEIGHT };
         }
         const top = parent.getBoundingClientRect().top + parent.children.indexOf(this) * CARD_HEIGHT
                 - parent.scrollTop;
         return { top, bottom: top + CARD_HEIGHT };
     }
+
+    get scrollHeight() {
+        return this.children.length * CARD_HEIGHT;
+    }
+
+    get clientHeight() {
+        return LIST_HEIGHT;
+    }
+}
+
+function isScrollList(element) {
+    return element.classList.contains("cards") || element.classList.contains("console-lines");
 }
 
 class FakeTemplate extends FakeElement {
@@ -311,4 +323,4 @@ function decodeEntities(text) {
     return text.replace(/&amp;|&quot;|&lt;|&gt;|&#39;/g, (entity) => ENTITIES[entity]);
 }
 
-module.exports = { FakeDocument, ELEMENT_NODE, TEXT_NODE, CARD_HEIGHT };
+module.exports = { FakeDocument, ELEMENT_NODE, TEXT_NODE, CARD_HEIGHT, LIST_HEIGHT };

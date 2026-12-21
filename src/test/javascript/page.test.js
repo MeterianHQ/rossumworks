@@ -5,7 +5,7 @@ const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { FakeDocument, ELEMENT_NODE, TEXT_NODE, CARD_HEIGHT } = require("./fake-dom.js");
+const { FakeDocument, ELEMENT_NODE, TEXT_NODE, CARD_HEIGHT, LIST_HEIGHT } = require("./fake-dom.js");
 
 const PAGE_SCRIPT = path.join(__dirname, "..", "..", "main", "resources", "web", "page.js");
 
@@ -56,14 +56,15 @@ function renderCards(issueNumbers, title) {
     return issueNumbers.map((issueNumber) => renderCard(issueNumber, title || "Title"));
 }
 
-/** Loads page.js in a page that shows the board, with a fake fetch and a fake event stream. */
-function openPage(boardHtml) {
+/** Loads page.js in a page that shows the board, with a fake fetch, event stream, and session storage. */
+function openPage(boardHtml, storedValues) {
     const document = new FakeDocument();
     const board = document.createElement("div");
     board.setAttribute("id", "board");
     board.innerHTML = boardHtml;
     document.body.appendChild(board);
-    const page = { document, board, serverHtml: boardHtml, eventSources: [] };
+    const page = { document, board, serverHtml: boardHtml, consoleHtml: renderConsoleLines([]), eventSources: [],
+        requests: [], storedValues: storedValues || new Map() };
     class FakeEventSource {
         constructor() {
             this.listeners = {};
@@ -76,21 +77,71 @@ function openPage(boardHtml) {
         }
     }
     FakeEventSource.CLOSED = 2;
-    const fetch = () => Promise.resolve({
-        status: 200,
-        ok: true,
-        text: () => Promise.resolve(page.serverHtml),
-    });
+    const fetch = (address) => {
+        page.requests.push(address);
+        return Promise.resolve({
+            status: 200,
+            ok: true,
+            text: () => Promise.resolve(address === "/console" ? page.consoleHtml : page.serverHtml),
+        });
+    };
     const window = {
         addEventListener() {},
         setTimeout() {},
         confirm: () => true,
         location: { reload() {} },
+        sessionStorage: {
+            getItem: (name) => page.storedValues.has(name) ? page.storedValues.get(name) : null,
+            setItem: (name, value) => page.storedValues.set(name, value),
+            removeItem: (name) => page.storedValues.delete(name),
+        },
     };
     const context = vm.createContext({ document, window, fetch, EventSource: FakeEventSource,
         Node: { ELEMENT_NODE, TEXT_NODE } });
     vm.runInContext(fs.readFileSync(PAGE_SCRIPT, "utf8"), context);
     return page;
+}
+
+function renderConsoleLines(numbers) {
+    if (numbers.length === 0) {
+        return "<p class=\"empty\">No events yet</p>";
+    }
+    return "<ol class=\"console-lines\">" + numbers.map((number) => "<li class=\"console-line\" data-key=\"" + number
+            + "\">Line " + number + "</li>").join("") + "</ol>";
+}
+
+const BOARD_WITH_CONSOLE = "<header class=\"topbar\"><button type=\"button\" id=\"console-button\" "
+        + "aria-expanded=\"false\">Console</button></header><div class=\"workspace\"><main class=\"columns\"></main>"
+        + "<aside id=\"console\" data-keep=\"\"><button type=\"button\" id=\"console-close\">x</button>"
+        + "<div id=\"console-content\"></div></aside></div>";
+
+function waitForAnswers() {
+    return new Promise((resolve) => setImmediate(resolve));
+}
+
+async function click(page, id) {
+    page.document.dispatch("click", page.document.getElementById(id));
+    await waitForAnswers();
+}
+
+async function openPageWithOpenConsole(numbers) {
+    const page = openPage(BOARD_WITH_CONSOLE);
+    page.consoleHtml = renderConsoleLines(numbers);
+    await click(page, "console-button");
+    return page;
+}
+
+async function sendConsoleLines(page, numbers) {
+    page.consoleHtml = renderConsoleLines(numbers);
+    await sendBoardEvent(page, BOARD_WITH_CONSOLE);
+}
+
+function isConsoleOpen(page) {
+    return page.document.body.classList.contains("console-open");
+}
+
+function findConsoleList(page) {
+    return page.board.querySelector("ol.console-lines");
 }
 
 /** The server sends the event "board", and the page fetches the new board. */
@@ -360,6 +411,81 @@ test("the board after the update has the HTML of the server", async () => {
     await sendBoardEvent(page, newHtml);
 
     assert.strictEqual(serialize(page.board), serialize(openPage(newHtml).board));
+});
+
+test("the console is closed at first, and the page does not read its lines", async () => {
+    const page = openPage(BOARD_WITH_CONSOLE);
+
+    await sendBoardEvent(page, BOARD_WITH_CONSOLE);
+
+    assert.ok(!isConsoleOpen(page));
+    assert.deepStrictEqual(page.requests, ["/board"]);
+});
+
+test("the button opens the console with its lines, and closes it", async () => {
+    const page = await openPageWithOpenConsole([1, 2]);
+    const button = page.document.getElementById("console-button");
+
+    assert.ok(isConsoleOpen(page));
+    assert.strictEqual(button.getAttribute("aria-expanded"), "true");
+    assert.match(findConsoleList(page).textContent, /Line 1Line 2/);
+
+    await click(page, "console-button");
+
+    assert.ok(!isConsoleOpen(page));
+    assert.strictEqual(button.getAttribute("aria-expanded"), "false");
+});
+
+test("the button in the panel closes the console and gives the focus back", async () => {
+    const page = await openPageWithOpenConsole([1]);
+
+    await click(page, "console-close");
+
+    assert.ok(!isConsoleOpen(page));
+    assertSameNode(page.document.activeElement, page.document.getElementById("console-button"), "The focus");
+});
+
+test("a reload of the tab keeps the console open, and a new tab does not", async () => {
+    const page = await openPageWithOpenConsole([1]);
+
+    assert.ok(isConsoleOpen(openPage(BOARD_WITH_CONSOLE, page.storedValues)));
+    assert.ok(!isConsoleOpen(openPage(BOARD_WITH_CONSOLE)));
+
+    await click(page, "console-button");
+
+    assert.ok(!isConsoleOpen(openPage(BOARD_WITH_CONSOLE, page.storedValues)));
+});
+
+test("an update of the board keeps the console open and its lines", async () => {
+    const page = await openPageWithOpenConsole([1, 2]);
+    const list = findConsoleList(page);
+
+    await sendConsoleLines(page, [1, 2, 3]);
+
+    assert.ok(isConsoleOpen(page));
+    assert.strictEqual(page.document.getElementById("console-button").getAttribute("aria-expanded"), "true");
+    assertSameNode(findConsoleList(page), list, "The list");
+    assert.strictEqual(list.children.length, 3);
+});
+
+test("the console follows the new lines when its end is in view", async () => {
+    const page = await openPageWithOpenConsole([1, 2, 3, 4, 5]);
+    const list = findConsoleList(page);
+    list.scrollTop = 5 * CARD_HEIGHT - LIST_HEIGHT;
+
+    await sendConsoleLines(page, [1, 2, 3, 4, 5, 6]);
+
+    assert.strictEqual(list.scrollTop, 6 * CARD_HEIGHT);
+});
+
+test("the console does not move when the user reads the older lines", async () => {
+    const page = await openPageWithOpenConsole([1, 2, 3, 4, 5, 6]);
+    const list = findConsoleList(page);
+    list.scrollTop = 150;
+
+    await sendConsoleLines(page, [2, 3, 4, 5, 6, 7]);
+
+    assert.strictEqual(list.scrollTop, 150 - CARD_HEIGHT);
 });
 
 function serialize(node) {

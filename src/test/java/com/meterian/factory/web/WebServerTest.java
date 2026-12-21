@@ -15,6 +15,7 @@ import com.meterian.factory.configuration.WorkerLimits;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.BuiltInDefinition;
 import com.meterian.factory.configuration.WebSettings;
+import com.meterian.factory.events.ConsoleLines;
 import com.meterian.factory.github.GitHubException;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.state.IssueRecord;
@@ -78,6 +79,7 @@ class WebServerTest {
 
     private final MutableClock clock = new MutableClock(NOW);
     private final BoardState board = new BoardState(clock);
+    private final ConsoleLines consoleLines = new ConsoleLines();
     private final FakeLiveSessions liveSessions = new FakeLiveSessions();
     private final PageRequests pageRequests = new PageRequests(clock);
     private final List<LabelCall> labelCalls = new CopyOnWriteArrayList<>();
@@ -98,7 +100,8 @@ class WebServerTest {
         PageActions actions = createPageActions();
         WebSettings settings = new WebSettings("127.0.0.1", 0, Optional.of(PasswordHash.create(PASSWORD.toCharArray(),
                 FAST_ITERATIONS)));
-        server = new WebServer(settings, login, createModelSource(), new BoardPage(ZoneOffset.UTC), board, actions);
+        server = new WebServer(settings, login, createModelSource(), new BoardPage(ZoneOffset.UTC), board, actions,
+                new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock));
         server.start();
     }
 
@@ -296,7 +299,7 @@ class WebServerTest {
         server.stop();
         WebSettings settings = new WebSettings("127.0.0.1", 0, Optional.empty());
         server = new WebServer(settings, new NoPasswordLogin(), createModelSource(), new BoardPage(ZoneOffset.UTC),
-                board, createPageActions());
+                board, createPageActions(), new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock));
         server.start();
     }
 
@@ -959,5 +962,31 @@ class WebServerTest {
         assertThat(answer.statusCode()).isEqualTo(200);
         assertThat(answer.headers().firstValue("Content-Type")).hasValueSatisfying(
                 value -> assertThat(value).startsWith("text/javascript"));
+    }
+
+    @Test
+    void theConsoleGivesTheLogEvents() {
+        consoleLines.append("{\"time\":\"2026-11-02T09:00:00Z\",\"type\":\"blocked\",\"issue\":12,"
+                + "\"reason\":\"No build\"}");
+
+        HttpResponse<String> console = get("/console", logIn());
+
+        assertThat(console.statusCode()).isEqualTo(200);
+        assertThat(console.body()).contains("Blocked: No build").doesNotContain("<html");
+        assertThat(console.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(console.headers().firstValue("Content-Security-Policy")).contains(EXPECTED_POLICY);
+    }
+
+    @Test
+    void theConsoleNeedsTheLogin() {
+        assertThat(get("/console", Optional.empty()).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void theConsoleAcceptsOnlyGetOnItsAddress() {
+        Optional<String> cookie = logIn();
+
+        assertThat(post("/console", cookie, sameOrigin()).statusCode()).isEqualTo(405);
+        assertThat(get("/console/other", cookie).statusCode()).isEqualTo(404);
     }
 }

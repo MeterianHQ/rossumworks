@@ -721,7 +721,7 @@ class BoardPageTest {
     void theCollectionShowsItsStateAndAPauseButtonBeforeTheFactoryState() {
         String html = page.renderBoard(model(List.of()));
 
-        assertThat(html).contains("<div class=\"controls\"><div class=\"collection collection-on\">"
+        assertThat(html).contains("<div class=\"collection collection-on\">"
                 + "<span class=\"collection-value\">New issues: On</span>"
                 + "<form method=\"post\" action=\"/collection/pause\" data-key=\"collection-pause\">"
                 + "<button>Pause</button></form></div><div class=\"factory-state");
@@ -923,5 +923,18 @@ class BoardPageTest {
         assertThat(html).contains("<link rel=\"stylesheet\" href=\"/page.css\">");
         assertThat(html).contains("<script src=\"/page.js\" defer></script>");
         assertThat(html).doesNotContain("style=").doesNotContain("<style");
+    }
+
+    @Test
+    void theBoardHasTheConsoleButtonAndAnEmptyPanel() {
+        String html = page.renderBoard(model(List.of()));
+
+        assertThat(html).contains("<div class=\"controls\"><button type=\"button\" id=\"console-button\" "
+                        + "class=\"console-button\" "
+                        + "aria-expanded=\"false\" aria-controls=\"console\">Console</button>"
+                        + "<div class=\"collection collection-on")
+                .contains("<div class=\"workspace\"><main class=\"columns\">")
+                .contains("<div id=\"console-content\" class=\"console-content\"></div></aside></div>")
+                .contains("data-keep");
     }
 }
