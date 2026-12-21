@@ -27,8 +27,9 @@ elif [ "$1 $2" = "release create" ]; then
     done
 elif [ "$1 $2" = "api repos/owner/rossumworks/git/ref/tags/canary" ]; then
     case "$FAKE_TAG" in
-        absent) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
-        broken) echo "gh: Server Error (HTTP 500)" >&2; exit 1 ;;
+        # The real gh also writes the error body on stdout when --jq is given.
+        absent) echo '{"message":"Not Found","status":"404"}'; echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+        broken) echo '{"message":"Server Error","status":"500"}'; echo "gh: Server Error (HTTP 500)" >&2; exit 1 ;;
         *) echo "$FAKE_TAG" ;;
     esac
 elif [[ "$1 $2" == "api repos/owner/rossumworks/compare/"* ]]; then
