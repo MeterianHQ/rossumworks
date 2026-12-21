@@ -65,6 +65,7 @@ The header shows the health of the worker:
 - With the subscription, each usage window with its percent. The tooltip tells the time of the value.
   A phone shows no tooltip.
 - With an API key, the cost of today against the daily budget. See [Providers](providers.md).
+- The two controls: the [collection](glossary.md) of new issues, and the state of the factory.
 
 When `.factory` of your default branch does not load, a warning line at the top of the board gives the reason.
 
@@ -79,6 +80,7 @@ version goes to an extra column at the end. The column of the
 state with the action `finish` keeps the 20 newest cards. In the default workflow, it is Done.
 
 On a narrow screen, the columns go one under the other, and "Waits for you" is at the top.
+The two controls of the header then have their own row, with large buttons.
 
 ### The cards
 
@@ -181,7 +183,8 @@ While the factory is stopping or stopped:
 - The worker does not touch a new issue with the label `factory` and no assignee. It does not assign the issue, writes no
   status comment, and shows no card. Thus another factory can take the issue. After **Start**, the worker takes the
   issue only when a person assigns it to the account of the token. With `only-assigned-issues: false`, the worker takes
-  it at the first poll after **Start**, if no other factory took it first.
+  it at the first poll after **Start**, if no other factory took it first. If the collection is paused, the worker
+  takes no new issue after **Start**.
 - Block works at once. Enter opens the live conversation.
 - An Approve and a `/factory:continue` wait until you click **Start**. After a Continue, the card shows "Continue
   sent. The factory stops or is stopped, so the issue continues after you click Start."
@@ -189,6 +192,34 @@ While the factory is stopping or stopped:
 A stop stays after a restart of the worker. The marker file is `<work folder>/factory-stopped`. The marker
 `pick-up-paused` of an earlier version of the factory also keeps the factory stopped. **Start** removes the two
 files.
+
+## Pause the collection of new issues
+
+The control "New issues" is next to the state of the factory. It pauses only the collection of new issues. Use it to
+let the factory finish the issues on its board.
+
+| Control | Button | Meaning |
+|---|---|---|
+| New issues: On | **Pause** | The worker takes the new issues. |
+| New issues: Off | **Resume** | The worker takes no new issue. |
+
+While the collection is paused:
+
+- The worker does not touch a new issue: it writes no status comment and shows no card. This includes an issue that
+  a person assigns to the account of the token, and an issue with a record of another factory only.
+- The worker does not assign a new issue to its account, so another factory can take the issue.
+- All the cards on the board continue. A card in Queued starts when a slot is free. All the buttons work.
+
+**Resume** turns the collection on again. The worker then takes the waiting issues in about 2 seconds. With
+`only-assigned-issues: true`, it takes only the issues that are assigned to the account of the token.
+
+The two controls are independent. **Start** does not resume the collection, and **Resume** does not start the
+factory.
+
+A click on **Pause** in the middle of a poll can leave a new issue with the account of the token as assignee, and
+without a card. The worker takes this issue after **Resume**.
+
+A pause stays after a restart of the worker. The marker file is `<work folder>/collection-paused`.
 
 ## Known limits
 
