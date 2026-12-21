@@ -86,18 +86,21 @@ The console makes no GitHub request.
 | Class or file | Change |
 |---|---|
 | `events/ConsoleLines` (new) | Keeps the last 200 lines in memory, and reads them from the file at start. |
+| `events/ConsoleLine`, `events/ConsoleLineType` (new) | One line of the console, and its type. |
 | `events/EventLinesFanOut` (new) | Gives one line to more than one `EventLines`. |
 | `web/ConsoleRenderer` (new) | Writes the HTML of the lines. |
+| `web/ActionEndText` (new) | Writes the text of an ended action. |
 | `web/ConsoleHandler` (new) | Serves `GET /console`. |
 | `web/WebServer` | Adds the address `/console`. |
-| `web/BoardPage` | Adds the button to the header, and the empty panel next to the element `board`. |
+| `web/BoardPage` | Adds the button to the header, and the empty panel next to the columns. |
 | `Main.SharedState` | Makes `ConsoleLines`, and connects it to `WorkerEvents` and `BoardState`. |
 | `page.js` | Opens, closes, updates, and scrolls the panel. |
 | `page.css` | The layout and the colors. |
 
-The panel is outside the element `board`, so an update of the board does not remove it. The button is inside this
-element, and an update resets its attributes. Thus `page.js` sets the open state on the element `body`, and sets
-`aria-expanded` of the button again after each update.
+The panel is inside the element `board`, next to the columns, so that it starts below the header and the warnings.
+It has the attribute `data-keep`. An update of the board does not change an element with this attribute, so the lines
+stay. An update resets the attributes of the button. Thus `page.js` sets the open state on the element `body`, and
+sets `aria-expanded` of the button again after each update.
 
 ## The security
 
