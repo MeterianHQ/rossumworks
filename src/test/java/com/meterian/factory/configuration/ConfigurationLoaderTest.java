@@ -368,4 +368,22 @@ class ConfigurationLoaderTest {
         assertThat(ConfigurationLoader.listKeyPaths(file)).containsExactlyInAnyOrder("repository",
                 "work-directory", "gatekeeper-directory", "limits", "limits.parallel-issues");
     }
+
+    @Test
+    void takesOnlyAssignedIssuesByDefault() throws Exception {
+        assertThat(load(REQUIRED_KEYS).onlyAssignedIssues()).isTrue();
+    }
+
+    @Test
+    void readsTheKeyOnlyAssignedIssues() throws Exception {
+        assertThat(load(REQUIRED_KEYS + "only-assigned-issues: false\n").onlyAssignedIssues()).isFalse();
+        assertThat(load(REQUIRED_KEYS + "only-assigned-issues: true\n").onlyAssignedIssues()).isTrue();
+    }
+
+    @Test
+    void refusesAValueOfOnlyAssignedIssuesThatIsNotABoolean() {
+        assertThatThrownBy(() -> load(REQUIRED_KEYS + "only-assigned-issues: sometimes\n"))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessage("Configuration key only-assigned-issues must be true or false.");
+    }
 }

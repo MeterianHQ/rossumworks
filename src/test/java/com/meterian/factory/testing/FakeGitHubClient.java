@@ -315,6 +315,10 @@ public final class FakeGitHubClient implements GitHubClient {
         return List.copyOf(removeLabelRequests);
     }
 
+    public synchronized void deleteCommentsOf(int issueNumber) {
+        commentsByIssue.get(issueNumber).clear();
+    }
+
     /** The next removeLabel throws a GitHubException. */
     public synchronized void failTheNextRemoveLabel() {
         nextRemoveLabelFailure = new GitHubException("GitHub answered 502 for DELETE /labels");

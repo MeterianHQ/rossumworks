@@ -70,6 +70,17 @@ final class ConfigurationSection {
         return Optional.of(child.asDouble());
     }
 
+    Optional<Boolean> findBoolean(String key) throws ConfigurationException {
+        if (!containsKey(key)) {
+            return Optional.empty();
+        }
+        JsonNode child = node.get(key);
+        if (!child.isBoolean()) {
+            throw createInvalidKeyException(key, "must be true or false");
+        }
+        return Optional.of(child.asBoolean());
+    }
+
     Path requirePath(String key) throws ConfigurationException {
         return Path.of(requireText(key));
     }

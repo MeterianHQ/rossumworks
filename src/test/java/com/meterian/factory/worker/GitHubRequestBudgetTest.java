@@ -77,6 +77,8 @@ class GitHubRequestBudgetTest {
     private static final Instant RESET = Instant.parse("2026-11-01T10:20:00Z");
     private static final String RATE_LIMIT_LINE =
             "The GitHub rate limit is reached. The factory waits until 2026-11-01T10:20:00Z.";
+    private static final String NO_ASSIGNEE_LINE = "The issue #7 has the label factory but no assignee."
+            + " Assign it to factory-bot to start the work.";
     private static final int MEASURED_POLLS = 5;
     private static final String ISSUE_LIST_REQUEST = "GET /repos/{o}/{r}/issues";
     private static final String NOT_MODIFIED = " (304)";
@@ -170,12 +172,16 @@ class GitHubRequestBudgetTest {
     }
 
     private Worker createWorker(FakeAgentRunner agent, String mainFile) {
+        return createWorker(agent, mainFile, false);
+    }
+
+    private Worker createWorker(FakeAgentRunner agent, String mainFile, boolean onlyAssignedIssues) {
         BoardState board = new BoardState(clock);
         FactoryConfiguration configuration = new FactoryConfiguration(createRepositoryName(),
                 temporaryDirectory.resolve("work"), temporaryDirectory.resolve("gatekeeper.git"),
                 temporaryDirectory.resolve("live"), new WorkerLimits(1, Duration.ofSeconds(60), 0.90), Map.of(),
                 IsolationMode.SAME_USER, ClaudeSettings.createDefaults(), Optional.empty(),
-                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND);
+                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND, onlyAssignedIssues);
         BuildRunner buildRunner = new BuildRunner();
         PageRequests pageRequests = new PageRequests(Clock.systemUTC());
         commitDefinition(clone, mainFile);
@@ -543,5 +549,59 @@ class GitHubRequestBudgetTest {
 
     private List<String> pollLines() {
         return workerLog.stream().filter(line -> line.startsWith("The poll sent")).toList();
+    }
+
+    private long countNoAssigneeLines() {
+        return workerLog.stream().filter(NO_ASSIGNEE_LINE::equals).count();
+    }
+
+    @Test
+    void anUnassignedIssueGetsOneLogLineAndCheapReads() {
+        worker = createWorker(new FakeAgentRunner(), mainFileFor(BUILD_COMMAND), true);
+        worker.pollOnce();
+
+        List<Map<String, Integer>> countsByPoll = measurePolls(MEASURED_POLLS);
+
+        assertThat(countNoAssigneeLines()).isEqualTo(1);
+        assertThat(countsByPoll).allSatisfy(counts ->
+                assertThat(counts).doesNotContainKey(COMMENTS_REQUEST));
+        assertThat(countAllAnswers(countsByPoll, COMMENTS_REQUEST)).isEqualTo(MEASURED_POLLS);
+    }
+
+    @Test
+    void anIssueThatComesBackGetsTheLogLineAgain() {
+        worker = createWorker(new FakeAgentRunner(), mainFileFor(BUILD_COMMAND), true);
+        worker.pollOnce();
+        fakeGitHub.assignBy(ISSUE, "alice");
+        worker.pollOnce();
+        fakeGitHub.unassign(ISSUE, "alice");
+
+        worker.pollOnce();
+
+        assertThat(countNoAssigneeLines()).isEqualTo(2);
+    }
+
+    @Test
+    void anIssueThatGetsTheLabelAgainGetsTheLogLineAgain() {
+        worker = createWorker(new FakeAgentRunner(), mainFileFor(BUILD_COMMAND), true);
+        worker.pollOnce();
+        fakeGitHub.removeLabel(ISSUE, "factory");
+        worker.pollOnce();
+        fakeGitHub.addLabel(ISSUE, "factory");
+
+        worker.pollOnce();
+
+        assertThat(countNoAssigneeLines()).isEqualTo(2);
+    }
+
+    @Test
+    void aStoppedFactoryWritesNoLineAboutTheAssignee() {
+        worker = createWorker(new FakeAgentRunner(), mainFileFor(BUILD_COMMAND), true);
+        new FactorySwitch(temporaryDirectory.resolve("work")).requestStop();
+        worker = createWorker(new FakeAgentRunner(), mainFileFor(BUILD_COMMAND), true);
+
+        worker.pollOnce();
+
+        assertThat(countNoAssigneeLines()).isZero();
     }
 }

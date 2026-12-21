@@ -18,6 +18,7 @@ The file holds only the facts of the machine of the worker:
 | `work-directory` | Necessary. The work folder. At start, the worker clones your repository into `<work folder>/repository` when this folder does not exist. A clone that exists does not change. |
 | `gatekeeper-directory` | Necessary. The folder of the gatekeeper. The **gatekeeper** is a local git repository. Each push of the worker goes through it, and it forwards the push to GitHub only when the push is safe. See [More than one factory](multiple-factories.md). |
 | `live-directory` | The folder of the live files. The default is `<work folder>/live`. See [Live mode](live-mode.md). |
+| `only-assigned-issues` | `true` (the default) or `false`. With `true`, the factory takes a new issue only when the issue is assigned to the account of its token. With `false`, the factory also takes a new issue without an assignee. See [More than one factory](multiple-factories.md). |
 | `limits` | The limits of the worker. See "The limits" below. |
 | `build.environment` | The variables of this machine for the build, for example `JAVA_HOME`. A variable here replaces a variable with the same name in `.factory`. |
 | `claude.provider` | `subscription` (the default) or `anthropic-api-key`. See [Providers](providers.md). |
@@ -37,6 +38,7 @@ version, the build command, and the target branch. For example:
 The configuration of the worker:
   repository: octocat/hello-world (worker.yaml)
   work-directory: /home/user/.rossumworks/octocat-hello-world (worker.yaml)
+  only-assigned-issues: true (default)
   limits.parallel-issues: 2 (default)
   build.environment: JAVA_HOME (worker.yaml)
   web: 127.0.0.1, port 8090, password (worker.yaml)
@@ -101,6 +103,7 @@ it tells you so. The default mode writes no `worker.yaml`, no file in your clone
 | `work-directory` | `~/.rossumworks/<owner>-<name>`, the same folder as `create`. |
 | `gatekeeper-directory` | `<work folder>/gatekeeper.git` |
 | `live-directory` | `<work folder>/live` |
+| `only-assigned-issues` | `true` |
 | `limits` | The defaults of "The limits". |
 | `build.environment` | No variable. |
 | `claude.provider` | `subscription`. The API key needs a daily budget, so the default mode cannot use it. |

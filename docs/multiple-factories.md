@@ -4,19 +4,23 @@ More than one person can run a factory on the same repository at the same time. 
 factories share the issues, and how you give an issue to another person.
 
 Each person runs a worker with a GitHub token of their own account. The assignee of an issue decides which
-factory works on it: each factory assigns an issue to the account of its token. A change of the assignee counts,
-also when another account makes it.
+factory works on it: each factory works only on the issues of the account of its token. A change of the
+assignee counts, also when another account makes it.
 
 In this page, the **earlier factory** is the factory that loses an issue, and the **new factory** is the factory
 of the new assignee.
 
 ## How a factory takes an issue
 
-- A factory takes an issue that has the label `factory` and no assignee.
-- The factory assigns the issue to the account of its token. Then it reads the issue again.
-- A stopped factory does not take a new issue. It does not assign the issue, and it writes nothing on it. An
-  issue with a status comment of this factory is not new, so the factory assigns the issue to the account of
-  its token again.
+- A factory takes an issue that has the label `factory` and that is assigned to the account of its token.
+- A factory does not touch a new issue without an assignee. An issue is new when it has no status comment of this
+  factory.
+- With `only-assigned-issues: false`, a factory also takes a new issue without an assignee. It assigns the issue to
+  the account of its token. Then it reads the issue again. See [Configuration](configuration.md).
+- An issue with a status comment of this factory is not new. When this issue loses its assignee, the factory assigns
+  it to the account of its token again. To stop the work, add the label `factory:block`.
+- A stopped factory never takes a new issue without an assignee. It does not assign the issue, and it writes nothing
+  on it.
 - When the issue has more than one assignee, the earliest "assigned" event among the current assignees wins.
   When one of these assignees has no "assigned" event, the factory does not take the issue. In the two cases, a
   factory that loses removes the account of its token from the assignees.
@@ -99,15 +103,18 @@ Do not change the assignee in two separate edits:
 - If you add the new assignee first, the issue has two assignees for a short time. The old assignee has the
   earlier "assigned" event, so its factory keeps the issue. The factory of the new assignee removes its own assignee.
   Then you remove the old assignee, and the issue has no assignee.
-- If you remove the old assignee first, the issue has no assignee. Any factory can then take the issue.
+- If you remove the old assignee first, the issue has no assignee. The earlier factory can then assign the issue to
+  its account again. A factory with `only-assigned-issues: false` can also take the issue.
 
-An issue without an assignee goes to the first factory that polls. Assign the issue again in one edit.
+Always assign the issue in one edit.
 
 ## Upgrade
 
+From the version 0.8.0, a factory does not take a new issue without an assignee. The issues that the factory started
+continue. After the upgrade, assign the waiting issues, or set `only-assigned-issues: false`.
+
 An older factory ignores the assignees. Thus upgrade all the factories of a repository at the same time.
 
-Before the upgrade, look at the issues with the label `factory`. Remove their human assignees, or assign them to
-the account of the token.
+Before the upgrade, look at the issues with the label `factory`. Assign them to the account of the token.
 
 The labels are always orders. See "Who can add a label" in [Issues and labels](issues-and-labels.md).

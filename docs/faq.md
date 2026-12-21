@@ -45,7 +45,8 @@ If you want the factory to work with a different board, send a pull request. We 
 No. The board is not Trello. It is a web page of the worker, and it shows each issue of the factory as a card.
 The board looks like a Trello board, but it works differently:
 
-- You do not make the cards. A card shows when you add the label `factory` to an issue on GitHub.
+- You do not make the cards. A card shows when you assign an issue to the account of the token and add the
+  label `factory`.
 - You do not move the cards. The worker moves each card from column to column, as the issue goes through the
   workflow.
 - You control the work with the buttons on a card: Approve, Block, Start again, Continue, and Terminal or
@@ -144,10 +145,11 @@ If you want a model for each step, send a pull request. We are happy to look at 
 
 No. Only one factory works on an issue. The assignee of the issue decides which factory works on it.
 
-- A factory takes an issue with the label `factory` and no assignee. It assigns the issue to the account of
-  its token, and then it reads the issue again.
-- Two factories can assign the issue at the same time. Then the factory with the earliest "assigned" event
-  wins. The other factory removes its account from the assignees, and does no work on the issue.
+- A factory takes an issue with the label `factory` that is assigned to the account of its token. By default, it does
+  not touch a new issue without an assignee.
+- With `only-assigned-issues: false`, a factory also takes a new issue without an assignee. Two factories can then
+  assign the issue at the same time. The factory with the earliest "assigned" event wins. The other factory removes
+  its account from the assignees, and does no work on the issue.
 - The factory checks the assignee before each action and before each push. The gatekeeper also stops a push
   that can remove a commit of another factory.
 
@@ -156,11 +158,11 @@ To select the factory, assign the issue to the account of that factory before yo
 
 ### Is there a first gate where we discuss how to do the issue, when it is not simple?
 
-The default workflow has no separate step for a discussion before the work starts. The label `factory` is the
-gate. You have three ways to discuss the issue:
+The default workflow has no separate step for a discussion before the work starts. The assignment
+and the label `factory` are the gate. You have three ways to discuss the issue:
 
-- **Before the label.** Discuss the issue on GitHub. Then write the decisions in the text of the issue, and add
-  the label `factory`. The agent reads only the title and the text of the issue. It does not read the comments.
+- **Before the label.** Discuss the issue on GitHub. Then write the decisions in the text of the issue. Assign
+  the issue to the account of the token, and add the label `factory`. The agent reads only the title and the text of the issue. It does not read the comments.
 - **When the agent has a question.** The agent writes a short plan first. When a question changes what it
   builds, the agent stops and asks you. In the default workflow, the issue then goes to the live mode, and you
   answer in a live conversation.
