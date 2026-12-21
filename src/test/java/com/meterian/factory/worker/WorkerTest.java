@@ -181,11 +181,20 @@ class WorkerTest {
     }
 
     private FactoryConfiguration createConfiguration(int parallelIssues, Duration pollInterval) {
+        return createConfiguration(parallelIssues, pollInterval, false);
+    }
+
+    private FactoryConfiguration createConfiguration(int parallelIssues, Duration pollInterval,
+                                                     boolean onlyAssignedIssues) {
         return new FactoryConfiguration(createRepositoryName(),
                 temporaryDirectory.resolve("work"), temporaryDirectory.resolve("gatekeeper.git"),
                 temporaryDirectory.resolve("live"), new WorkerLimits(parallelIssues, pollInterval, 0.90), Map.of(),
                 IsolationMode.SAME_USER, ClaudeSettings.createDefaults(), Optional.empty(),
-                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND, false);
+                FactoryConfiguration.DEFAULT_TERMINAL_COMMAND, onlyAssignedIssues);
+    }
+
+    private Worker createWorkerForAssignedIssues() {
+        return createWorker(new FakeAgentRunner(), createConfiguration(0, Duration.ofSeconds(60), true));
     }
 
     private Worker createWorker(FakeAgentRunner agent, int parallelIssues) {
@@ -2802,6 +2811,67 @@ class WorkerTest {
 
         assertThat(gitHub.assigneesOf(ISSUE)).containsExactly(WORKER_LOGIN);
         assertThat(readRecord(ISSUE)).isPresent();
+    }
+
+    @Test
+    void leavesANewIssueWithoutAssigneeUntouched() {
+        Worker worker = createWorkerForAssignedIssues();
+
+        worker.pollOnce();
+
+        assertThat(gitHub.assigneesOf(ISSUE)).isEmpty();
+        assertThat(gitHub.commentsOf(ISSUE)).isEmpty();
+        assertThat(gitHub.columnOf(ISSUE)).isEmpty();
+        assertThat(findCard(board, ISSUE)).isEmpty();
+    }
+
+    @Test
+    void takesTheIssueAfterTheAssignmentToTheWorker() {
+        Worker worker = createWorkerForAssignedIssues();
+        worker.pollOnce();
+        gitHub.assignBy(ISSUE, WORKER_LOGIN);
+
+        worker.pollOnce();
+
+        assertThat(readRecord(ISSUE)).isPresent();
+        assertThat(findCard(board, ISSUE)).isPresent();
+    }
+
+    @Test
+    void assignsAStartedIssueAgainWhenItLosesItsAssignee() {
+        gitHub.assignBy(ISSUE, WORKER_LOGIN);
+        Worker worker = createWorkerForAssignedIssues();
+        worker.pollOnce();
+        gitHub.unassign(ISSUE, WORKER_LOGIN);
+
+        worker.pollOnce();
+
+        assertThat(gitHub.assigneesOf(ISSUE)).containsExactly(WORKER_LOGIN);
+        assertThat(findCard(board, ISSUE)).isPresent();
+    }
+
+    @Test
+    void assignsAndBlocksAnUnassignedIssueWithABrokenRecord() {
+        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, BROKEN_STATUS_COMMENT);
+        Worker worker = createWorkerForAssignedIssues();
+
+        worker.pollOnce();
+
+        assertThat(gitHub.assigneesOf(ISSUE)).containsExactly(WORKER_LOGIN);
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("blocked");
+    }
+
+    @Test
+    void leavesAnUnassignedIssueOfAnEarlierFactoryUntouched() {
+        recordAnEarlierAssignmentOfAlice();
+        addRecordOfAlice(RecordStates.move(RecordStates.queued(ISSUE), "review"));
+        Worker worker = createWorkerForAssignedIssues();
+
+        worker.pollOnce();
+
+        assertThat(gitHub.assigneesOf(ISSUE)).isEmpty();
+        assertThat(readRecord(ISSUE)).isEmpty();
+        assertThat(statusComments(ISSUE)).hasSize(1);
     }
 
     @Test
