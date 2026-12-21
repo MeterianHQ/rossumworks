@@ -4,6 +4,7 @@ import com.meterian.factory.agent.LiveSessionException;
 import com.meterian.factory.agent.LiveSessions;
 import com.meterian.factory.board.BoardState;
 import com.meterian.factory.board.IssueCard;
+import com.meterian.factory.board.CollectionSwitch;
 import com.meterian.factory.board.FactorySwitch;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.workflow.IssueDefinitionFacts;
@@ -40,6 +41,7 @@ public final class PageActions {
     private final boolean liveModeAvailable;
     private final BoardState board;
     private final FactorySwitch factorySwitch;
+    private final CollectionSwitch collectionSwitch;
     private final Runnable earlyPollRequest;
     private final IssueDefinitionFacts facts;
     private final ReentrantLock actionLock = new ReentrantLock();
@@ -50,14 +52,15 @@ public final class PageActions {
      * @param definitions      the definition version of each record, for the block target of Start again
      */
     public PageActions(LabelWriter labels, PageRequests pageRequests, LiveSessions liveSessions,
-            boolean liveModeAvailable, BoardState board, FactorySwitch factorySwitch, Runnable earlyPollRequest,
-            DefinitionLookup definitions) {
+            boolean liveModeAvailable, BoardState board, FactorySwitch factorySwitch,
+            CollectionSwitch collectionSwitch, Runnable earlyPollRequest, DefinitionLookup definitions) {
         this.labels = labels;
         this.pageRequests = pageRequests;
         this.liveSessions = liveSessions;
         this.liveModeAvailable = liveModeAvailable;
         this.board = board;
         this.factorySwitch = factorySwitch;
+        this.collectionSwitch = collectionSwitch;
         this.earlyPollRequest = earlyPollRequest;
         this.facts = new IssueDefinitionFacts(definitions);
     }
@@ -95,6 +98,19 @@ public final class PageActions {
     /** The worker starts the waiting issues in about 2 seconds. */
     public void startFactory() {
         factorySwitch.start();
+        board.recordRequestChange();
+        earlyPollRequest.run();
+    }
+
+    /** The page shows the new state at once. The cards on the board continue. */
+    public void pauseCollection() {
+        collectionSwitch.pause();
+        board.recordRequestChange();
+    }
+
+    /** The worker collects the waiting issues in about 2 seconds. */
+    public void resumeCollection() {
+        collectionSwitch.resume();
         board.recordRequestChange();
         earlyPollRequest.run();
     }

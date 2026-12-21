@@ -8,6 +8,7 @@ import com.meterian.factory.agent.LiveSessions;
 import com.meterian.factory.agent.TmuxLiveSessions;
 import com.meterian.factory.agent.UnavailableLiveSessions;
 import com.meterian.factory.board.BoardState;
+import com.meterian.factory.board.CollectionSwitch;
 import com.meterian.factory.board.FactorySwitch;
 import com.meterian.factory.build.BuildRunner;
 import com.meterian.factory.configuration.ConfigurationException;
@@ -28,6 +29,9 @@ import com.meterian.factory.environment.IssueEnvironment;
 import com.meterian.factory.environment.LiveFolder;
 import com.meterian.factory.environment.SameUserEnvironment;
 import com.meterian.factory.environment.SessionFiles;
+import com.meterian.factory.events.ConsoleLines;
+import com.meterian.factory.events.EventLines;
+import com.meterian.factory.events.EventLinesFanOut;
 import com.meterian.factory.events.EventsFile;
 import com.meterian.factory.events.FactoryVersion;
 import com.meterian.factory.events.WorkerEvents;
@@ -57,6 +61,7 @@ import com.meterian.factory.usage.PhaseGuard;
 import com.meterian.factory.usage.UsageProbe;
 import com.meterian.factory.usage.UsageTracker;
 import com.meterian.factory.web.BoardPage;
+import com.meterian.factory.web.ConsoleRenderer;
 import com.meterian.factory.web.LabelWriter;
 import com.meterian.factory.web.NoPasswordLogin;
 import com.meterian.factory.web.PageActions;
@@ -131,7 +136,8 @@ public final class Main {
 
     /** The objects in memory that the worker, the workflow, and the page share. Main makes each one once. */
     record SharedState(BoardState board, ContextTracker contexts, PageRequests pageRequests, UsageTracker usage,
-                       PhaseGuard guard, FactorySwitch factorySwitch, LostIssues lostIssues, WorkerEvents events) {
+                       PhaseGuard guard, FactorySwitch factorySwitch, CollectionSwitch collectionSwitch,
+                       LostIssues lostIssues, WorkerEvents events, ConsoleLines consoleLines) {
 
         static SharedState create(FactoryConfiguration configuration) throws StartupException {
             return create(configuration, new SubscriptionProvider());
@@ -140,12 +146,17 @@ public final class Main {
         /** The budget of API key mode uses the time zone of this machine for its midnight. */
         static SharedState create(FactoryConfiguration configuration, Provider provider) throws StartupException {
             UsageTracker usage = new UsageTracker(configuration.limits().usageThreshold(), Clock.systemUTC());
+            BoardState board = new BoardState(Clock.systemUTC());
             EventsFile eventsFile = EventsFile.inWorkFolder(configuration.workDirectory());
-            WorkerEvents events = new WorkerEvents(eventsFile, Clock.systemUTC());
+            ConsoleLines consoleLines = ConsoleLines.readFrom(eventsFile.file());
+            EventLines destinations = new EventLinesFanOut(List.of(eventsFile, consoleLines,
+                    line -> board.recordRequestChange()));
+            WorkerEvents events = new WorkerEvents(destinations, Clock.systemUTC());
             PhaseGuard guard = createGuard(provider, usage, new CostEvents(eventsFile.file(), events));
-            return new SharedState(new BoardState(Clock.systemUTC()), new ContextTracker(),
+            return new SharedState(board, new ContextTracker(),
                     new PageRequests(Clock.systemUTC()), usage, guard,
-                    new FactorySwitch(configuration.workDirectory()), new LostIssues(), events);
+                    new FactorySwitch(configuration.workDirectory()),
+                    new CollectionSwitch(configuration.workDirectory()), new LostIssues(), events, consoleLines);
         }
 
         private static PhaseGuard createGuard(Provider provider, UsageTracker usage, CostEvents costEvents)
@@ -398,7 +409,7 @@ public final class Main {
                 new WorkspaceLayout(configuration.workDirectory()), liveSessions);
         Worker worker = new Worker(configuration, gitHub, workflow, definitions, phaseStopper, shared.pageRequests(),
                 workerLogin, executor, liveSessions, Clock.systemUTC(), shared.board(), shared.factorySwitch(),
-                shared.lostIssues(), shared.events(), environment.resultFiles());
+                shared.collectionSwitch(), shared.lostIssues(), shared.events(), environment.resultFiles());
         Optional<WebServer> webServer = createWebServer(configuration, shared, liveSessions, provider.hasLiveMode(),
                 createLabelWriter(gitHub),
                 definitions, definitions::warning,
@@ -499,14 +510,16 @@ public final class Main {
                                                SessionFiles sessionFiles) {
         return configuration.web().map(settings -> new WebServer(settings,
                 createLogin(settings),
-                new PageModelSource(shared.board(), shared.factorySwitch(), shared.usage(), shared.guard(),
+                new PageModelSource(shared.board(), shared.factorySwitch(), shared.collectionSwitch(), shared.usage(),
+                        shared.guard(),
                         shared.contexts(), new LiveContextReader(sessionFiles), liveSessions, liveModeAvailable,
                         shared.pageRequests(),
                         new WorkspaceLayout(configuration.workDirectory()), configuration, definitions,
                         definitionWarning, usedSlots, runningWork, Clock.systemUTC()),
                 new BoardPage(ZoneId.systemDefault()), shared.board(),
                 new PageActions(labels, shared.pageRequests(), liveSessions, liveModeAvailable, shared.board(),
-                        shared.factorySwitch(), earlyPollRequest, definitions)));
+                        shared.factorySwitch(), shared.collectionSwitch(), earlyPollRequest, definitions),
+                new ConsoleRenderer(shared.consoleLines(), ZoneId.systemDefault(), Clock.systemUTC())));
     }
 
     /** Without a password hash, the page has no login. */

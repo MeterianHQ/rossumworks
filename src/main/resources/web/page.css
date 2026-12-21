@@ -171,6 +171,8 @@ button {
 
 .brand {
     display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
     align-items: baseline;
     gap: 0.8rem;
 }
@@ -183,6 +185,8 @@ button {
 }
 
 .repository {
+    min-width: 0;
+    overflow-wrap: anywhere;
     color: var(--text);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 0.85rem;
@@ -204,16 +208,43 @@ button {
     background: var(--surface-raised);
 }
 
-/* The state of the factory is in the top right corner. Its color tells the state at a glance. */
+/* The console button and the two controls are at the right end of the header. The state of the factory is in the top right corner. */
+.controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-left: auto;
+}
+
+.collection,
 .factory-state {
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    margin-left: auto;
     padding: 0.35rem 0.5rem 0.35rem 0.8rem;
-    border: 2px solid var(--factory-state-color);
+    border: 2px solid var(--border-strong);
     border-radius: 8px;
     background: var(--surface-raised);
+}
+
+.collection-value {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* The text also tells that the collection is off, so the color is not the only sign. */
+.collection-off {
+    border-color: var(--yellow);
+}
+
+.collection-off .collection-value {
+    color: var(--yellow);
+}
+
+/* Its color tells the state at a glance. */
+.factory-state {
+    border-color: var(--factory-state-color);
 }
 
 .state-running {
@@ -271,9 +302,16 @@ button {
     background: var(--yellow);
 }
 
+.workspace {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
 .columns {
     display: grid;
     flex: 1;
+    min-width: 0;
     grid-auto-flow: column;
     grid-auto-columns: minmax(15rem, 1fr);
     gap: 0.8rem;
@@ -825,10 +863,136 @@ button {
     }
 }
 
+/* The console. The class with-script shows the button, because the button needs page.js. */
+
+.console-button {
+    display: none;
+    padding: 0.45rem 0.8rem;
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--surface-raised);
+}
+
+.with-script .console-button {
+    display: block;
+}
+
+.console-open .console-button {
+    border-color: var(--blue);
+}
+
+.console {
+    display: none;
+    flex: 0 0 25rem;
+    flex-direction: column;
+    min-height: 0;
+    border-left: 1px solid var(--border);
+    background: var(--surface);
+}
+
+.console-open .console {
+    display: flex;
+}
+
+.console-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.7rem 0.8rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.console-head h2 {
+    margin: 0;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.console-close {
+    padding: 0 0.5rem;
+    font-size: 1.2rem;
+    line-height: 1.2;
+    color: var(--text-muted);
+    border: 0;
+    background: none;
+}
+
+.console-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.console-lines {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 0.7rem;
+    overflow-y: auto;
+    /* page.js keeps the lines in view after an update, so the browser must not move the scroll position also. */
+    overflow-anchor: none;
+    list-style: none;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.8rem;
+}
+
+.console-line {
+    margin-bottom: 0.5rem;
+    padding-left: 0.6rem;
+    border-left: 3px solid var(--column-color, var(--grey));
+}
+
+.console-problem {
+    --column-color: var(--red);
+}
+
+.console-attention {
+    --column-color: var(--yellow);
+}
+
+.console-success {
+    --column-color: var(--green);
+}
+
+.console-time {
+    color: var(--text-muted);
+}
+
+.console-issue {
+    font-weight: 600;
+}
+
+.console-text {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
 /* On a phone, the columns go one under the other, and "Waits for you" is at the top. */
 @media (max-width: 800px) {
     #board {
         height: auto;
+    }
+
+    /* The controls have their own row. When they do not fit in it, each control gets the full width. */
+    .controls {
+        flex: 1 1 100%;
+        margin-left: 0;
+    }
+
+    .collection,
+    .factory-state {
+        flex: 1 1 auto;
+        justify-content: space-between;
+    }
+
+    /* A finger needs a large button. */
+    .controls button {
+        min-width: 44px;
+        min-height: 44px;
     }
 
     .status-waits-for-you {
@@ -843,6 +1007,12 @@ button {
 
     .cards {
         overflow-y: visible;
+    }
+
+    .console {
+        position: fixed;
+        z-index: 1;
+        inset: 0;
     }
 }
 

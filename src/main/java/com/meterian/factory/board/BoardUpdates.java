@@ -18,6 +18,10 @@ public interface BoardUpdates {
         }
 
         @Override
+        public void forgetIssue(int issueNumber) {
+        }
+
+        @Override
         public void recordRequestChange() {
         }
     };
@@ -25,6 +29,9 @@ public interface BoardUpdates {
     void recordPoll(List<Issue> labeledIssues);
 
     void recordIssue(Issue issue, IssueRecord record);
+
+    /** Removes the card of an issue that the worker does not take now. */
+    void forgetIssue(int issueNumber);
 
     /** A request outside the board changed, so the page must show its waiting state now. */
     void recordRequestChange();

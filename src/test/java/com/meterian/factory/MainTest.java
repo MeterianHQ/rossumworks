@@ -886,4 +886,24 @@ class MainTest {
 
         assertThat(errorText()).contains("  repository: MeterianHQ/sample (worker.yaml)");
     }
+
+    @Test
+    void aLogEventGoesToTheConsoleAndWakesTheBoard() throws Exception {
+        Main.SharedState shared = Main.SharedState.create(configuration(Optional.empty()));
+        long versionBefore = shared.board().snapshot().version();
+
+        shared.events().writeBlock(12, "No build");
+
+        assertThat(shared.consoleLines().snapshot()).hasSize(1);
+        assertThat(shared.board().snapshot().version()).isGreaterThan(versionBefore);
+    }
+
+    @Test
+    void theConsoleShowsTheLogEventsOfTheEarlierRun() throws Exception {
+        FactoryConfiguration configuration = configuration(Optional.empty());
+        Files.createDirectories(configuration.workDirectory());
+        Main.SharedState.create(configuration).events().writeBlock(12, "No build");
+
+        assertThat(Main.SharedState.create(configuration).consoleLines().snapshot()).hasSize(1);
+    }
 }

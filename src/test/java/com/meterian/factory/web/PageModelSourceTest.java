@@ -6,6 +6,7 @@ import com.meterian.factory.agent.ContextUsage;
 import com.meterian.factory.agent.LiveContextReader;
 import com.meterian.factory.agent.UsageWindow;
 import com.meterian.factory.board.BoardState;
+import com.meterian.factory.board.CollectionSwitch;
 import com.meterian.factory.board.FactorySwitch;
 import com.meterian.factory.board.FactoryState;
 import com.meterian.factory.configuration.ClaudeSettings;
@@ -51,6 +52,7 @@ class PageModelSourceTest {
     private final MutableClock clock = new MutableClock(NOW);
     private final BoardState board = new BoardState(clock);
     private FactorySwitch factorySwitch;
+    private CollectionSwitch collectionSwitch;
     private final UsageTracker usage = new UsageTracker(0.90, clock);
     private final ContextTracker contexts = new ContextTracker();
     private final FakeLiveSessions liveSessions = new FakeLiveSessions();
@@ -68,6 +70,17 @@ class PageModelSourceTest {
         factorySwitch.requestStop();
 
         assertThat(source.read(true).factoryState()).isEqualTo(FactoryState.STOPPING);
+    }
+
+    @Test
+    void readsTheStateOfTheCollection() {
+        PageModelSource source = source();
+        assertThat(source.read(true).collectionPaused()).isFalse();
+
+        collectionSwitch.pause();
+
+        assertThat(source.read(true).collectionPaused()).isTrue();
+        assertThat(source.read(true).factoryState()).isEqualTo(FactoryState.RUNNING);
     }
 
     @Test
@@ -95,12 +108,13 @@ class PageModelSourceTest {
     private PageModelSource source() {
         Path workDirectory = temporaryDirectory.resolve("work");
         factorySwitch = new FactorySwitch(workDirectory);
+        collectionSwitch = new CollectionSwitch(workDirectory);
         FactoryConfiguration configuration = new FactoryConfiguration(new RepositoryName("MeterianHQ", "target"),
                 workDirectory, temporaryDirectory.resolve("gatekeeper.git"), temporaryDirectory.resolve("live"),
                 new WorkerLimits(3, Duration.ofSeconds(45), 0.90), Map.of(), IsolationMode.SAME_USER,
                 ClaudeSettings.createDefaults(), Optional.empty(), FactoryConfiguration.DEFAULT_TERMINAL_COMMAND,
                 false);
-        return new PageModelSource(board, factorySwitch, usage, usage, contexts,
+        return new PageModelSource(board, factorySwitch, collectionSwitch, usage, usage, contexts,
                 new LiveContextReader(new SameUserSessionFiles(claudeHome())), liveSessions, true, pageRequests,
                 new WorkspaceLayout(workDirectory), configuration, definitions, () -> definitionWarning,
                 () -> usedSlots, () -> runningWork, clock);

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.meterian.factory.agent.LiveContextReader;
 import com.meterian.factory.agent.LiveSessionException;
 import com.meterian.factory.board.BoardState;
+import com.meterian.factory.board.CollectionSwitch;
 import com.meterian.factory.board.FactorySwitch;
 import com.meterian.factory.configuration.ClaudeSettings;
 import com.meterian.factory.configuration.FactoryConfiguration;
@@ -15,6 +16,7 @@ import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.BuiltInDefinition;
 import com.meterian.factory.configuration.WebSettings;
 import com.meterian.factory.environment.SameUserSessionFiles;
+import com.meterian.factory.events.ConsoleLines;
 import com.meterian.factory.github.GitHubException;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.state.IssueRecord;
@@ -39,6 +41,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -77,6 +80,7 @@ class WebServerTest {
 
     private final MutableClock clock = new MutableClock(NOW);
     private final BoardState board = new BoardState(clock);
+    private final ConsoleLines consoleLines = new ConsoleLines();
     private final FakeLiveSessions liveSessions = new FakeLiveSessions();
     private final PageRequests pageRequests = new PageRequests(clock);
     private final List<LabelCall> labelCalls = new CopyOnWriteArrayList<>();
@@ -85,17 +89,20 @@ class WebServerTest {
     private final HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
 
     private FactorySwitch factorySwitch;
+    private CollectionSwitch collectionSwitch;
     private WebServer server;
 
     @BeforeEach
     void startServer() throws IOException {
         factorySwitch = new FactorySwitch(temporaryDirectory.resolve("work"));
+        collectionSwitch = new CollectionSwitch(temporaryDirectory.resolve("work"));
         PasswordLogin login = new PasswordLogin(PasswordHash.create(PASSWORD.toCharArray(), FAST_ITERATIONS), clock,
                 new SecureRandom());
         PageActions actions = createPageActions();
         WebSettings settings = new WebSettings("127.0.0.1", 0, Optional.of(PasswordHash.create(PASSWORD.toCharArray(),
                 FAST_ITERATIONS)));
-        server = new WebServer(settings, login, createModelSource(), new BoardPage(ZoneOffset.UTC), board, actions);
+        server = new WebServer(settings, login, createModelSource(), new BoardPage(ZoneOffset.UTC), board, actions,
+                new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock));
         server.start();
     }
 
@@ -126,7 +133,7 @@ class WebServerTest {
                 new WorkerLimits(3, Duration.ofSeconds(45), 0.90), Map.of(), IsolationMode.SAME_USER,
                 ClaudeSettings.createDefaults(), Optional.empty(), FactoryConfiguration.DEFAULT_TERMINAL_COMMAND, false);
         UsageTracker usage = new UsageTracker(0.90, clock);
-        return new PageModelSource(board, factorySwitch, usage, usage, new ContextTracker(),
+        return new PageModelSource(board, factorySwitch, collectionSwitch, usage, usage, new ContextTracker(),
                 new LiveContextReader(new SameUserSessionFiles(temporaryDirectory.resolve("claude-home"))),
                 liveSessions, true, pageRequests,
                 new WorkspaceLayout(workDirectory), configuration,
@@ -294,7 +301,7 @@ class WebServerTest {
         server.stop();
         WebSettings settings = new WebSettings("127.0.0.1", 0, Optional.empty());
         server = new WebServer(settings, new NoPasswordLogin(), createModelSource(), new BoardPage(ZoneOffset.UTC),
-                board, createPageActions());
+                board, createPageActions(), new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock));
         server.start();
     }
 
@@ -416,6 +423,62 @@ class WebServerTest {
     @Test
     void theFactorySwitchKnowsOnlyTwoActions() {
         assertThat(postForm("/factory/other", logIn(), "").statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void theOwnerPausesTheCollection() {
+        HttpResponse<String> answer = postForm("/collection/pause", logIn(), "");
+
+        assertThat(answer.statusCode()).isEqualTo(303);
+        assertThat(answer.headers().firstValue("Location")).contains("/");
+        assertThat(collectionSwitch.isPaused()).isTrue();
+        assertThat(factorySwitch.isStopRequested()).isFalse();
+    }
+
+    @Test
+    void theOwnerResumesTheCollectionAndTheWorkerPollsEarly() {
+        collectionSwitch.pause();
+
+        HttpResponse<String> answer = postForm("/collection/resume", logIn(), "");
+
+        assertThat(answer.statusCode()).isEqualTo(303);
+        assertThat(collectionSwitch.isPaused()).isFalse();
+        assertThat(earlyPollRequests).hasValue(1);
+    }
+
+    @Test
+    void theCollectionSwitchNeedsALogin() {
+        assertThat(postForm("/collection/pause", Optional.empty(), "").statusCode()).isEqualTo(401);
+        assertThat(collectionSwitch.isPaused()).isFalse();
+    }
+
+    @Test
+    void theCollectionSwitchRefusesAnotherOrigin() {
+        assertThat(post("/collection/pause", logIn(), "https://other.example").statusCode()).isEqualTo(403);
+        assertThat(collectionSwitch.isPaused()).isFalse();
+    }
+
+    @Test
+    void theCollectionSwitchKnowsOnlyTwoActions() {
+        assertThat(postForm("/collection/other", logIn(), "").statusCode()).isEqualTo(404);
+        assertThat(postForm("/collection/stop", logIn(), "").statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void theCollectionSwitchAcceptsOnlyAPost() {
+        assertThat(get("/collection/pause", logIn()).statusCode()).isEqualTo(405);
+        assertThat(collectionSwitch.isPaused()).isFalse();
+    }
+
+    @Test
+    void aPauseThatFailsGivesAMessage() throws IOException {
+        Files.createDirectories(temporaryDirectory.resolve("work").resolve("collection-paused"));
+
+        HttpResponse<String> answer = postForm("/collection/pause", logIn(), "");
+
+        assertThat(answer.statusCode()).isEqualTo(500);
+        assertThat(answer.body()).contains("The action failed. See the log of the worker.");
+        assertThat(collectionSwitch.isPaused()).isFalse();
     }
 
     @Test
@@ -818,7 +881,8 @@ class WebServerTest {
 
     private PageActions createPageActions(boolean liveModeAvailable) {
         return new PageActions(createLabelWriter(), pageRequests, liveSessions, liveModeAvailable, board,
-                factorySwitch, earlyPollRequests::incrementAndGet, DefinitionLookup.builtInOnly(BuiltInDefinition.load()));
+                factorySwitch, collectionSwitch, earlyPollRequests::incrementAndGet,
+                DefinitionLookup.builtInOnly(BuiltInDefinition.load()));
     }
 
     @Test
@@ -900,5 +964,31 @@ class WebServerTest {
         assertThat(answer.statusCode()).isEqualTo(200);
         assertThat(answer.headers().firstValue("Content-Type")).hasValueSatisfying(
                 value -> assertThat(value).startsWith("text/javascript"));
+    }
+
+    @Test
+    void theConsoleGivesTheLogEvents() {
+        consoleLines.append("{\"time\":\"2026-11-02T09:00:00Z\",\"type\":\"blocked\",\"issue\":12,"
+                + "\"reason\":\"No build\"}");
+
+        HttpResponse<String> console = get("/console", logIn());
+
+        assertThat(console.statusCode()).isEqualTo(200);
+        assertThat(console.body()).contains("Blocked: No build").doesNotContain("<html");
+        assertThat(console.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(console.headers().firstValue("Content-Security-Policy")).contains(EXPECTED_POLICY);
+    }
+
+    @Test
+    void theConsoleNeedsTheLogin() {
+        assertThat(get("/console", Optional.empty()).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void theConsoleAcceptsOnlyGetOnItsAddress() {
+        Optional<String> cookie = logIn();
+
+        assertThat(post("/console", cookie, sameOrigin()).statusCode()).isEqualTo(405);
+        assertThat(get("/console/other", cookie).statusCode()).isEqualTo(404);
     }
 }

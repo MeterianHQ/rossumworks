@@ -3,13 +3,17 @@
 // Updates the board when the worker sends the event "board". The forms work also without this script.
 (function () {
     var RECONNECT_DELAY_MILLISECONDS = 5000;
+    var CONSOLE_OPEN_KEY = "console-open";
+    var CONSOLE_OPEN_CLASS = "console-open";
+    var END_TOLERANCE_PIXELS = 20;
 
     // Only the nodes that differ from the server HTML change, so the other nodes keep their scroll and focus.
     function updateBoard(html) {
         var board = document.getElementById("board");
-        var cardsInView = findCardsInView(board);
+        var cardsInView = findItemsInView(board, ".cards");
         updateChildren(board, parseHtml(html));
-        cardsInView.forEach(keepCardInView);
+        cardsInView.forEach(keepItemInView);
+        showConsoleStateOnButton();
     }
 
     function parseHtml(html) {
@@ -112,6 +116,10 @@
             }
             return;
         }
+        // The panel of the console has its own content, which the board of the server does not have.
+        if (current.hasAttribute("data-keep")) {
+            return;
+        }
         updateAttributes(current, wanted);
         updateChildren(current, wanted);
     }
@@ -130,37 +138,37 @@
         });
     }
 
-    // For each list of cards that the user scrolled, the cards in view in order, with their distance to the top.
-    function findCardsInView(board) {
-        return Array.from(board.querySelectorAll(".cards")).filter(function (list) {
+    // For each list that the user scrolled, the items in view in order, with their distance to the top.
+    function findItemsInView(parent, listSelector) {
+        return Array.from(parent.querySelectorAll(listSelector)).filter(function (list) {
             return list.scrollTop > 0;
         }).map(function (list) {
             var listBox = list.getBoundingClientRect();
-            var cards = Array.from(list.children).filter(function (child) {
+            var items = Array.from(list.children).filter(function (child) {
                 var childBox = child.getBoundingClientRect();
                 return childBox.bottom > listBox.top && childBox.top < listBox.bottom;
             }).map(function (child) {
-                return { card: child, distance: child.getBoundingClientRect().top - listBox.top };
+                return { item: child, distance: child.getBoundingClientRect().top - listBox.top };
             });
-            return { list: list, cards: cards };
+            return { list: list, items: items };
         });
     }
 
-    // The first card in view that is still in the list keeps its distance to the top, also when others go.
-    function keepCardInView(listInView) {
-        var cardInView = listInView.cards.find(function (candidate) {
-            return candidate.card.parentNode === listInView.list;
+    // The first item in view that is still in the list keeps its distance to the top, also when others go.
+    function keepItemInView(listInView) {
+        var itemInView = listInView.items.find(function (candidate) {
+            return candidate.item.parentNode === listInView.list;
         });
-        if (!listInView.list.isConnected || cardInView === undefined) {
+        if (!listInView.list.isConnected || itemInView === undefined) {
             return;
         }
-        var distance = cardInView.card.getBoundingClientRect().top - listInView.list.getBoundingClientRect().top;
-        listInView.list.scrollTop += distance - cardInView.distance;
+        var distance = itemInView.item.getBoundingClientRect().top - listInView.list.getBoundingClientRect().top;
+        listInView.list.scrollTop += distance - itemInView.distance;
     }
 
     // A 401 reloads the page, so that the browser shows the login.
-    function refreshBoard() {
-        fetch("/board", { credentials: "same-origin", cache: "no-store" })
+    function readHtml(address, showHtml) {
+        fetch(address, { credentials: "same-origin", cache: "no-store" })
             .then(function (response) {
                 if (response.status === 401) {
                     window.location.reload();
@@ -170,7 +178,7 @@
             })
             .then(function (html) {
                 if (html !== null) {
-                    updateBoard(html);
+                    showHtml(html);
                 }
             })
             .catch(function () {
@@ -178,14 +186,96 @@
             });
     }
 
+    function refreshPage() {
+        readHtml("/board", updateBoard);
+        if (isConsoleOpen()) {
+            readHtml("/console", updateConsole);
+        }
+    }
+
+    function isConsoleOpen() {
+        return document.body.classList.contains(CONSOLE_OPEN_CLASS);
+    }
+
+    // The session storage belongs to one tab, so a new tab starts with the console closed.
+    function openConsole() {
+        document.body.classList.add(CONSOLE_OPEN_CLASS);
+        window.sessionStorage.setItem(CONSOLE_OPEN_KEY, "true");
+        showConsoleStateOnButton();
+        readHtml("/console", function (html) {
+            updateConsole(html);
+            scrollConsoleToEnd();
+        });
+    }
+
+    function closeConsole() {
+        document.body.classList.remove(CONSOLE_OPEN_CLASS);
+        window.sessionStorage.removeItem(CONSOLE_OPEN_KEY);
+        showConsoleStateOnButton();
+        document.getElementById("console-button").focus();
+    }
+
+    // The server does not know the open state, so each update of the board resets the attribute.
+    function showConsoleStateOnButton() {
+        var button = document.getElementById("console-button");
+        var expanded = String(isConsoleOpen());
+        if (button !== null && button.getAttribute("aria-expanded") !== expanded) {
+            button.setAttribute("aria-expanded", expanded);
+        }
+    }
+
+    function updateConsole(html) {
+        var content = document.getElementById("console-content");
+        var followsEnd = isConsoleEndInView();
+        var linesInView = findItemsInView(content, ".console-lines");
+        updateChildren(content, parseHtml(html));
+        if (followsEnd) {
+            scrollConsoleToEnd();
+        } else {
+            linesInView.forEach(keepItemInView);
+        }
+    }
+
+    function findConsoleList() {
+        return document.getElementById("console-content").querySelector(".console-lines");
+    }
+
+    function isConsoleEndInView() {
+        var list = findConsoleList();
+        return list === null || list.scrollHeight - list.scrollTop - list.clientHeight < END_TOLERANCE_PIXELS;
+    }
+
+    function scrollConsoleToEnd() {
+        var list = findConsoleList();
+        if (list !== null) {
+            list.scrollTop = list.scrollHeight;
+        }
+    }
+
+    // The board changes its content, so the listener is on the document.
+    function handleConsoleClick(event) {
+        var id = event.target.getAttribute("id");
+        if (id === "console-close" || (id === "console-button" && isConsoleOpen())) {
+            closeConsole();
+        } else if (id === "console-button") {
+            openConsole();
+        }
+    }
+
+    function restoreConsole() {
+        if (window.sessionStorage.getItem(CONSOLE_OPEN_KEY) === "true") {
+            openConsole();
+        }
+    }
+
     // The browser stops an event stream after an answer that is not 200, for example 401.
     function openEvents() {
         var events = new EventSource("/events");
-        events.addEventListener("open", refreshBoard);
-        events.addEventListener("board", refreshBoard);
+        events.addEventListener("open", refreshPage);
+        events.addEventListener("board", refreshPage);
         events.addEventListener("error", function () {
             if (events.readyState === EventSource.CLOSED) {
-                refreshBoard();
+                refreshPage();
                 window.setTimeout(openEvents, RECONNECT_DELAY_MILLISECONDS);
             }
         });
@@ -228,15 +318,18 @@
     }
 
     // A page from the history of the browser shows the board again, without the busy buttons.
-    function refreshBoardFromHistory(event) {
+    function refreshPageFromHistory(event) {
         if (event.persisted) {
-            refreshBoard();
+            refreshPage();
         }
     }
 
     // The order matters: showBusyButton must see the result of the confirm.
     document.addEventListener("submit", confirmAction);
     document.addEventListener("submit", showBusyButton);
-    window.addEventListener("pageshow", refreshBoardFromHistory);
+    document.addEventListener("click", handleConsoleClick);
+    window.addEventListener("pageshow", refreshPageFromHistory);
+    document.body.classList.add("with-script");
     openEvents();
+    restoreConsole();
 })();

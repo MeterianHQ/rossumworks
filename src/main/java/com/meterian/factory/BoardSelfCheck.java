@@ -30,7 +30,7 @@ final class BoardSelfCheck {
 
     private static final String LOOPBACK_ADDRESS = "127.0.0.1";
     private static final String CARD_TITLE = "The card of the self-check";
-    private static final List<String> RESOURCE_PATHS = List.of("/page.css", "/page.js", "/live.js");
+    private static final List<String> OTHER_PATHS = List.of("/console", "/page.css", "/page.js", "/live.js");
     private static final int HTTP_OK = 200;
 
     private BoardSelfCheck() {
@@ -84,7 +84,7 @@ final class BoardSelfCheck {
         if (!page.contains(CARD_TITLE)) {
             throw new IllegalStateException("The board does not show the card.");
         }
-        for (String path : RESOURCE_PATHS) {
+        for (String path : OTHER_PATHS) {
             fetch(client, base.resolve(path));
         }
     }
