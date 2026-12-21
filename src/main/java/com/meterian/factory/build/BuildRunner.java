@@ -44,30 +44,34 @@ public final class BuildRunner {
 
     /** @param targetBranch the target branch of the issue, without the prefix origin/ */
     public BuildOutcome run(Path worktree, String targetBranch, BuildSettings settings) {
-        if (runningBuilds.refusesNewBuilds()) {
-            return BuildOutcome.createStopped();
-        }
-        environment.prepare(worktree, new CommandContext(CommandType.BUILD, targetBranch));
-        // The close ends the build and collects its files. Java keeps the first exception when the close also fails.
-        try (RunningCommand build = new RunningCommand(environment, worktree, CommandType.BUILD)) {
-            return runInEnvironment(build, worktree, settings);
-        }
-    }
-
-    private BuildOutcome runInEnvironment(RunningCommand build, Path worktree, BuildSettings settings) {
-        try {
-            build.attach(startProcess(worktree, settings));
-        } catch (IOException exception) {
-            return new BuildOutcome(false, "The build did not start: " + exception.getMessage());
-        }
+        RunningCommand build = new RunningCommand(environment, worktree, CommandType.BUILD);
+        // The registration comes first and ends last, so that a stop during the prepare or the collect is not lost.
         if (!runningBuilds.register(worktree, build)) {
             return BuildOutcome.createStopped();
         }
         try {
-            BuildOutcome outcome = collectOutcome(build);
+            BuildOutcome outcome = runInEnvironment(build, worktree, targetBranch, settings);
             return build.isStopRequested() ? BuildOutcome.createStopped() : outcome;
         } finally {
             runningBuilds.unregister(worktree);
+        }
+    }
+
+    /**
+     * The close ends the build and collects its files. Java keeps the first exception when the close also fails. A
+     * prepare that fails starts no collect.
+     */
+    private BuildOutcome runInEnvironment(RunningCommand build, Path worktree, String targetBranch,
+            BuildSettings settings) {
+        environment.prepare(worktree, new CommandContext(CommandType.BUILD, targetBranch));
+        try (build) {
+            if (build.isStopRequested()) {
+                return BuildOutcome.createStopped();
+            }
+            build.attach(startProcess(worktree, settings));
+            return collectOutcome(build);
+        } catch (IOException exception) {
+            return new BuildOutcome(false, "The build did not start: " + exception.getMessage());
         }
     }
 

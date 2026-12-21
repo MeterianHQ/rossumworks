@@ -31,6 +31,8 @@ public final class RecordingEnvironment implements IssueEnvironment {
     private volatile boolean failsEachCollect;
     private volatile boolean ignoresBuildVariablesOfTheMachine;
     private volatile Duration stopDelay = Duration.ZERO;
+    private volatile Runnable stepDuringEachPrepare = () -> { };
+    private volatile Runnable stepDuringEachCollect = () -> { };
 
     public RecordingEnvironment(IssueEnvironment environment) {
         this.environment = environment;
@@ -71,6 +73,12 @@ public final class RecordingEnvironment implements IssueEnvironment {
         }
         environment.prepare(worktree, context);
         uncollectedCommand = Optional.of(context.type());
+        stepDuringEachPrepare.run();
+    }
+
+    /** Runs the step of the test during each prepare, for example a stop while a container starts. */
+    public void runDuringEachPrepare(Runnable step) {
+        stepDuringEachPrepare = step;
     }
 
     /** The type of the last command, when no collect, recover, or remove came after its prepare. */
@@ -128,6 +136,12 @@ public final class RecordingEnvironment implements IssueEnvironment {
         }
         environment.collect(worktree, type);
         uncollectedCommand = Optional.empty();
+        stepDuringEachCollect.run();
+    }
+
+    /** Runs the step of the test during each collect, for example a stop while the files come to the host. */
+    public void runDuringEachCollect(Runnable step) {
+        stepDuringEachCollect = step;
     }
 
     /** Acts as an environment that has a note for the issue. */

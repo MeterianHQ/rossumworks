@@ -12,7 +12,7 @@ final class RunningBuilds {
     private final Map<Path, RunningCommand> builds = new HashMap<>();
     private boolean refusesNewBuilds;
 
-    /** Returns false when the builds stop: the caller must then end the process. */
+    /** Returns false when the builds stop: the caller must then not start the build. */
     synchronized boolean register(Path worktree, RunningCommand build) {
         if (refusesNewBuilds) {
             return false;
@@ -23,10 +23,6 @@ final class RunningBuilds {
 
     synchronized void unregister(Path worktree) {
         builds.remove(toKey(worktree));
-    }
-
-    synchronized boolean refusesNewBuilds() {
-        return refusesNewBuilds;
     }
 
     /** The stop can take some seconds, so it does not hold the lock. */
