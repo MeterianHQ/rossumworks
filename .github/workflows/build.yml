@@ -10,10 +10,11 @@ on:
 permissions:
   contents: read
 
-# A new push to the same pull request stops the old run.
+# A new push to the same pull request stops the old run. On main, a new run waits, so that no stop interrupts
+# the publish of the canary jar. A newer waiting run replaces an older waiting run.
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:

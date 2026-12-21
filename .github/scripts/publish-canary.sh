@@ -9,6 +9,9 @@ readonly CANARY_JAR="rossumworks-canary.jar"
 jar_folder="$1"
 commit="$2"
 run_url="$3"
+error_file="$(mktemp)"
+release_folder="$(mktemp -d)"
+trap 'rm -rf "$error_file" "$release_folder"' EXIT
 
 find_tested_jar() {
     local jars=("$jar_folder"/rossumworks-*.jar)
@@ -20,15 +23,35 @@ find_tested_jar() {
 }
 
 prepare_release_files() {
-    release_folder="$(mktemp -d)"
     cp "$tested_jar" "$release_folder/$CANARY_JAR"
     (cd "$release_folder" && sha256sum "$CANARY_JAR" > "$CANARY_JAR.sha256")
 }
 
-# A rerun or a stopped run can leave a release without a tag, or a tag without a release.
+# Prints the commit of the tag canary, or nothing when the tag does not exist.
+find_canary_commit() {
+    if gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha 2> "$error_file"; then
+        return 0
+    elif ! grep --quiet "HTTP 404" "$error_file"; then
+        echo "::error::The check of the tag $TAG failed: $(tr '\n' ' ' < "$error_file")" >&2
+        return 1
+    fi
+}
+
+# A rerun of an old run must not move the canary back to an older commit.
+verify_commit_is_not_older() {
+    local canary_commit="$1" comparison
+    if [ -z "$canary_commit" ] || [ "$canary_commit" = "$commit" ]; then
+        return 0
+    fi
+    comparison="$(gh api "repos/$GH_REPO/compare/$commit...$canary_commit" --jq .status)"
+    if [ "$comparison" = "ahead" ]; then
+        echo "::notice::The canary has the newer commit $canary_commit. This run publishes nothing."
+        exit 0
+    fi
+}
+
+# A stopped run can leave a release without a tag, or a tag without a release.
 delete_old_release() {
-    local error_file
-    error_file="$(mktemp)"
     if gh release view "$TAG" --json tagName > /dev/null 2> "$error_file"; then
         gh release delete "$TAG" --yes
     elif ! grep --quiet --ignore-case "release not found" "$error_file"; then
@@ -38,13 +61,8 @@ delete_old_release() {
 }
 
 delete_old_tag() {
-    local error_file
-    error_file="$(mktemp)"
-    if gh api "repos/$GH_REPO/git/ref/tags/$TAG" --silent 2> "$error_file"; then
+    if [ -n "$canary_commit" ]; then
         gh api --method DELETE "repos/$GH_REPO/git/refs/tags/$TAG" --silent
-    elif ! grep --quiet "HTTP 404" "$error_file"; then
-        echo "::error::The check of the tag $TAG failed: $(tr '\n' ' ' < "$error_file")"
-        return 1
     fi
 }
 
@@ -65,6 +83,8 @@ create_release() {
 
 find_tested_jar
 prepare_release_files
+canary_commit="$(find_canary_commit)"
+verify_commit_is_not_older "$canary_commit"
 delete_old_release
 delete_old_tag
 create_release

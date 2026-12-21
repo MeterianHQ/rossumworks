@@ -115,6 +115,10 @@ The workflow does these steps:
 - It makes the pre-release `canary` again on the commit of the run. The files are `rossumworks-canary.jar`
   and `rossumworks-canary.jar.sha256`. The title gives the version and the commit.
 
+The script does not publish a commit that is older than the commit of the canary. Thus a rerun of an old run
+does not move the canary back. On `main`, a new run of Build waits until the current run ends. Thus no new push
+stops a publish.
+
 GitHub never gives a pre-release as the latest release. Thus `run.sh` does not use the canary jar.
 
 To get the canary jar, do these steps:
@@ -123,7 +127,11 @@ To get the canary jar, do these steps:
 2. Run `sha256sum --check rossumworks-canary.jar.sha256`.
 3. Run `java -jar rossumworks-canary.jar run --config <worker.yaml> --definition <folder>`.
 
-The canary jar needs a JDK 21 or later. For some seconds during each publish, no canary jar exists.
+The canary jar needs a JDK 21 or later. For some seconds during each publish, no canary jar exists. Each
+publish makes a new release, so a person who watches the releases gets a notification for each canary.
+
+Do not turn on the immutable releases of GitHub. With them, the workflow cannot delete the tag `canary`, and each
+publish fails.
 
 ## The rules of the code
 

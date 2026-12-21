@@ -45,8 +45,12 @@ All changes are in `.github/workflows/build.yml`.
 7. The title is "RossumWorks canary `<version>` (`<short commit>`)". The notes give the full commit, the time,
    and a link to the run.
 
-The existing concurrency rule of Build stops an old run when a newer push to `main` comes. Thus an old canary
-cannot replace a newer one.
+On `main`, the concurrency rule of Build does not stop a run in progress. A new run waits, and a newer waiting run
+replaces an older waiting run. Thus no new push stops a publish between the delete and the create. On a pull
+request, a new push still stops the old run.
+
+Before the delete, the script compares the commit of the run with the commit of the tag `canary`. If the tag has
+a newer commit, the script publishes nothing. Thus a rerun of an old run does not move the canary back.
 
 The tag `canary` does not match `v*`, so the workflow Release does not start. GitHub never gives a
 pre-release at `/releases/latest`, so `run.sh` and `~/bin/rossum` do not see the canary.
@@ -71,7 +75,8 @@ The script is `~/bin/rossum-canary`. It is not in the repository. It uses the st
 |---|---|
 | "Build and test" fails | The job "Publish the canary jar" does not run. The old canary stays. |
 | The publish fails after the delete | No canary exists until the next push or a rerun. The script uses its cache. |
-| A run starts during a publish | The release is missing for some seconds. The script uses its cache. |
+| A person downloads during a publish | The release is missing for some seconds. The script uses its cache. |
+| A person reruns an old run | The canary has a newer commit, so the script publishes nothing. |
 | The checksum is not correct | The script deletes the download and stops with an error. |
 | No JDK 21 on the machine | `java` fails. The canary is a jar only. |
 
