@@ -452,7 +452,7 @@ public final class Worker {
     }
 
     private Optional<Issue> claimIssue(Issue issue) {
-        if (isNewIssueOfAStoppedFactory(issue)) {
+        if (factorySwitch.isStopRequested() && isNewIssueWithoutAssignee(issue)) {
             return Optional.empty();
         }
         Ownership ownership = issueClaim.claim(issue);
@@ -473,13 +473,10 @@ public final class Worker {
         releasedIssues.forgetRelease(issueNumber);
     }
 
-    /**
-     * A stopped factory leaves a new issue untouched, so that another factory can take it. It does not assign
-     * itself to an issue without assignee, unless the factory works on it or has a record on it.
-     */
-    private boolean isNewIssueOfAStoppedFactory(Issue issue) {
-        return factorySwitch.isStopRequested() && issue.assignees().isEmpty() && !isInWork(issue.number())
-                && readRecord(issue.number()).isEmpty();
+    /** An issue is not new when the factory works on it, or has a status comment on it. */
+    private boolean isNewIssueWithoutAssignee(Issue issue) {
+        return issue.assignees().isEmpty() && !isInWork(issue.number())
+                && !StatusComment.hasStatusComment(gitHub.comments(issue.number()), workerLogin);
     }
 
     /**

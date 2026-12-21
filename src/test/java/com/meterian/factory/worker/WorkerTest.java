@@ -109,6 +109,8 @@ class WorkerTest {
             "An action after the merge failed: java.lang.IllegalStateException. The change is merged.";
     private static final String BROKEN_RECORD_NOTE =
             "The status record of the factory is broken. The factory does not work on this issue.";
+    private static final String BROKEN_STATUS_COMMENT =
+            "**Factory status:** Queued\n\n<!-- factory-record\n{broken\n-->";
     private static final String NO_CURRENT_VERSION_NOTE =
             "Start again has no effect: no version of .factory on the default branch loads.";
     private static final Duration TIME_BOUND = Duration.ofSeconds(30);
@@ -1310,7 +1312,7 @@ class WorkerTest {
 
     @Test
     void neverQueuesAnIssueWithABrokenRecordAgain() {
-        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, "**Factory status:** Queued\n\n<!-- factory-record\n{broken\n-->");
+        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, BROKEN_STATUS_COMMENT);
         Worker worker = createWorker(new FakeAgentRunner(), 2);
 
         worker.pollOnce();
@@ -2838,6 +2840,17 @@ class WorkerTest {
 
         assertThat(gitHub.assigneesOf(ISSUE)).containsExactly(WORKER_LOGIN);
         assertThat(findCard(board, ISSUE)).isPresent();
+    }
+
+    @Test
+    void aStoppedFactoryAssignsAgainAnIssueWithABrokenRecord() {
+        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, BROKEN_STATUS_COMMENT);
+        Worker worker = createWorker(new FakeAgentRunner(), 0);
+        factorySwitch().requestStop();
+
+        worker.pollOnce();
+
+        assertThat(gitHub.assigneesOf(ISSUE)).containsExactly(WORKER_LOGIN);
     }
 
     @Test
