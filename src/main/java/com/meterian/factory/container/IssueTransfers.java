@@ -65,9 +65,9 @@ public final class IssueTransfers {
     }
 
     /**
-     * Brings the files of an interrupted coding session or of a closed live conversation. A build, a review, and the
-     * risk check must not change the files and run again, so their files stay in the container, and the next prepare
-     * replaces them. The close of an open live conversation brings its files later.
+     * Brings the files of an interrupted coding session or of a closed live conversation. The close of an open live
+     * conversation brings its files later. A build, a review, and the risk check must not change the files, and the
+     * worker runs them again. Thus their files stay in the container, and the next prepare replaces them.
      */
     public void recover(Path worktree) {
         int issueNumber = WorkspaceLayout.issueNumberOf(worktree);

@@ -17,7 +17,6 @@ final class ContainerShell {
     private static final Duration TIMEOUT = Duration.ofMinutes(10);
     private static final Path EMPTY_INPUT = Path.of("/dev/null");
     private static final long MAXIMUM_TEXT_BYTES = 100_000;
-    private static final String ROOT_USER_ID = "0";
     private static final String SCRIPT_NAME = "factory";
 
     private final DockerCommand docker;
@@ -62,12 +61,6 @@ final class ContainerShell {
      */
     boolean writeOutput(Path outputFile, long maximumBytes, String script, String... parameters) {
         return docker.writeOutput(createCommand(script, parameters), EMPTY_INPUT, outputFile, maximumBytes);
-    }
-
-    /** Makes a folder where the user of the image can write. Only root can make a folder in the root folder. */
-    void createSharedFolder(String folder) {
-        docker.run(List.of("container", "exec", "--user", ROOT_USER_ID, containerName,
-                "mkdir", "-p", "-m", "1777", folder));
     }
 
     private List<String> createCommand(String script, String... parameters) {

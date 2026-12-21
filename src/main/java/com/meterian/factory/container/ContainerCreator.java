@@ -9,6 +9,7 @@ final class ContainerCreator {
 
     private static final String CLAUDE_FOLDER = "/claude";
     private static final String MAXIMUM_PROCESSES = "2048";
+    private static final String ROOT_USER_ID = "0";
 
     private final DockerCommand docker;
     private final ContainerNames names;
@@ -25,6 +26,16 @@ final class ContainerCreator {
     void create(int issueNumber, String imageId) {
         createNetwork(issueNumber);
         createContainer(issueNumber, imageId);
+        createWorkspace(issueNumber);
+    }
+
+    /**
+     * Makes the folder where the user of the image writes the clone. Only root can make it. The command runs before
+     * the code of the agent, and its absolute path ignores PATH, so root never runs a program of the agent.
+     */
+    private void createWorkspace(int issueNumber) {
+        docker.run(List.of("container", "exec", "--user", ROOT_USER_ID, names.nameIssueContainer(issueNumber),
+                "/bin/mkdir", "-p", "-m", "1777", ContainerClone.WORKSPACE));
     }
 
     /** The mode isolated gives the network no address on the host, so a container cannot connect to the host. */

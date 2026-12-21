@@ -2,6 +2,8 @@ package com.meterian.factory.git;
 
 import com.meterian.factory.workflow.ScratchFolder;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -34,6 +36,8 @@ public final class WorktreeTransfer {
     public static final String RESULT_REFERENCE = "refs/factory/result";
 
     private static final String MISSING_REFERENCE = "";
+    private static final Set<String> BUNDLE_SIGNATURES = Set.of("# v2 git bundle\n", "# v3 git bundle\n");
+    private static final int SIGNATURE_BYTES = 16;
 
     private final ProcessGit git = ProcessGit.createWithoutSymbolicLinks();
     private final Path clone;
@@ -98,6 +102,7 @@ public final class WorktreeTransfer {
      * repository, and a refused object never comes to the clone.
      */
     public void importBundle(int issueNumber, Path bundle) {
+        verifySignature(bundle);
         Path quarantine = bundle.resolveSibling(bundle.getFileName() + ".quarantine").toAbsolutePath();
         deleteFolder(quarantine);
         try {
@@ -106,6 +111,21 @@ public final class WorktreeTransfer {
             CloneLock.run(clone, () -> fetchResult(clone, quarantine, nameResultReference(issueNumber)));
         } finally {
             deleteFolder(quarantine);
+        }
+    }
+
+    /**
+     * Refuses a file that is not a bundle. Git uses such a file as the path of a repository, and the text gitdir: in
+     * it can name a repository that the agent made in the worktree.
+     */
+    private static void verifySignature(Path bundle) {
+        try (InputStream content = Files.newInputStream(bundle)) {
+            String signature = new String(content.readNBytes(SIGNATURE_BYTES), StandardCharsets.ISO_8859_1);
+            if (!BUNDLE_SIGNATURES.contains(signature)) {
+                throw new GitException("The file from the container is not a git bundle.");
+            }
+        } catch (IOException exception) {
+            throw new GitException("The bundle " + bundle + " cannot be read", exception);
         }
     }
 

@@ -11,6 +11,11 @@ import java.util.function.IntPredicate;
 /** The life of the containers of the issues: one container and one network for each issue. */
 public final class IssueContainers {
 
+    private static final String PRESENT = "present";
+    private static final String CHECK_WORKSPACE = """
+            if [ -d "$1" ]; then echo present; fi
+            """;
+
     private final DockerCommand docker;
     private final ContainerNames names;
     private final Path workFolder;
@@ -45,11 +50,20 @@ public final class IssueContainers {
             return;
         }
         String imageId = image.readId();
-        if (container.isPresent() && container.get().settingsHash().equals(settings.computeHash(imageId))) {
+        boolean hasCurrentSettings = container.isPresent()
+                && container.get().settingsHash().equals(settings.computeHash(imageId));
+        if (hasCurrentSettings) {
             restart(container.get());
-        } else {
+        }
+        if (!hasCurrentSettings || !hasWorkspace(container.get())) {
             replace(issueNumber, imageId);
         }
+    }
+
+    /** A stop of the worker during the creation leaves a container without the workspace, thus without files. */
+    private boolean hasWorkspace(ExistingContainer container) {
+        return new ContainerShell(docker, container.name()).run(CHECK_WORKSPACE, ContainerClone.WORKSPACE)
+                .equals(PRESENT);
     }
 
     /** Gives a shell in the container of the issue, and starts a container that does not run. Empty without one. */

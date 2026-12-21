@@ -29,6 +29,11 @@ class ActionTypeTest {
     }
 
     @Test
+    void givesTheTypesThatDiscardTheWork() {
+        assertThat(selectTypes(ActionType::discardsTheWork)).containsExactly(ActionType.PREPARE, ActionType.FINISH);
+    }
+
+    @Test
     void allowsSeveralStatesOnlyForApproval() {
         assertThat(selectTypes(ActionType::allowsSeveralStates)).containsExactly(ActionType.APPROVAL);
     }

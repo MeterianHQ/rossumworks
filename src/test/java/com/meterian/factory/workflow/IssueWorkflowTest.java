@@ -305,19 +305,47 @@ class IssueWorkflowTest {
 
     /** The states are prepare, implement, build, review, risk, merge, and done. The fake agent runs no process. */
     @Test
-    void recoversTheEnvironmentBeforeEachActionAndRemovesItAtTheStartAndAtTheEnd() throws CredentialMismatchException {
+    void removesTheEnvironmentAtTheStartAndAtTheEndAndRecoversItBeforeTheOtherActions()
+            throws CredentialMismatchException {
         agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true);
 
         advanceUntilWaiting(createWorkflow("true"), queuedRecord());
 
         assertThat(environment.steps()).containsExactly(
-                "recover issue-7", "remove issue-7",
+                "remove issue-7",
                 "recover issue-7",
                 "recover issue-7", "prepare-BUILD-main issue-7", "create-process issue-7", "collect-BUILD issue-7",
                 "recover issue-7",
                 "recover issue-7",
                 "recover issue-7",
-                "recover issue-7", "remove issue-7");
+                "remove issue-7");
+    }
+
+    @Test
+    void aStartFromTheBeginningDiscardsTheFilesThatTheRecoverCannotBring() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord prepared = workflow.advance(queuedRecord());
+        environment.failTheNextRecover();
+        assertThat(workflow.advance(prepared).state()).isEqualTo("blocked");
+        environment.failTheNextRecover();
+
+        IssueRecord startedAgain = workflow.advance(queuedRecord());
+
+        assertThat(startedAgain.state()).isEqualTo("implement");
+        assertThat(environment.steps()).endsWith("remove issue-7");
+    }
+
+    @Test
+    void theFinishActionDiscardsTheFilesThatTheRecoverCannotBring() throws CredentialMismatchException {
+        agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true);
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord merged = advanceUntilState(workflow, queuedRecord(), "done");
+        environment.failTheNextRecover();
+
+        workflow.advance(merged);
+
+        assertThat(worktree()).doesNotExist();
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain("factory");
     }
 
     @Test

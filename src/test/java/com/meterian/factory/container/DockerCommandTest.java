@@ -7,6 +7,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -80,6 +81,26 @@ class DockerCommandTest {
                 Path.of("/dev/null"), directory.resolve("output"), 1000))
                 .isInstanceOf(DockerException.class)
                 .hasMessage("The command docker container exec failed: No such container");
+    }
+
+    /** The error output can come from the agent. The byte 0xFF is never a part of a UTF-8 text. */
+    @Test
+    void aLargeErrorOutputGivesAShortMessage() throws Exception {
+        FakeDocker docker = new FakeDocker(directory);
+        byte[] errorOutput = new byte[10_000_000];
+        Arrays.fill(errorOutput, (byte) 0xFF);
+        Files.write(directory.resolve("container-exec.error"), errorOutput);
+        List<String> arguments = List.of("container", "exec", "name");
+
+        assertThatThrownBy(() -> docker.command().writeOutput(arguments, Path.of("/dev/null"),
+                directory.resolve("output"), 1000)).satisfies(DockerCommandTest::verifyShortMessage);
+        assertThatThrownBy(() -> docker.command().run(arguments)).satisfies(DockerCommandTest::verifyShortMessage);
+    }
+
+    private static void verifyShortMessage(Throwable failure) {
+        assertThat(failure).isInstanceOf(DockerException.class);
+        assertThat(failure.getMessage()).startsWith("The command docker container exec failed: ")
+                .hasSizeLessThan(5000);
     }
 
     @Test

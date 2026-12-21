@@ -51,8 +51,8 @@ public final class ProcessGit implements Git {
     }
 
     /**
-     * For the worktrees of the isolation mode container: a symbolic link of the change is a small text file on the
-     * host, and stays a link in git. Thus no link of the agent points to a file of the host.
+     * For the worktrees of the isolation mode container. On the host, a symbolic link of the change is a small text
+     * file. In git, it stays a link. Thus no link of the agent points to a file of the host.
      */
     public static ProcessGit createWithoutSymbolicLinks() {
         return new ProcessGit(new GitProcess(Map.of()).withSetting("core.symlinks=false"), NETWORK_TIMEOUT);

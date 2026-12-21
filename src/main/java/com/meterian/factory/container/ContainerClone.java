@@ -8,7 +8,8 @@ import java.nio.file.Path;
 /** The clone of the agent in the container of an issue. */
 final class ContainerClone {
 
-    private static final String WORKSPACE = "/workspace";
+    /** The folder of the clones. The creation of the container makes it. */
+    static final String WORKSPACE = "/workspace";
     private static final String SNAPSHOT_REFERENCE = "refs/factory/snapshot";
 
     /** The hooks and the file monitor of the agent must not change a transfer. */
@@ -86,7 +87,6 @@ final class ContainerClone {
 
     /** Sets HEAD, the target branch, and the files as on the host. The files that git ignores stay. */
     void receive(Path bundle, WorktreeTransfer.Snapshot snapshot, String targetBranch) {
-        shell.createSharedFolder(WORKSPACE);
         shell.runWithInput(bundle, RECEIVE, locate(issueNumber),
                 WorktreeTransfer.nameSnapshotReference(issueNumber), SNAPSHOT_REFERENCE, snapshot.commit(),
                 WorkspaceLayout.branch(issueNumber), snapshot.headCommit(), targetBranch, snapshot.targetCommit(),

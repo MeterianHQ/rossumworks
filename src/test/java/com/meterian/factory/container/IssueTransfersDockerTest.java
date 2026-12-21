@@ -34,11 +34,12 @@ class IssueTransfersDockerTest {
     private static final long MAXIMUM_BUNDLE_BYTES = 1_000_000;
 
     private static RealDocker docker;
-    private static String image;
+    private static String normalImage;
 
     @TempDir
     Path directory;
 
+    private String image = normalImage;
     private final RepositoryName repository = new RepositoryName("Tests", UUID.randomUUID().toString());
     private final String namePrefix = "rossumworks-tests-" + repository.name();
     private final String container = namePrefix + "-issue-7";
@@ -52,7 +53,7 @@ class IssueTransfersDockerTest {
     @BeforeAll
     static void buildImage() {
         docker = RealDocker.requireOrSkip();
-        image = docker.buildImage("normal-user");
+        normalImage = docker.buildImage("normal-user");
     }
 
     @BeforeEach
@@ -325,6 +326,51 @@ class IssueTransfersDockerTest {
         transfers.recover(worktree);
         assertThat(worktree.resolve("work.txt")).hasContent("work\n");
         assertThat(worktree.resolve("large.bin")).doesNotExist();
+    }
+
+    /** Git cannot add a repository without a commit, so each collect fails. */
+    @Test
+    void removeDiscardsTheWorkThatTheCollectCannotBring() {
+        prepare(CommandType.CODING_SESSION);
+        execute("git init -q nested; echo work > work.txt");
+        assertThatThrownBy(() -> collect(CommandType.CODING_SESSION)).isInstanceOf(DockerException.class);
+
+        transfers.remove(worktree);
+        prepare(CommandType.CODING_SESSION);
+
+        assertThat(execute("ls")).isEqualTo("a.txt");
+    }
+
+    /** In this image, the first folder of PATH is a folder of the user. */
+    @Test
+    void aProgramOfTheAgentNeverRunsAsRoot() {
+        image = docker.buildImage("user-path");
+        transfers = createTransfers();
+        prepare(CommandType.CODING_SESSION);
+        execute("""
+                /bin/mkdir -p /home/factory/bin
+                printf '#!/bin/sh\\nid -u >> /home/factory/users.txt\\nexec /bin/mkdir "$@"\\n' \\
+                  > /home/factory/bin/mkdir
+                touch /home/factory/users.txt
+                chmod 666 /home/factory/users.txt
+                chmod +x /home/factory/bin/mkdir
+                """);
+
+        prepare(CommandType.BUILD);
+
+        assertThat(execute("sort -u /home/factory/users.txt")).isEqualTo("1000");
+    }
+
+    /** A stop of the worker between the two steps of the creation leaves such a container. */
+    @Test
+    void aContainerWithoutTheWorkspaceIsReplaced() {
+        prepare(CommandType.CODING_SESSION);
+        execute("rm -rf /workspace/issue-7");
+        docker.run("container", "exec", "--user", "0", container, "rmdir", "/workspace");
+
+        prepare(CommandType.CODING_SESSION);
+
+        assertThat(execute("cat a.txt")).isEqualTo("first");
     }
 
     @Test

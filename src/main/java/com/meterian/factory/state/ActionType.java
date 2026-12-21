@@ -49,6 +49,11 @@ public enum ActionType {
         return this == CODING || this == REVIEWS || this == RISK;
     }
 
+    /** True when the action removes the environment and the worktree of the issue, so a recover is not necessary. */
+    public boolean discardsTheWork() {
+        return this == PREPARE || this == FINISH;
+    }
+
     /** True when more than one state of a workflow can have the action. */
     public boolean allowsSeveralStates() {
         return this == APPROVAL;

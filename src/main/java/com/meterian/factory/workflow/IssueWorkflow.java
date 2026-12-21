@@ -362,7 +362,9 @@ public final class IssueWorkflow {
     private IssueRecord recoverAndRunAction(Issue issue, IssueRecord record, ActionSet actionSet, Path worktree)
             throws CredentialMismatchException {
         try {
-            services.environment().recover(worktree);
+            if (!record.action().map(ActionType::discardsTheWork).orElse(false)) {
+                services.environment().recover(worktree);
+            }
             return runAction(issue, record, actionSet, worktree);
         } catch (PhaseRefusedException refused) {
             return restoreKeptRecordOnGitHub(issue, record);

@@ -9,7 +9,10 @@ import java.util.List;
  */
 public interface IssueEnvironment {
 
-    /** Recovers the files of a command that a stop of the worker interrupted. It runs before each action. */
+    /**
+     * Recovers the files of a command that a stop of the worker interrupted. It runs before each action that does
+     * not discard the files.
+     */
     void recover(Path worktree);
 
     /** Makes the environment ready for a session, a build, or a live conversation. */

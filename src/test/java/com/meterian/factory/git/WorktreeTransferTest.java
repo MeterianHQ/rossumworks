@@ -76,7 +76,7 @@ class WorktreeTransferTest {
         assertThat(run(agent, "ls-tree", "--name-only", approvedTree)).contains("approved.txt");
     }
 
-    /** Another machine can have made the record, so the tree can be missing here. */
+    /** The record can come from another machine, so the tree can be missing here. */
     @Test
     void aMissingReviewsApprovedTreeIsNoFailure() {
         WorktreeTransfer.Snapshot snapshot = sendToTheAgent(Optional.of("1".repeat(40)), Optional.empty());
@@ -147,12 +147,24 @@ class WorktreeTransferTest {
         String treeWithSettings = run(agent, "rev-parse", "HEAD^{tree}");
         Path treeFile = Files.writeString(directory.resolve("tree.txt"), "040000 tree " + treeWithSettings + "\t.git\n");
         String hostileTree = runWithInput(agent, treeFile, "mktree");
-        bundleOfTheAgent(run(agent, "commit-tree", hostileTree, "-p", AGENT_SNAPSHOT, "-m", "Hostile"));
+        writeBundleOfTheAgent(run(agent, "commit-tree", hostileTree, "-p", AGENT_SNAPSHOT, "-m", "Hostile"));
 
         assertThatThrownBy(() -> transfer.importBundle(ISSUE, bundle)).isInstanceOf(GitException.class)
                 .hasMessageContaining("hasDotgit");
         assertThat(ProcessGit.createWithoutSymbolicLinks().succeeds(clone, "cat-file", "-e", hostileTree)).isFalse();
         assertThat(directory.resolve("transfer.bundle.quarantine")).doesNotExist();
+    }
+
+    /** Git follows the text gitdir: of a file to a repository, and the agent can write such a repository. */
+    @Test
+    void aFileThatIsNotABundleIsRefused() throws IOException {
+        sendAndCheckOut();
+        run(agent, "update-ref", WorktreeTransfer.RESULT_REFERENCE, "HEAD");
+        Files.writeString(bundle, "gitdir: " + agent.resolve(".git"));
+
+        assertThatThrownBy(() -> transfer.importBundle(ISSUE, bundle)).isInstanceOf(GitException.class)
+                .hasMessage("The file from the container is not a git bundle.");
+        assertThat(run(clone, "for-each-ref", "refs/factory/issue-7-result")).isEmpty();
     }
 
     @Test
@@ -184,11 +196,11 @@ class WorktreeTransferTest {
     private void receiveFromTheAgent() {
         run(agent, "add", "-A");
         String tree = run(agent, "write-tree");
-        bundleOfTheAgent(run(agent, "commit-tree", tree, "-p", AGENT_SNAPSHOT, "-m", "Result"));
+        writeBundleOfTheAgent(run(agent, "commit-tree", tree, "-p", AGENT_SNAPSHOT, "-m", "Result"));
         transfer.importBundle(ISSUE, bundle);
     }
 
-    private void bundleOfTheAgent(String commit) {
+    private void writeBundleOfTheAgent(String commit) {
         run(agent, "update-ref", WorktreeTransfer.RESULT_REFERENCE, commit);
         run(agent, "bundle", "create", bundle.toString(), WorktreeTransfer.RESULT_REFERENCE, "^" + AGENT_SNAPSHOT);
     }

@@ -8,3 +8,6 @@ RUN adduser -D factory && mkdir /claude && chown factory:factory /claude
 USER factory
 # The entry point of an image must not replace the main process of the container.
 ENTRYPOINT ["false"]
+
+FROM normal-user AS user-path
+ENV PATH=/home/factory/bin:$PATH

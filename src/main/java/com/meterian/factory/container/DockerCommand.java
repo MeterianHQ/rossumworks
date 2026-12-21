@@ -46,19 +46,17 @@ public final class DockerCommand {
      */
     String run(List<String> arguments) {
         Path outputFile = null;
-        Path errorFile = null;
         try {
             outputFile = Files.createTempFile("factory-docker", ".out");
-            errorFile = Files.createTempFile("factory-docker", ".err");
-            Process process = start(arguments, outputFile, errorFile);
+            Process process = start(arguments, outputFile);
+            ErrorOutput errorOutput = ErrorOutput.readFrom(process);
             waitForTheEnd(process, arguments);
-            verifySuccess(process, arguments, errorFile);
+            verifySuccess(process, arguments, errorOutput);
             return Files.readString(outputFile);
         } catch (IOException exception) {
             throw createStartFailure(arguments, exception);
         } finally {
             deleteQuietly(outputFile);
-            deleteQuietly(errorFile);
         }
     }
 
@@ -75,25 +73,22 @@ public final class DockerCommand {
      * @throws DockerException when the command fails, with the message of Docker
      */
     boolean writeOutput(List<String> arguments, Path inputFile, Path outputFile, long maximumBytes) {
-        Path errorFile = null;
         try {
-            errorFile = Files.createTempFile("factory-docker", ".err");
-            Process process = start(createBuilder(arguments, errorFile).redirectInput(inputFile.toFile()));
+            Process process = start(createBuilder(arguments).redirectInput(inputFile.toFile()));
+            ErrorOutput errorOutput = ErrorOutput.readFrom(process);
             CompletableFuture<Boolean> isComplete = CompletableFuture.supplyAsync(
                     () -> copyOutput(process, outputFile, maximumBytes), task -> Thread.ofVirtual().start(task));
             waitForTheEnd(process, arguments);
             if (!isComplete.join()) {
                 return false;
             }
-            verifySuccess(process, arguments, errorFile);
+            verifySuccess(process, arguments, errorOutput);
             return true;
         } catch (IOException exception) {
             throw createStartFailure(arguments, exception);
         } catch (CompletionException exception) {
             throw new DockerException("The output of the command " + describe(arguments) + " cannot be written: "
                     + exception.getCause().getMessage());
-        } finally {
-            deleteQuietly(errorFile);
         }
     }
 
@@ -117,16 +112,16 @@ public final class DockerCommand {
         }
     }
 
-    private Process start(List<String> arguments, Path outputFile, Path errorFile) throws IOException {
-        return start(createBuilder(arguments, errorFile)
+    private Process start(List<String> arguments, Path outputFile) throws IOException {
+        return start(createBuilder(arguments)
                 .redirectInput(EMPTY_INPUT)
                 .redirectOutput(outputFile.toFile()));
     }
 
-    private ProcessBuilder createBuilder(List<String> arguments, Path errorFile) {
+    private ProcessBuilder createBuilder(List<String> arguments) {
         List<String> command = new ArrayList<>(List.of(program));
         command.addAll(arguments);
-        return new ProcessBuilder(command).redirectError(errorFile.toFile());
+        return new ProcessBuilder(command);
     }
 
     private static Process start(ProcessBuilder builder) throws IOException {
@@ -154,10 +149,9 @@ public final class DockerCommand {
         }
     }
 
-    private static void verifySuccess(Process process, List<String> arguments, Path errorFile) throws IOException {
+    private static void verifySuccess(Process process, List<String> arguments, ErrorOutput errorOutput) {
         if (process.exitValue() != 0) {
-            throw new DockerException("The command " + describe(arguments) + " failed: "
-                    + Files.readString(errorFile).strip());
+            throw new DockerException("The command " + describe(arguments) + " failed: " + errorOutput.readText());
         }
     }
 
