@@ -76,6 +76,7 @@ public final class TmuxLiveSessions implements LiveSessions {
             throws LiveSessionException {
         clearContinueRequest(issueNumber);
         killSession(issueNumber);
+        liveFiles.prepareIssue(issueNumber);
         Path settingsFile = liveFiles.writeSettingsFile(issueNumber);
         Path launchScript = liveFiles.writeLaunchScript(issueNumber,
                 createLaunchScript(issueNumber, sessionId, settingsFile, allowedTools));
@@ -132,7 +133,8 @@ public final class TmuxLiveSessions implements LiveSessions {
     /** The argument form runs bash directly: the shell of the user and the length limit of tmux do not apply. */
     private void startSession(int issueNumber, Path worktree, Path launchScript) throws LiveSessionException {
         tmux.run(issueNumber, "new-session", "-d", "-s", sessionName(issueNumber), "-x", SCREEN_WIDTH,
-                "-y", SCREEN_HEIGHT, "-c", worktree.toString(), "--", "/bin/bash", launchScript.toString());
+                "-y", SCREEN_HEIGHT, "-c", conversations.locateWorktree(worktree).toString(),
+                "--", "/bin/bash", launchScript.toString());
         turnOffRemainOnExit(issueNumber);
         turnOnTheMouse(issueNumber);
     }
@@ -270,7 +272,8 @@ public final class TmuxLiveSessions implements LiveSessions {
     }
 
     private boolean hasSession(int issueNumber) throws LiveSessionException {
-        return tmux.succeeds(issueNumber, "has-session", "-t", sessionTarget(issueNumber));
+        return conversations.canRunTmux(issueNumber)
+                && tmux.succeeds(issueNumber, "has-session", "-t", sessionTarget(issueNumber));
     }
 
     /** A kill of a session that does not exist is not an error. */
@@ -287,7 +290,8 @@ public final class TmuxLiveSessions implements LiveSessions {
     private String createLaunchScript(int issueNumber, UUID sessionId, Path settingsFile,
                                       List<String> allowedTools) {
         List<String> words = new ArrayList<>();
-        words.addAll(List.of("exec", "env", "-i"));
+        words.addAll(List.of("exec", "env"));
+        words.addAll(conversations.variableRemovalOptions());
         words.addAll(createEnvironmentAssignments());
         words.addAll(createClaudeArguments(issueNumber, sessionId, settingsFile, allowedTools));
         return "#!/bin/bash\n" + ShellQuoting.join(words) + "\n";

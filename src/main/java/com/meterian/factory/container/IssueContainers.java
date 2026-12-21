@@ -76,6 +76,11 @@ public final class IssueContainers {
         return container.map(found -> new ContainerShell(docker, found.name()));
     }
 
+    /** False for a container that does not exist. A Docker that does not answer throws an exception. */
+    boolean isRunning(int issueNumber) {
+        return findOwnContainer(issueNumber).map(ExistingContainer::isRunning).orElse(false);
+    }
+
     String nameContainer(int issueNumber) {
         return names.nameIssueContainer(issueNumber);
     }

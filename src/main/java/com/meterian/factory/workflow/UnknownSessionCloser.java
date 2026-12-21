@@ -15,9 +15,13 @@ final class UnknownSessionCloser {
     private static final System.Logger LOGGER = System.getLogger(UnknownSessionCloser.class.getName());
 
     private final LiveSessions liveSessions;
+    private final LiveFileCollector fileCollector;
+    private final WorkspaceLayout layout;
 
-    UnknownSessionCloser(LiveSessions liveSessions) {
+    UnknownSessionCloser(LiveSessions liveSessions, LiveFileCollector fileCollector, WorkspaceLayout layout) {
         this.liveSessions = liveSessions;
+        this.fileCollector = fileCollector;
+        this.layout = layout;
     }
 
     /**
@@ -35,6 +39,7 @@ final class UnknownSessionCloser {
                 return Optional.of(record);
             }
             liveSessions.close(issueNumber);
+            fileCollector.collectAfterTheClose(layout.worktree(issueNumber));
             return Optional.of(record.withNote(CLOSED_NOTE));
         } catch (RuntimeException exception) {
             LOGGER.log(System.Logger.Level.WARNING, "The live session of the issue #{0} did not close: {1}",

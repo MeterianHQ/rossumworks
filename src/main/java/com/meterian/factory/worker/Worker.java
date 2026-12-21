@@ -989,8 +989,10 @@ public final class Worker {
             cardSlots.forget(issueNumber);
             isRunning = issuesInWork.contains(issueNumber);
         }
-        phaseStopper.stopIssue(issueNumber);
-        if (!isRunning) {
+        if (isRunning) {
+            phaseStopper.stopIssueInWork(issueNumber);
+        } else {
+            phaseStopper.stopIssue(issueNumber);
             finishBlock(issueNumber, Optional.empty(), Optional.empty());
         }
     }

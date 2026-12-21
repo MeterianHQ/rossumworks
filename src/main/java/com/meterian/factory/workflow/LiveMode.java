@@ -27,10 +27,12 @@ final class LiveMode {
     private final LiveSessions liveSessions;
     private final PageRequests pageRequests;
     private final IssueEnvironment environment;
+    private final LiveFileCollector fileCollector;
 
     LiveMode(Git git, GitHubClient gitHub, LiveSessions liveSessions, PageRequests pageRequests,
              IssueEnvironment environment) {
         this.environment = environment;
+        this.fileCollector = new LiveFileCollector(environment);
         this.git = git;
         this.gitHub = gitHub;
         this.liveSessions = liveSessions;
@@ -52,7 +54,7 @@ final class LiveMode {
         environment.prepare(worktree, new CommandContext(CommandType.LIVE_CONVERSATION, targetBranch));
         LivePlace place = pageRequests.takeEnterPlace(record.issueNumber());
         String link = liveSessions.open(record.issueNumber(), record.sessionId(), worktree, allowedTools);
-        postOpenComment(record.issueNumber(), link);
+        postOpenComment(record.issueNumber(), worktree, link);
         IssueRecord opened = record.withLive(before.withLink(link).withPlace(place)).withNote(OPEN_NOTE);
         return place == LivePlace.TERMINAL ? openTerminal(opened) : opened;
     }
@@ -101,11 +103,11 @@ final class LiveMode {
     }
 
     /** The record must never know less than tmux: when the comment fails, the session closes. */
-    private void postOpenComment(int issueNumber, String link) {
+    private void postOpenComment(int issueNumber, Path worktree, String link) {
         try {
             gitHub.createComment(issueNumber, LiveComment.render(link));
         } catch (RuntimeException exception) {
-            LiveSessionClosing.closeAfterAFailure(liveSessions, issueNumber, exception);
+            LiveSessionClosing.closeAfterAFailure(liveSessions, fileCollector, issueNumber, worktree, exception);
             throw exception;
         }
     }

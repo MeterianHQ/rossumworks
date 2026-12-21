@@ -3001,11 +3001,11 @@ class IssueWorkflowTest {
 
         assertThat(liveSessions.isOpen(ISSUE)).isFalse();
         assertThat(readRecordFromGitHub().live()).isEmpty();
-        assertThat(environment.uncollectedCommand()).contains(CommandType.LIVE_CONVERSATION);
+        assertThat(environment.uncollectedCommand()).isEmpty();
     }
 
     @Test
-    void aFailureThatClosesTheConversationLeavesItsFilesForTheNextRecover() throws CredentialMismatchException {
+    void aFailureThatClosesTheConversationCollectsItsFiles() throws CredentialMismatchException {
         IssueWorkflow workflow = createWorkflow("true");
         IssueRecord live = workflow.enter(waitForApprovalOfAMediumRisk(workflow));
         liveSessions.requestContinue(ISSUE);
@@ -3015,11 +3015,26 @@ class IssueWorkflowTest {
 
         assertThat(blocked.state()).isEqualTo("blocked");
         assertThat(liveSessions.isOpen(ISSUE)).isFalse();
-        assertThat(environment.uncollectedCommand()).contains(CommandType.LIVE_CONVERSATION);
+        assertThat(environment.uncollectedCommand()).isEmpty();
     }
 
     @Test
-    void theFilesOfAnUnknownConversationAreRecoveredAfterItsClose() throws CredentialMismatchException {
+    void aFailedCollectAfterAFailureStillBlocksTheIssue() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord live = workflow.enter(waitForApprovalOfAMediumRisk(workflow));
+        liveSessions.requestContinue(ISSUE);
+        environment.failEachCollect();
+
+        IssueRecord blocked = workflow.advance(live);
+
+        assertThat(blocked.state()).isEqualTo("blocked");
+        assertThat(blocked.live()).isEmpty();
+        assertThat(blocked.newestNote().orElseThrow()).contains("the transfer failed");
+        assertThat(environment.steps()).filteredOn("collect-LIVE_CONVERSATION issue-7"::equals).hasSize(2);
+    }
+
+    @Test
+    void theFilesOfAnUnknownConversationAreCollectedAfterItsClose() throws CredentialMismatchException {
         IssueWorkflow workflow = createWorkflow("true");
         IssueRecord live = workflow.enter(waitForApprovalOfAMediumRisk(workflow));
         int stepsBefore = environment.steps().size();
@@ -3028,7 +3043,8 @@ class IssueWorkflowTest {
         workflow.advance(live.withoutLive());
 
         assertThat(environment.steps().subList(stepsBefore, environment.steps().size())).containsExactly(
-                "close issue-7", "recover issue-7", "prepare-LIVE_CONVERSATION-main issue-7");
+                "close issue-7", "collect-LIVE_CONVERSATION issue-7", "recover issue-7",
+                "prepare-LIVE_CONVERSATION-main issue-7");
     }
 
     @Test
