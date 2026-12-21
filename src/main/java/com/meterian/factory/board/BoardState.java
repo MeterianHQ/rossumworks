@@ -64,6 +64,15 @@ public final class BoardState implements BoardUpdates {
         markChanged();
     }
 
+    /** Without a card, nothing changes, so the open pages get no update. */
+    @Override
+    public synchronized void forgetIssue(int issueNumber) {
+        pageLabelsByNumber.remove(issueNumber);
+        if (cardsByNumber.remove(issueNumber) != null) {
+            markChanged();
+        }
+    }
+
     @Override
     public synchronized void recordRequestChange() {
         markChanged();

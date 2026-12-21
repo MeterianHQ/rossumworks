@@ -6,6 +6,7 @@ import com.meterian.factory.agent.LiveSessions;
 import com.meterian.factory.board.BoardSnapshot;
 import com.meterian.factory.board.BoardState;
 import com.meterian.factory.board.IssueCard;
+import com.meterian.factory.board.CollectionSwitch;
 import com.meterian.factory.board.FactorySwitch;
 import com.meterian.factory.board.FactoryState;
 import com.meterian.factory.configuration.FactoryConfiguration;
@@ -34,6 +35,7 @@ public final class PageModelSource {
 
     private final BoardState board;
     private final FactorySwitch factorySwitch;
+    private final CollectionSwitch collectionSwitch;
     private final UsageTracker usage;
     private final PhaseGuard guard;
     private final ContextTracker contexts;
@@ -50,8 +52,8 @@ public final class PageModelSource {
     private final IntSupplier runningWork;
     private final Clock clock;
 
-    public PageModelSource(BoardState board, FactorySwitch factorySwitch, UsageTracker usage, PhaseGuard guard,
-            ContextTracker contexts,
+    public PageModelSource(BoardState board, FactorySwitch factorySwitch, CollectionSwitch collectionSwitch,
+            UsageTracker usage, PhaseGuard guard, ContextTracker contexts,
             LiveContextReader liveContexts, LiveSessions liveSessions, boolean liveModeAvailable,
             PageRequests pageRequests,
             WorkspaceLayout layout, FactoryConfiguration configuration, DefinitionLookup definitions,
@@ -59,6 +61,7 @@ public final class PageModelSource {
             Clock clock) {
         this.board = board;
         this.factorySwitch = factorySwitch;
+        this.collectionSwitch = collectionSwitch;
         this.usage = usage;
         this.guard = guard;
         this.contexts = contexts;
@@ -90,7 +93,8 @@ public final class PageModelSource {
                 guard.resumesAt(), guard.findBudgetStatus(), readContexts(snapshot), readContinueRequests(snapshot),
                 readRememberedLabels(snapshot), readEnterPlaces(snapshot), configuration.repository().fullName(),
                 viewerOnThisMachine, liveModeAvailable, definitionWarning.get(),
-                FactoryState.find(factorySwitch.isStopRequested(), runningWork.getAsInt()), readColumns());
+                FactoryState.find(factorySwitch.isStopRequested(), runningWork.getAsInt()),
+                collectionSwitch.isPaused(), readColumns());
     }
 
     private List<String> readColumns() {

@@ -3,6 +3,7 @@ package com.meterian.factory.worker;
 import com.meterian.factory.agent.CredentialMismatchException;
 import com.meterian.factory.agent.LiveSessions;
 import com.meterian.factory.board.BoardUpdates;
+import com.meterian.factory.board.CollectionSwitch;
 import com.meterian.factory.board.FactorySwitch;
 import com.meterian.factory.configuration.FactoryConfiguration;
 import com.meterian.factory.definition.ColumnNames;
@@ -96,6 +97,7 @@ public final class Worker {
     private final EarlierOwnerRecord earlierOwnerRecord;
     private final BoardUpdates board;
     private final FactorySwitch factorySwitch;
+    private final CollectionSwitch collectionSwitch;
     private final LostIssues lostIssues;
     private final ReleasedIssues releasedIssues = new ReleasedIssues();
     private final CountDownLatch stopSignal = new CountDownLatch(1);
@@ -127,8 +129,8 @@ public final class Worker {
     public Worker(FactoryConfiguration configuration, GitHubClient gitHub, IssueWorkflow workflow,
                   DefinitionSource definitions, PhaseStopper phaseStopper, PageRequests pageRequests,
                   String workerLogin, ExecutorService executor, LiveSessions liveSessions, Clock clock,
-                  BoardUpdates board, FactorySwitch factorySwitch, LostIssues lostIssues, WorkerEvents events,
-                  ResultFiles resultFiles) {
+                  BoardUpdates board, FactorySwitch factorySwitch, CollectionSwitch collectionSwitch,
+                  LostIssues lostIssues, WorkerEvents events, ResultFiles resultFiles) {
         this.configuration = configuration;
         this.events = events;
         this.gitHub = gitHub;
@@ -140,6 +142,7 @@ public final class Worker {
         this.executor = executor;
         this.board = board;
         this.factorySwitch = factorySwitch;
+        this.collectionSwitch = collectionSwitch;
         this.lostIssues = lostIssues;
         this.layout = new WorkspaceLayout(configuration.workDirectory());
         this.statusPublisher = new StatusPublisher(gitHub, workerLogin, definitions, board, lostIssues);
@@ -163,8 +166,8 @@ public final class Worker {
     /**
      * Reads the definition of the default branch, then the labeled issues once: block requests, intake, and the
      * start of the issues up to the limit. In a wait for the reset of the GitHub rate limit, the poll sends no
-     * request. A stopped factory starts no issue. A stopped factory, and a factory with only-assigned-issues, leave
-     * a new issue without an assignee untouched.
+     * request. A stopped factory starts no issue. A stopped factory and a paused collection leave a new issue
+     * untouched. With only-assigned-issues, the worker leaves a new issue without an assignee untouched.
      */
     public void pollOnce() {
         if (isStopped() || rateLimitWait.isWaiting()) {
@@ -482,12 +485,17 @@ public final class Worker {
 
     /** Another factory, or a person, can then take the issue. */
     private boolean leavesNewIssuesWithoutAssignee() {
-        return configuration.onlyAssignedIssues() || factorySwitch.isStopRequested();
+        return configuration.onlyAssignedIssues() || !collectsNewIssues();
     }
 
-    /** An assignment does not start the work of a stopped factory, so a stopped factory writes no line. */
+    /** A new issue has no record of this factory. The cards on the board do not depend on the collection. */
+    private boolean collectsNewIssues() {
+        return !factorySwitch.isStopRequested() && !collectionSwitch.isPaused();
+    }
+
+    /** Without the collection, an assignment does not start the work, so the worker writes no line. */
     private void reportMissingAssignee(int issueNumber) {
-        if (!factorySwitch.isStopRequested() && unassignedIssueNotices.remember(issueNumber)) {
+        if (collectsNewIssues() && unassignedIssueNotices.remember(issueNumber)) {
             LOGGER.log(System.Logger.Level.INFO, "The issue #{0} has the label factory but no assignee."
                     + " Assign it to {1} to start the work.", String.valueOf(issueNumber), workerLogin);
         }
@@ -598,7 +606,7 @@ public final class Worker {
             }
             record = takenOver.get();
         } else if (ownRecord.isEmpty()) {
-            return factorySwitch.isStopRequested() ? Optional.empty() : takeIntoQueue(issue);
+            return collectNewIssue(issue);
         } else {
             record = ownRecord.get();
         }
@@ -665,15 +673,15 @@ public final class Worker {
     }
 
     /**
-     * A newer record of another owner makes the own record out of date. Without an own record, a stopped factory
-     * leaves the issue untouched, as for an issue without any record.
+     * A newer record of another owner makes the own record out of date. Without an own record, the issue is new, so
+     * a factory that does not collect new issues leaves it untouched.
      */
     private boolean isTakeOverNeeded(Optional<IssueRecord> ownRecord,
                                      Optional<IssueRecord> newerRecordOfAnotherOwner) {
         if (newerRecordOfAnotherOwner.isEmpty()) {
             return isReleased(ownRecord);
         }
-        return ownRecord.isPresent() || !factorySwitch.isStopRequested();
+        return ownRecord.isPresent() || collectsNewIssues();
     }
 
     /** The own record of a factory that stopped earlier is out of date, so the factory continues as a new owner. */
@@ -751,6 +759,15 @@ public final class Worker {
         if (issuesInWork.contains(issueNumber)) {
             enterRequestedIssues.add(issueNumber);
         }
+    }
+
+    /** A takeover that waited for a slot has a card already. Without the collection, this card goes away. */
+    private Optional<IssueRecord> collectNewIssue(Issue issue) {
+        if (collectsNewIssues()) {
+            return takeIntoQueue(issue);
+        }
+        board.forgetIssue(issue.number());
+        return Optional.empty();
     }
 
     /**

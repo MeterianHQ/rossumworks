@@ -23,20 +23,22 @@ public final class WebServer {
     private final HttpHandler loginHandler;
     private final HttpHandler eventsHandler;
     private final HttpHandler actionHandler;
-    private final HttpHandler factorySwitchHandler;
+    private final HttpHandler switchHandler;
     private final HttpHandler liveHandler;
+    private final HttpHandler consoleHandler;
     private HttpServer server;
     private ExecutorService executor;
 
     public WebServer(WebSettings settings, PageLogin login, PageModelSource models, BoardPage page,
-            BoardState board, PageActions actions) {
+            BoardState board, PageActions actions, ConsoleRenderer console) {
         this.settings = settings;
         this.pageHandler = new PageHandler(login, models, page);
         this.loginHandler = new LoginHandler(login);
         this.eventsHandler = new EventsHandler(login, board);
         this.actionHandler = new ActionHandler(login, actions);
-        this.factorySwitchHandler = new FactorySwitchHandler(login, actions);
+        this.switchHandler = new SwitchHandler(login, actions);
         this.liveHandler = new LiveHandler(login, board);
+        this.consoleHandler = new ConsoleHandler(login, console);
     }
 
     public synchronized void start() throws IOException {
@@ -49,8 +51,10 @@ public final class WebServer {
         addContext("/", pageHandler);
         addContext("/login", loginHandler);
         addContext("/events", eventsHandler);
+        addContext("/console", consoleHandler);
         addContext("/issues/", actionHandler);
-        addContext("/factory/", factorySwitchHandler);
+        addContext("/factory/", switchHandler);
+        addContext("/collection/", switchHandler);
         addContext("/live/", liveHandler);
         addContext("/page.css", new ResourceHandler("page.css", "text/css; charset=utf-8"));
         addContext("/page.js", new ResourceHandler("page.js", "text/javascript; charset=utf-8"));

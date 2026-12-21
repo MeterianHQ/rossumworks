@@ -67,6 +67,25 @@ class BoardStateTest {
     }
 
     @Test
+    void aForgottenIssueHasNoCard() {
+        board.recordIssue(issue(1, "Forgotten"), record(1, "prepare"));
+        board.recordIssue(issue(2, "Other"), record(2, "prepare"));
+
+        board.forgetIssue(1);
+
+        assertThat(board.snapshot().cards()).extracting(IssueCard::issueNumber).containsExactly(2);
+    }
+
+    @Test
+    void aForgottenIssueWithoutACardDoesNotUpdateThePages() {
+        long knownVersion = board.snapshot().version();
+
+        board.forgetIssue(1);
+
+        assertThat(board.snapshot().version()).isEqualTo(knownVersion);
+    }
+
+    @Test
     void anIssueThatLeavesTheListGoesAwayUnlessItIsDone() {
         board.recordIssue(issue(1, "Open"), record(1, "implement"));
         board.recordIssue(issue(2, "Finished"), record(2, "done"));
