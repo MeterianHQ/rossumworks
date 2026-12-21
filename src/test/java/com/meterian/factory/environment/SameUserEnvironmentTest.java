@@ -99,7 +99,7 @@ class SameUserEnvironmentTest {
 
     private static IssueCommand shellCommand(Path worktree, String script, Map<String, String> variables,
             CommandInput input) {
-        return new IssueCommand(worktree, List.of("sh", "-c", script), variables, input);
+        return new IssueCommand(CommandType.BUILD, worktree, List.of("sh", "-c", script), variables, input);
     }
 
     private String runToTheEnd(IssueCommand command) throws Exception {

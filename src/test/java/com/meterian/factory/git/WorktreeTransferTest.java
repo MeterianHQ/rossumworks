@@ -6,12 +6,14 @@ import static com.meterian.factory.testing.TemporaryRepository.createClone;
 import static com.meterian.factory.testing.TemporaryRepository.run;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +25,7 @@ class WorktreeTransferTest {
 
     private static final int ISSUE = 7;
     private static final String AGENT_SNAPSHOT = "refs/factory/snapshot";
+    private static final long MAXIMUM_NEW_BYTES = 100_000;
 
     @TempDir
     Path directory;
@@ -167,7 +170,7 @@ class WorktreeTransferTest {
         String hostileTree = runWithInput(agent, treeFile, "mktree");
         writeBundleOfTheAgent(run(agent, "commit-tree", hostileTree, "-p", AGENT_SNAPSHOT, "-m", "Hostile"));
 
-        assertThatThrownBy(() -> transfer.importBundle(ISSUE, bundle)).isInstanceOf(GitException.class)
+        assertThatThrownBy(() -> transfer.importBundle(ISSUE, bundle, MAXIMUM_NEW_BYTES)).isInstanceOf(GitException.class)
                 .hasMessageContaining("hasDotgit");
         assertThat(ProcessGit.createWithoutSymbolicLinks().succeeds(clone, "cat-file", "-e", hostileTree)).isFalse();
         assertThat(directory.resolve("transfer.bundle.quarantine")).doesNotExist();
@@ -180,9 +183,60 @@ class WorktreeTransferTest {
         run(agent, "update-ref", WorktreeTransfer.RESULT_REFERENCE, "HEAD");
         Files.writeString(bundle, "gitdir: " + agent.resolve(".git"));
 
-        assertThatThrownBy(() -> transfer.importBundle(ISSUE, bundle)).isInstanceOf(GitException.class)
+        assertThatThrownBy(() -> transfer.importBundle(ISSUE, bundle, MAXIMUM_NEW_BYTES)).isInstanceOf(GitException.class)
                 .hasMessage("The file from the container is not a git bundle.");
         assertThat(run(clone, "for-each-ref", "refs/factory/issue-7-result")).isEmpty();
+    }
+
+    @Test
+    void aSmallBundleWithALargeFileDoesNotComeToTheClone() throws IOException {
+        sendAndCheckOut();
+        Files.write(agent.resolve("zeros.bin"), new byte[(int) MAXIMUM_NEW_BYTES]);
+        writeBundleOfTheAgent(commitAllOfTheAgent());
+
+        assertThat(Files.size(bundle)).isLessThan(10_000);
+        assertThat(transfer.importBundle(ISSUE, bundle, MAXIMUM_NEW_BYTES)).isFalse();
+        verifyNothingCameToTheClone();
+    }
+
+    @Test
+    void theFilesOfTheSnapshotDoNotCountForTheMaximum() throws IOException {
+        Files.write(worktree.resolve("large.bin"), randomBytes(2 * (int) MAXIMUM_NEW_BYTES));
+        sendAndCheckOut();
+        Files.writeString(agent.resolve("work.txt"), "work\n");
+        writeBundleOfTheAgent(commitAllOfTheAgent());
+
+        assertThat(transfer.importBundle(ISSUE, bundle, MAXIMUM_NEW_BYTES)).isTrue();
+    }
+
+    /** Ten levels with ten equal folders in each folder are some small objects, but git reads ten billion folders. */
+    @Test
+    void aTreeWithTooManyEmptyFoldersIsRefusedFast() throws IOException {
+        sendAndCheckOut();
+        String tree = runWithInput(agent, Files.createFile(directory.resolve("empty.txt")), "mktree");
+        for (int level = 0; level < 10; level++) {
+            tree = createTreeWithTenEqualFolders(tree);
+        }
+        writeBundleOfTheAgent(run(agent, "commit-tree", tree, "-p", AGENT_SNAPSHOT, "-m", "Many folders"));
+
+        assertTimeoutPreemptively(Duration.ofSeconds(30), () ->
+                assertThat(transfer.importBundle(ISSUE, bundle, MAXIMUM_NEW_BYTES)).isFalse());
+        verifyNothingCameToTheClone();
+    }
+
+    private String createTreeWithTenEqualFolders(String folder) throws IOException {
+        StringBuilder entries = new StringBuilder();
+        for (int number = 0; number < 10; number++) {
+            entries.append("040000 tree ").append(folder).append("\tfolder-").append(number).append('\n');
+        }
+        return runWithInput(agent, Files.writeString(directory.resolve("tree.txt"), entries), "mktree");
+    }
+
+    private void verifyNothingCameToTheClone() {
+        String result = run(agent, "rev-parse", WorktreeTransfer.RESULT_REFERENCE);
+        assertThat(run(clone, "for-each-ref", "refs/factory/issue-7-result")).isEmpty();
+        assertThat(ProcessGit.createWithoutSymbolicLinks().succeeds(clone, "cat-file", "-e", result)).isFalse();
+        assertThat(directory.resolve("transfer.bundle.quarantine")).doesNotExist();
     }
 
     @Test
@@ -212,10 +266,13 @@ class WorktreeTransferTest {
     }
 
     private void receiveFromTheAgent() {
+        writeBundleOfTheAgent(commitAllOfTheAgent());
+        assertThat(transfer.importBundle(ISSUE, bundle, MAXIMUM_NEW_BYTES)).isTrue();
+    }
+
+    private String commitAllOfTheAgent() {
         run(agent, "add", "-A");
-        String tree = run(agent, "write-tree");
-        writeBundleOfTheAgent(run(agent, "commit-tree", tree, "-p", AGENT_SNAPSHOT, "-m", "Result"));
-        transfer.importBundle(ISSUE, bundle);
+        return run(agent, "commit-tree", run(agent, "write-tree"), "-p", AGENT_SNAPSHOT, "-m", "Result");
     }
 
     private void writeBundleOfTheAgent(String commit) {

@@ -3,6 +3,7 @@ package com.meterian.factory.container;
 import com.meterian.factory.environment.CommandContext;
 import com.meterian.factory.environment.CommandType;
 import com.meterian.factory.environment.ResultFiles;
+import com.meterian.factory.git.GitException;
 import com.meterian.factory.git.WorktreeTransfer;
 import com.meterian.factory.workflow.WorkspaceLayout;
 import java.io.IOException;
@@ -154,12 +155,22 @@ public final class IssueTransfers {
     private void bringFilesToTheHost(int issueNumber, Path worktree) {
         Optional<ContainerShell> shell = containers.openShell(issueNumber);
         if (shell.isPresent()) {
-            importFiles(issueNumber, worktree, shell.get());
+            importFilesOrExplain(issueNumber, worktree, shell.get());
             resultFiles.copyToTheHost(issueNumber, shell.get());
         } else {
             addNote(issueNumber, LOST_WORK_NOTE);
         }
         markers.delete(issueNumber);
+    }
+
+    /** The error text of git can contain a file name of the agent, so the message shows it as code. */
+    private void importFilesOrExplain(int issueNumber, Path worktree, ContainerShell shell) {
+        try {
+            importFiles(issueNumber, worktree, shell);
+        } catch (GitException exception) {
+            throw new DockerException("Git cannot bring the files of the container to the host: "
+                    + CodeText.format(exception.getMessage()), new IOException(exception));
+        }
     }
 
     private void importFiles(int issueNumber, Path worktree, ContainerShell shell) {
@@ -170,7 +181,9 @@ public final class IssueTransfers {
             if (!new ContainerClone(shell, issueNumber).send(bundle, snapshotCommit, maximumBundleBytes)) {
                 throw new DockerException(describeLargeFiles(issueNumber, shell.containerName()));
             }
-            worktreeTransfer.importBundle(issueNumber, bundle);
+            if (!worktreeTransfer.importBundle(issueNumber, bundle, maximumBundleBytes)) {
+                throw new DockerException(describeLargeFiles(issueNumber, shell.containerName()));
+            }
         } finally {
             deleteBundle(bundle);
         }
@@ -186,7 +199,7 @@ public final class IssueTransfers {
                 + " bash. Delete the large files, and then use Continue.";
     }
 
-    private void addNote(int issueNumber, String note) {
+    void addNote(int issueNumber, String note) {
         notes.merge(issueNumber, List.of(note), IssueTransfers::join);
     }
 

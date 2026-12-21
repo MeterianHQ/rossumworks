@@ -336,6 +336,12 @@ public final class ProcessGit implements Git {
         return requireSuccess(arguments, execute(directory, arguments)).outputText();
     }
 
+    /** The size of all the files of the commit in a worktree. A sum over the maximum is not complete. */
+    long sumFileSizes(Path repository, String commit, long maximumBytes) {
+        return process.readOutput(repository, TreeSizeReader.createArguments(commit),
+                new TreeSizeReader(maximumBytes));
+    }
+
     boolean succeeds(Path directory, String... arguments) {
         return execute(directory, arguments).exitCode() == 0;
     }

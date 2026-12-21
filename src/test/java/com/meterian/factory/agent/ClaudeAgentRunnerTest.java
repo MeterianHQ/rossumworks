@@ -15,6 +15,7 @@ import com.meterian.factory.provider.Provider;
 import com.meterian.factory.provider.SubscriptionProvider;
 import java.math.BigDecimal;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -297,6 +298,46 @@ class ClaudeAgentRunnerTest {
         assertThat(environment.steps()).containsExactlyElementsOf(stepsOfOneSession());
     }
 
+    /** The end of the process starts the stop in another thread. */
+    @Test
+    void theCollectWaitsForAStopThatStillRuns() throws Exception {
+        RecordingEnvironment environment = new RecordingEnvironment(createEnvironment(System.getenv()));
+        environment.delayEachStop(Duration.ofMillis(500));
+
+        runnerIn(environment, "success.jsonl").runPhase(requestOf(7));
+
+        assertThat(environment.steps()).containsExactlyElementsOf(stepsOfOneSession());
+    }
+
+    /** The worker sends the stop of a block only one time. The usage of the session still counts. */
+    @Test
+    void aStopDuringTheCollectGivesAStoppedReportWithTheUsageOfTheSession() throws Exception {
+        SessionReport finished = runnerFor("success.jsonl", "", "0").runPhase(requestOf(7));
+        RecordingEnvironment environment = new RecordingEnvironment(createEnvironment(System.getenv()));
+        ClaudeAgentRunner runner = runnerIn(environment, "success.jsonl");
+        environment.runDuringEachCollect(() -> runner.stopPhase(7));
+
+        SessionReport report = runner.runPhase(requestOf(7));
+
+        assertThat(report.stopped()).isTrue();
+        assertThat(report.success()).isFalse();
+        assertThat(report.usageWindows()).extracting(UsageWindow::utilization).containsExactly(0.37);
+        assertThat(report.contextUsage()).isPresent().isEqualTo(finished.contextUsage());
+        assertThat(report.costUsd()).isEqualTo(finished.costUsd());
+        assertThat(environment.steps()).containsExactlyElementsOf(stepsOfOneSession());
+    }
+
+    @Test
+    void theFailureOfTheSessionStaysTheFirstExceptionWhenTheCollectAlsoFails() throws Exception {
+        RecordingEnvironment environment = new RecordingEnvironment(createEnvironment(System.getenv()));
+        environment.failEachCollect();
+        ClaudeAgentRunner runner = runnerIn(environment, "api-key-init-first.jsonl");
+
+        assertThatThrownBy(() -> runner.runPhase(requestOf(7))).isInstanceOf(CredentialMismatchException.class)
+                .satisfies(exception -> assertThat(exception.getSuppressed()).singleElement()
+                        .isInstanceOf(UncheckedIOException.class));
+    }
+
     private ClaudeAgentRunner runnerIn(IssueEnvironment environment, String stream)
             throws IOException, URISyntaxException {
         return new ClaudeAgentRunner(settingsFor(stream, Map.of()), Clock.systemUTC(), new SubscriptionProvider(),
@@ -304,7 +345,7 @@ class ClaudeAgentRunnerTest {
     }
 
     private List<String> stepsOfOneSession() {
-        return Stream.of("prepare-CODING_SESSION-main", "create-process", "collect-CODING_SESSION")
+        return Stream.of("prepare-CODING_SESSION-main", "create-process", "stop", "collect-CODING_SESSION")
                 .map(step -> step + " " + directory.getFileName())
                 .toList();
     }

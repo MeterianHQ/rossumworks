@@ -14,6 +14,7 @@ import com.meterian.factory.github.GitHubException;
 import com.meterian.factory.github.MergeOutcome;
 import com.meterian.factory.ownership.OwnershipGuard;
 import com.meterian.factory.state.IssueRecord;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -86,7 +87,10 @@ public final class Merger {
         return MergeLock.run(clone, () -> mergeOrRestore(worktree, record, pullRequestNumber));
     }
 
-    /** A result that is not final, or a transient failure, leaves the worktree on the reviewed commit. */
+    /**
+     * A result that is not final, a transient failure, or a failure of the issue environment leaves the worktree on
+     * the reviewed commit.
+     */
     private MergeResult mergeOrRestore(Path worktree, IssueRecord record, int pullRequestNumber) {
         String commitBeforeTheMerge;
         try {
@@ -101,7 +105,7 @@ public final class Merger {
                 reviewedCommit.restore(worktree, record, commitBeforeTheMerge);
             }
             return result;
-        } catch (GitHubException exception) {
+        } catch (GitHubException | UncheckedIOException exception) {
             reviewedCommit.restore(worktree, record, commitBeforeTheMerge);
             throw exception;
         }

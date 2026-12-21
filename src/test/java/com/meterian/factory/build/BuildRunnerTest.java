@@ -2,10 +2,12 @@ package com.meterian.factory.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.meterian.factory.definition.BuildDefinition;
 import com.meterian.factory.testing.RecordingEnvironment;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -162,15 +164,112 @@ class BuildRunnerTest {
         assertEquals(stepsOfOneBuild(), recordStepsOfBuild("exit 1"));
     }
 
+    @Test
+    void aStopThatStillRunsEndsBeforeTheCollectAndRunsOneTime() throws Exception {
+        RecordingEnvironment environment = createRecordingEnvironment();
+        environment.delayEachStop(Duration.ofMillis(500));
+        BuildRunner runner = new BuildRunner(environment);
+        CompletableFuture<BuildOutcome> running = CompletableFuture.supplyAsync(
+                () -> runner.run(worktree, "main", target("touch started; sleep 60", Map.of())));
+        waitForFile(worktree.resolve("started"));
+
+        runner.stopBuild(worktree);
+
+        assertTrue(running.get(20, TimeUnit.SECONDS).stopped());
+        assertEquals(stepsOfOneBuild(), environment.steps());
+    }
+
+    /** The worker sends the stop of a block only one time, and a prepare in a container takes seconds. */
+    @Test
+    void aStopDuringThePrepareStopsTheBuildBeforeItsStart() {
+        RecordingEnvironment environment = createRecordingEnvironment();
+        BuildRunner runner = new BuildRunner(environment);
+        environment.runDuringEachPrepare(() -> runner.stopBuild(worktree));
+
+        BuildOutcome outcome = runner.run(worktree, "main", target("touch ran", Map.of()));
+
+        assertTrue(outcome.stopped());
+        assertFalse(outcome.passed());
+        assertFalse(Files.exists(worktree.resolve("ran")));
+        assertEquals(stepsOf("prepare-BUILD-main", "collect-BUILD"), environment.steps());
+    }
+
+    @Test
+    void theStopOfAllBuildsDuringThePrepareStopsTheBuildBeforeItsStart() {
+        RecordingEnvironment environment = createRecordingEnvironment();
+        BuildRunner runner = new BuildRunner(environment);
+        environment.runDuringEachPrepare(runner::stopAllBuilds);
+
+        BuildOutcome outcome = runner.run(worktree, "main", target("touch ran", Map.of()));
+
+        assertTrue(outcome.stopped());
+        assertEquals(stepsOf("prepare-BUILD-main", "collect-BUILD"), environment.steps());
+    }
+
+    /** The collect in a container also takes seconds. A build that passed must not publish a blocked issue. */
+    @Test
+    void aStopDuringTheCollectGivesAStoppedOutcome() {
+        RecordingEnvironment environment = createRecordingEnvironment();
+        BuildRunner runner = new BuildRunner(environment);
+        environment.runDuringEachCollect(() -> runner.stopBuild(worktree));
+
+        BuildOutcome outcome = runner.run(worktree, "main", target("true", Map.of()));
+
+        assertTrue(outcome.stopped());
+        assertEquals(stepsOfOneBuild(), environment.steps());
+    }
+
+    @Test
+    void aStopOfOneBuildDoesNotStopTheNextBuildOfTheWorktree() {
+        RecordingEnvironment environment = createRecordingEnvironment();
+        BuildRunner runner = new BuildRunner(environment);
+        environment.runDuringEachPrepare(() -> runner.stopBuild(worktree));
+        runner.run(worktree, "main", target("true", Map.of()));
+        environment.runDuringEachPrepare(() -> { });
+
+        assertTrue(runner.run(worktree, "main", target("true", Map.of())).passed());
+    }
+
+    @Test
+    void aPrepareThatFailsStartsNoCollect() {
+        RecordingEnvironment environment = createRecordingEnvironment();
+        environment.failEachPrepare();
+        BuildRunner runner = new BuildRunner(environment);
+
+        assertThrows(UncheckedIOException.class, () -> runner.run(worktree, "main", target("true", Map.of())));
+
+        assertEquals(stepsOf("prepare-BUILD-main"), environment.steps());
+    }
+
+    /** A variable with a zero character stops the start of the process. */
+    @Test
+    void theFailureOfTheStartStaysTheFirstExceptionWhenTheCollectAlsoFails() {
+        RecordingEnvironment environment = createRecordingEnvironment();
+        environment.failEachCollect();
+        BuildSettings wrongVariable = target("true", Map.of("WRONG", "a\0b"));
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> new BuildRunner(environment).run(worktree, "main", wrongVariable));
+
+        assertEquals("the transfer failed", exception.getSuppressed()[0].getCause().getMessage());
+    }
+
+    private RecordingEnvironment createRecordingEnvironment() {
+        return new RecordingEnvironment(RecordingEnvironment.createSameUser(worktree, System.getenv()));
+    }
+
     private List<String> recordStepsOfBuild(String buildCommand) {
-        RecordingEnvironment environment =
-                new RecordingEnvironment(RecordingEnvironment.createSameUser(worktree, System.getenv()));
+        RecordingEnvironment environment = createRecordingEnvironment();
         new BuildRunner(environment).run(worktree, "main", target(buildCommand, Map.of()));
         return environment.steps();
     }
 
     private List<String> stepsOfOneBuild() {
-        return Stream.of("prepare-BUILD-main", "create-process", "collect-BUILD")
+        return stepsOf("prepare-BUILD-main", "create-process", "stop", "collect-BUILD");
+    }
+
+    private List<String> stepsOf(String... names) {
+        return Stream.of(names)
                 .map(step -> step + " " + worktree.getFileName())
                 .toList();
     }

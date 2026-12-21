@@ -221,6 +221,8 @@ exists, the step does this:
 The step does not run before the actions `prepare` and `finish`. These actions discard the files of the container and
 remove it. Thus a transfer that fails each time does not block a start from the beginning or the cleanup.
 
+The prepare of a command also brings the files of a live conversation that ended after the recovery step.
+
 In the mode `same-user`, the step does nothing.
 
 ### The git rules on the host
@@ -388,7 +390,8 @@ With `container`, the worker stops at start when one of these checks fails. Each
 4. The proxy starts.
 5. `claude` in the container has a login or the API key, as the provider needs.
 
-The worker does not need `claude`, `tmux`, `jq`, or `setsid` on the host in this mode.
+The worker does not need `claude`, `tmux`, or `jq` on the host in this mode. It needs `setsid`: without it, a Ctrl-C
+in the terminal of the worker ends `docker exec` before the worker stops the session.
 
 ## Failures
 

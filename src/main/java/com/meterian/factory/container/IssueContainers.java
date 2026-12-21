@@ -6,7 +6,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.IntPredicate;
 
 /** The life of the containers of the issues: one container and one network for each issue. */
 public final class IssueContainers {
@@ -15,19 +14,16 @@ public final class IssueContainers {
     private final ContainerNames names;
     private final Path workFolder;
     private final ContainerSettings settings;
-    private final IntPredicate hasOpenLiveConversation;
     private final ContainerFinder finder;
     private final ContainerCreator creator;
     private final ContainerImage image;
 
-    /** @param hasOpenLiveConversation tells if the issue with this number has an open live conversation */
     public IssueContainers(DockerCommand docker, RepositoryName repository, Path workFolder,
-            ContainerSettings settings, IntPredicate hasOpenLiveConversation) {
+            ContainerSettings settings) {
         this.docker = docker;
         this.names = new ContainerNames(repository);
         this.workFolder = workFolder.toAbsolutePath().normalize();
         this.settings = settings;
-        this.hasOpenLiveConversation = hasOpenLiveConversation;
         this.finder = new ContainerFinder(docker);
         this.creator = new ContainerCreator(docker, names, this.workFolder, settings);
         this.image = new ContainerImage(docker, settings.image());
@@ -38,22 +34,17 @@ public final class IssueContainers {
      * A container with an open live conversation keeps its processes and its settings. A replaced container loses
      * its files, so the caller collects the work of the agent first.
      */
-    public void prepare(int issueNumber) {
-        prepare(issueNumber, hasOpenLiveConversation.test(issueNumber));
-    }
-
-    /** For a caller that already knows if the issue has an open live conversation. */
     void prepare(int issueNumber, boolean isConversationOpen) {
         Optional<ExistingContainer> container = findOwnContainer(issueNumber);
         if (container.isPresent() && isConversationOpen) {
-            start(container.get());
+            start(issueNumber);
             return;
         }
         String imageId = image.readId();
         boolean hasCurrentSettings = container.isPresent()
                 && container.get().settingsHash().equals(settings.computeHash(imageId));
         if (hasCurrentSettings) {
-            restart(container.get());
+            restart(issueNumber);
         }
         if (!hasCurrentSettings || !hasWritableWorkspace(container.get())) {
             replace(issueNumber, imageId);
@@ -68,13 +59,23 @@ public final class IssueContainers {
     /** Gives a shell in the container of the issue, and starts a container that does not run. Empty without one. */
     Optional<ContainerShell> openShell(int issueNumber) {
         Optional<ExistingContainer> container = findOwnContainer(issueNumber);
-        container.ifPresent(this::start);
+        container.ifPresent(found -> start(issueNumber));
         return container.map(found -> new ContainerShell(docker, found.name()));
+    }
+
+    String nameContainer(int issueNumber) {
+        return names.nameIssueContainer(issueNumber);
+    }
+
+    /** True when the system ended a process because of the memory limit, since the last start of the container. */
+    boolean hasReachedTheMemoryLimit(int issueNumber) {
+        return findOwnContainer(issueNumber)
+                .map(container -> finder.hasReachedTheMemoryLimit(container.name())).orElse(false);
     }
 
     /** Ends each process in the container of the issue, when it exists. The files stay. */
     void endProcesses(int issueNumber) {
-        findOwnContainer(issueNumber).ifPresent(this::restart);
+        findOwnContainer(issueNumber).ifPresent(container -> restart(issueNumber));
     }
 
     /** Removes the container and the network of the issue, when they exist. The volume of claude stays. */
@@ -116,13 +117,31 @@ public final class IssueContainers {
     }
 
     /** This does nothing when the container runs. */
-    private void start(ExistingContainer container) {
-        docker.run(List.of("container", "start", container.name()));
+    private void start(int issueNumber) {
+        runWithNetwork(issueNumber, List.of("container", "start", nameContainer(issueNumber)));
     }
 
     /** This also starts a container that does not run. */
-    private void restart(ExistingContainer container) {
-        docker.run(List.of("container", "restart", "-t", "0", container.name()));
+    private void restart(int issueNumber) {
+        runWithNetwork(issueNumber, List.of("container", "restart", "-t", "0", nameContainer(issueNumber)));
+    }
+
+    /**
+     * The owner can delete the network of a stopped container, for example with docker network prune. Such a
+     * container cannot start, but it can have work of the agent. Thus it gets a new network and stays.
+     */
+    private void runWithNetwork(int issueNumber, List<String> startCommand) {
+        try {
+            docker.run(startCommand);
+        } catch (DockerException exception) {
+            if (finder.hasItsNetwork(nameContainer(issueNumber))) {
+                throw exception;
+            }
+            removeNetwork(nameContainer(issueNumber));
+            creator.createNetwork(issueNumber);
+            creator.connectToNetwork(issueNumber);
+            docker.run(startCommand);
+        }
     }
 
     /** The option --volumes removes only the volumes without a name, thus not the volume of claude. */

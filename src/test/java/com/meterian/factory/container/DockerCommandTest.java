@@ -36,7 +36,7 @@ class DockerCommandTest {
 
         assertThatThrownBy(() -> docker.command().run(List.of("container", "run", "--detach")))
                 .isInstanceOf(UncheckedIOException.class)
-                .hasMessage("The command docker container run failed: Cannot connect to the Docker daemon.");
+                .hasMessage("The command docker container run failed: ` Cannot connect to the Docker daemon. `");
     }
 
     @Test
@@ -80,7 +80,7 @@ class DockerCommandTest {
         assertThatThrownBy(() -> docker.command().writeOutput(List.of("container", "exec", "name"),
                 Path.of("/dev/null"), directory.resolve("output"), 1000))
                 .isInstanceOf(DockerException.class)
-                .hasMessage("The command docker container exec failed: No such container");
+                .hasMessage("The command docker container exec failed: ` No such container `");
     }
 
     /** The error output can come from the agent. The byte 0xFF is never a part of a UTF-8 text. */

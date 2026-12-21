@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.function.IntPredicate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -19,7 +18,6 @@ class IssueContainersTest {
     private static final String NAME = "rossumworks-octocat-hello-issue-7";
     private static final String IMAGE_ID = "sha256:1";
     private static final ContainerSettings SETTINGS = new ContainerSettings("my-image:1", "6g", List.of());
-    private static final IntPredicate NO_LIVE_CONVERSATION = issueNumber -> false;
 
     @TempDir
     Path directory;
@@ -37,7 +35,7 @@ class IssueContainersTest {
 
     @Test
     void aMissingContainerIsCreatedFromTheCheckedImage() throws Exception {
-        createContainers(NO_LIVE_CONVERSATION).prepare(7);
+        createContainers().prepare(7, false);
 
         assertThat(changingCommands()).satisfiesExactly(
                 command -> assertThat(command).startsWith("container run --rm").endsWith(IMAGE_ID + " -u"),
@@ -57,7 +55,7 @@ class IssueContainersTest {
         answerContainer(workFolder, SETTINGS.computeHash(IMAGE_ID));
         docker.answer("container exec", "writable\n");
 
-        createContainers(NO_LIVE_CONVERSATION).prepare(7);
+        createContainers().prepare(7, false);
 
         assertThat(changingCommands()).startsWith("container restart -t 0 " + NAME)
                 .noneMatch(command -> command.startsWith("container run") || command.contains("--user 0"));
@@ -67,7 +65,7 @@ class IssueContainersTest {
     void aNewImageWithTheSameNameReplacesTheContainer() throws Exception {
         answerContainer(workFolder, SETTINGS.computeHash("sha256:earlier"));
 
-        createContainers(NO_LIVE_CONVERSATION).prepare(7);
+        createContainers().prepare(7, false);
 
         assertThat(changingCommands()).contains("container rm --force --volumes " + NAME)
                 .anyMatch(command -> command.startsWith("container run --detach"));
@@ -77,7 +75,7 @@ class IssueContainersTest {
     void anOpenLiveConversationKeepsItsContainer() throws Exception {
         answerContainer(workFolder, SETTINGS.computeHash("sha256:earlier"));
 
-        createContainers(issueNumber -> issueNumber == 7).prepare(7);
+        createContainers().prepare(7, true);
 
         assertThat(changingCommands()).containsExactly("container start " + NAME);
     }
@@ -87,7 +85,7 @@ class IssueContainersTest {
         answerContainer(workFolder, SETTINGS.computeHash("sha256:earlier"));
         docker.answer("container run", "0\n");
 
-        assertThatThrownBy(() -> createContainers(NO_LIVE_CONVERSATION).prepare(7))
+        assertThatThrownBy(() -> createContainers().prepare(7, false))
                 .isInstanceOf(DockerException.class)
                 .hasMessage("The image my-image:1 runs as root. Set a user that is not root with USER in its"
                         + " Dockerfile.");
@@ -98,19 +96,19 @@ class IssueContainersTest {
     void aMissingImageGivesAMessageForTheOwner() throws Exception {
         docker.fail("image inspect", "No such image: my-image:1");
 
-        assertThatThrownBy(() -> createContainers(NO_LIVE_CONVERSATION).prepare(7))
+        assertThatThrownBy(() -> createContainers().prepare(7, false))
                 .isInstanceOf(DockerException.class)
                 .hasMessage("The worker cannot read the image my-image:1. Build it on this machine: the worker does"
-                        + " not download it. The command docker image inspect failed: No such image: my-image:1");
+                        + " not download it. The command docker image inspect failed: ` No such image: my-image:1 `");
         assertThat(changingCommands()).isEmpty();
     }
 
     @Test
     void aContainerOfAnotherWorkFolderIsNeverChanged() throws Exception {
         answerContainer(Path.of("/other/work"), SETTINGS.computeHash(IMAGE_ID));
-        IssueContainers containers = createContainers(NO_LIVE_CONVERSATION);
+        IssueContainers containers = createContainers();
 
-        assertThatThrownBy(() -> containers.prepare(7)).isInstanceOf(DockerException.class)
+        assertThatThrownBy(() -> containers.prepare(7, false)).isInstanceOf(DockerException.class)
                 .hasMessage("The container " + NAME + " belongs to the work folder /other/work.");
         assertThatThrownBy(() -> containers.remove(7)).isInstanceOf(DockerException.class);
         assertThat(changingCommands()).isEmpty();
@@ -121,14 +119,49 @@ class IssueContainersTest {
     void aContainerWithALongerNameIsAnotherContainer() throws Exception {
         docker.answer("container ls", String.join("\t", NAME + "7", workFolder.toString(), "hash") + "\n");
 
-        createContainers(NO_LIVE_CONVERSATION).remove(7);
+        createContainers().remove(7);
 
         assertThat(changingCommands()).containsExactly("network rm --force " + NAME);
     }
 
-    private IssueContainers createContainers(IntPredicate hasOpenLiveConversation) {
-        return new IssueContainers(docker.command(), new RepositoryName("octocat", "hello"), workFolder, SETTINGS,
-                hasOpenLiveConversation);
+    /**
+     * A container that exists gets the new options only when its hash changes. When this test fails, change the
+     * expected commands and also ContainerCreator.DEFINITION_VERSION.
+     */
+    @Test
+    void theVersionOfTheDefinitionBelongsToTheseOptions() throws Exception {
+        createContainers().prepare(7, false);
+
+        assertThat(ContainerCreator.DEFINITION_VERSION).isEqualTo("1");
+        String labels = " --label rossumworks.work-folder=" + workFolder + " --label rossumworks.issue=7";
+        assertThat(changingCommands()).contains(
+                "network create --internal --ipv6=false --opt com.docker.network.bridge.gateway_mode_ipv4=isolated"
+                        + labels + " " + NAME,
+                "container run --detach --pull never --name " + NAME + " --network " + NAME
+                        + " --init --cap-drop ALL --security-opt no-new-privileges --memory 6g --pids-limit 2048"
+                        + labels + " --label rossumworks.settings-hash=" + SETTINGS.computeHash(IMAGE_ID)
+                        + " --env HTTP_PROXY= --env http_proxy= --env HTTPS_PROXY= --env https_proxy="
+                        + " --env FTP_PROXY= --env ftp_proxy= --env ALL_PROXY= --env all_proxy="
+                        + " --env NO_PROXY= --env no_proxy="
+                        + " --mount type=volume,source=rossumworks-octocat-hello-claude,target=/claude"
+                        + " --entrypoint sleep " + IMAGE_ID + " infinity");
+    }
+
+    @Test
+    void aStartThatFailsWithTheNetworkGivesItsMessageAndChangesNothing() throws Exception {
+        answerContainer(workFolder, SETTINGS.computeHash(IMAGE_ID));
+        docker.answer("container inspect", "network-id\n");
+        docker.answer("network ls", "other-id\nnetwork-id\n");
+        docker.fail("container restart", "no space left on device");
+
+        assertThatThrownBy(() -> createContainers().prepare(7, false)).isInstanceOf(DockerException.class)
+                .hasMessage("The command docker container restart failed: ` no space left on device `");
+        assertThat(changingCommands()).noneMatch(command -> command.startsWith("network rm")
+                || command.startsWith("network create"));
+    }
+
+    private IssueContainers createContainers() {
+        return new IssueContainers(docker.command(), new RepositoryName("octocat", "hello"), workFolder, SETTINGS);
     }
 
     private void answerContainer(Path folder, String settingsHash) throws IOException {

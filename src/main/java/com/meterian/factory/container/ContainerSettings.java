@@ -23,7 +23,13 @@ public record ContainerSettings(String image, String memory, List<ReadOnlyMount>
 
     /** A new image can have the same name, so the hash also contains the ID of the image. */
     String computeHash(String imageId) {
+        return computeHash(imageId, ContainerCreator.DEFINITION_VERSION);
+    }
+
+    /** @param definitionVersion a new worker can create a container with other limits, so the hash has this version */
+    String computeHash(String imageId, String definitionVersion) {
         MessageDigest digest = createDigest();
+        addText(digest, definitionVersion);
         addText(digest, image);
         addText(digest, imageId);
         addText(digest, memory);

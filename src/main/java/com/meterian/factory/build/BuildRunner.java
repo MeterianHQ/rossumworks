@@ -5,6 +5,7 @@ import com.meterian.factory.environment.CommandInput;
 import com.meterian.factory.environment.CommandType;
 import com.meterian.factory.environment.IssueCommand;
 import com.meterian.factory.environment.IssueEnvironment;
+import com.meterian.factory.environment.RunningCommand;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -25,11 +26,10 @@ public final class BuildRunner {
     private static final String OUTPUT_NOT_ENDED = "The build output did not end.";
 
     private final IssueEnvironment environment;
-    private final RunningBuilds runningBuilds;
+    private final RunningBuilds runningBuilds = new RunningBuilds();
 
     public BuildRunner(IssueEnvironment environment) {
         this.environment = environment;
-        this.runningBuilds = new RunningBuilds(environment);
     }
 
     /** Ends the build that runs in the worktree, for example on a block of the issue. */
@@ -44,44 +44,45 @@ public final class BuildRunner {
 
     /** @param targetBranch the target branch of the issue, without the prefix origin/ */
     public BuildOutcome run(Path worktree, String targetBranch, BuildSettings settings) {
-        if (runningBuilds.refusesNewBuilds()) {
+        RunningCommand build = new RunningCommand(environment, worktree, CommandType.BUILD);
+        // The registration comes first and ends last, so that a stop during the prepare or the collect is not lost.
+        if (!runningBuilds.register(worktree, build)) {
             return BuildOutcome.createStopped();
         }
-        environment.prepare(worktree, new CommandContext(CommandType.BUILD, targetBranch));
         try {
-            return runInEnvironment(worktree, settings);
+            BuildOutcome outcome = runInEnvironment(build, worktree, targetBranch, settings);
+            return build.isStopRequested() ? BuildOutcome.createStopped() : outcome;
         } finally {
-            environment.collect(worktree, CommandType.BUILD);
+            runningBuilds.unregister(worktree);
         }
     }
 
-    private BuildOutcome runInEnvironment(Path worktree, BuildSettings settings) {
-        Process process;
-        try {
-            process = startProcess(worktree, settings);
+    /**
+     * The close ends the build and collects its files. Java keeps the first exception when the close also fails. A
+     * prepare that fails starts no collect.
+     */
+    private BuildOutcome runInEnvironment(RunningCommand build, Path worktree, String targetBranch,
+            BuildSettings settings) {
+        environment.prepare(worktree, new CommandContext(CommandType.BUILD, targetBranch));
+        try (build) {
+            if (build.isStopRequested()) {
+                return BuildOutcome.createStopped();
+            }
+            build.attach(startProcess(worktree, settings));
+            return collectOutcome(build);
         } catch (IOException exception) {
             return new BuildOutcome(false, "The build did not start: " + exception.getMessage());
         }
-        if (!runningBuilds.register(worktree, process)) {
-            endProcessGroup(worktree, process);
-            return BuildOutcome.createStopped();
-        }
-        try {
-            BuildOutcome outcome = collectOutcome(worktree, process);
-            return runningBuilds.wasStopped(worktree) ? BuildOutcome.createStopped() : outcome;
-        } finally {
-            runningBuilds.unregister(worktree);
-            endProcessGroup(worktree, process);
-        }
     }
 
-    private BuildOutcome collectOutcome(Path worktree, Process process) {
+    private BuildOutcome collectOutcome(RunningCommand build) {
+        Process process = build.process();
         OutputTail tail = new OutputTail();
         CompletableFuture<Void> reading = CompletableFuture.runAsync(() -> readOutput(process, tail),
                 runnable -> Thread.ofVirtual().start(runnable));
         try {
             int exitCode = process.waitFor();
-            endProcessGroup(worktree, process);
+            build.end();
             reading.get(READ_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
             return BuildOutcome.createExited(exitCode, tail.text());
         } catch (InterruptedException exception) {
@@ -94,16 +95,8 @@ public final class BuildRunner {
         }
     }
 
-    private void endProcessGroup(Path worktree, Process process) {
-        boolean wasInterrupted = Thread.interrupted();
-        environment.stop(worktree, process);
-        if (wasInterrupted) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
     private Process startProcess(Path worktree, BuildSettings settings) throws IOException {
-        ProcessBuilder builder = environment.createProcess(new IssueCommand(worktree,
+        ProcessBuilder builder = environment.createProcess(new IssueCommand(CommandType.BUILD, worktree,
                 List.of("sh", "-c", settings.command()), settings.environment(), CommandInput.NONE));
         builder.redirectErrorStream(true);
         return builder.start();

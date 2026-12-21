@@ -1,6 +1,8 @@
 package com.meterian.factory.environment;
 
 import com.meterian.factory.agent.ClaudeCommand;
+import com.meterian.factory.git.Git;
+import com.meterian.factory.git.ProcessGit;
 import com.meterian.factory.process.ProcessGroup;
 import com.meterian.factory.process.ProcessGroupLauncher;
 import java.io.File;
@@ -19,6 +21,7 @@ public final class SameUserEnvironment implements IssueEnvironment {
 
     private final Map<String, String> parentEnvironment;
     private final ProcessGroupLauncher processGroupLauncher = ProcessGroupLauncher.createForThisSystem();
+    private final Git worktreeGit = new ProcessGit();
     private final ResultFiles resultFiles = new SameUserResultFiles();
     private final SessionFiles sessionFiles;
     private final LiveConversations liveConversations;
@@ -75,6 +78,16 @@ public final class SameUserEnvironment implements IssueEnvironment {
     @Override
     public void remove(Path worktree) {
         // The worker removes the worktree with git.
+    }
+
+    @Override
+    public Git worktreeGit() {
+        return worktreeGit;
+    }
+
+    @Override
+    public boolean usesBuildVariablesOfTheMachine() {
+        return true;
     }
 
     @Override

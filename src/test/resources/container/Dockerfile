@@ -4,6 +4,7 @@ RUN apk add --no-cache bash git
 
 FROM root-user AS normal-user
 COPY --chmod=755 fake-claude.sh /usr/local/bin/claude
+COPY stream/ /opt/stream/
 RUN adduser -D factory && mkdir /claude && chown factory:factory /claude
 USER factory
 # The entry point of an image must not replace the main process of the container.

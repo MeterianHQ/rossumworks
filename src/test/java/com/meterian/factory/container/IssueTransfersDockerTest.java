@@ -360,6 +360,52 @@ class IssueTransfersDockerTest {
         assertThat(worktree.resolve("large.bin")).doesNotExist();
     }
 
+    /** Git compresses the zeros, so the bundle of this file is small. */
+    @Test
+    void aSmallBundleWithALargeFileGivesTheSameMessage() {
+        prepare(CommandType.CODING_SESSION);
+        execute("head -c 2000000 /dev/zero > large.bin; echo work > work.txt");
+
+        assertThatThrownBy(() -> collect(CommandType.CODING_SESSION)).isInstanceOf(DockerException.class)
+                .hasMessageStartingWith("The changed files in the container are larger than 1 MB.");
+
+        assertThat(worktree.resolve("large.bin")).doesNotExist();
+        execute("rm large.bin");
+        transfers.recover(worktree);
+        assertThat(worktree.resolve("work.txt")).hasContent("work\n");
+    }
+
+    /** Here the program git of the agent writes the bundle, so the text of the failure is code in the note. */
+    @Test
+    void aBundleThatGitRefusesGivesAMessageOfDocker() {
+        image = docker.buildImage("user-path");
+        transfers = createTransfers();
+        prepare(CommandType.CODING_SESSION);
+        execute("""
+                mkdir -p /home/factory/bin
+                printf '#!/bin/sh\\ncase " $* " in *" bundle "*) echo wrong;; *) exec /usr/bin/git "$@";; esac\\n' \\
+                  > /home/factory/bin/git
+                chmod +x /home/factory/bin/git
+                """);
+
+        assertThatThrownBy(() -> collect(CommandType.CODING_SESSION)).isInstanceOf(DockerException.class)
+                .hasMessage("Git cannot bring the files of the container to the host:"
+                        + " ` The file from the container is not a git bundle. `");
+    }
+
+    /** The owner can run docker network prune when the container does not run. */
+    @Test
+    void recoverBringsTheWorkOfAContainerWithoutItsNetwork() {
+        prepare(CommandType.CODING_SESSION);
+        execute("echo work > work.txt");
+        docker.run("container", "kill", container);
+        docker.run("network", "rm", container);
+
+        transfers.recover(worktree);
+
+        assertThat(worktree.resolve("work.txt")).hasContent("work\n");
+    }
+
     /** Git cannot add a repository without a commit, so each collect fails. */
     @Test
     void removeDiscardsTheWorkThatTheCollectCannotBring() {
@@ -506,7 +552,7 @@ class IssueTransfersDockerTest {
 
     private IssueTransfers createTransfers(IntPredicate liveConversationCheck) {
         IssueContainers containers = new IssueContainers(docker.command(), repository, workFolder,
-                new ContainerSettings(image, "256m", List.of()), liveConversationCheck);
+                new ContainerSettings(image, "256m", List.of()));
         return new IssueTransfers(containers, workFolder, clone, liveConversationCheck, MAXIMUM_BUNDLE_BYTES);
     }
 

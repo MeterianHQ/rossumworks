@@ -174,7 +174,8 @@ class IssueWorkflowTest {
                                          OwnershipGuard ownershipGuard) {
         FactoryConfiguration configuration = new FactoryConfiguration(createRepositoryName(),
                 temporaryDirectory.resolve("work"), temporaryDirectory.resolve("gatekeeper.git"),
-                temporaryDirectory.resolve("live"), WorkerLimits.createDefaults(), Map.of(),
+                temporaryDirectory.resolve("live"), WorkerLimits.createDefaults(),
+                Map.of("TOOL_OF_THE_MACHINE", "/opt/tool"),
                 IsolationMode.SAME_USER, ClaudeSettings.createDefaults(), Optional.empty(),
                 FactoryConfiguration.DEFAULT_TERMINAL_COMMAND, false);
         DefinitionLookup withTheBuildOfTheTest = new DefinitionLookup() {
@@ -314,11 +315,34 @@ class IssueWorkflowTest {
         assertThat(environment.steps()).containsExactly(
                 "remove issue-7",
                 "recover issue-7",
-                "recover issue-7", "prepare-BUILD-main issue-7", "create-process issue-7", "collect-BUILD issue-7",
+                "recover issue-7", "prepare-BUILD-main issue-7", "create-process issue-7", "stop issue-7",
+                "collect-BUILD issue-7",
                 "recover issue-7",
                 "recover issue-7",
                 "recover issue-7",
                 "remove issue-7");
+    }
+
+    @Test
+    void theBuildGetsTheVariablesOfTheMachine() throws CredentialMismatchException {
+        agent.thenChangeFile();
+
+        IssueRecord record = advanceUntilState(createWorkflow("test \"$TOOL_OF_THE_MACHINE\" = /opt/tool"),
+                queuedRecord(), "review");
+
+        assertThat(record.state()).isEqualTo("review");
+    }
+
+    /** A path of the machine is wrong in a container. */
+    @Test
+    void anEnvironmentCanIgnoreTheBuildVariablesOfTheMachine() throws CredentialMismatchException {
+        environment.ignoreBuildVariablesOfTheMachine();
+        agent.thenChangeFile();
+
+        IssueRecord record = advanceUntilState(createWorkflow("test -z \"$TOOL_OF_THE_MACHINE\""),
+                queuedRecord(), "review");
+
+        assertThat(record.state()).isEqualTo("review");
     }
 
     @Test
