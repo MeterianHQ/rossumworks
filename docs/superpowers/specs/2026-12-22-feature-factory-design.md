@@ -98,7 +98,7 @@ these values:
 | Port of the board | A free port that the operating system gives. The port of `worker.yaml` belongs to the normal factory. |
 
 - A feature factory locks its work folder before it uses the gatekeeper and the clone. It keeps the lock until its
-  process ends. A normal factory takes no lock.
+  worker ends. A normal factory takes no lock.
 - The session cookie of a feature factory is `factory_session_feature_<n>`. A normal factory keeps `factory_session`.
   A browser sends the cookies of one host to all its ports, so one name for all the boards gives only one login.
 - The worker writes the address of the board at start, as in the default mode.

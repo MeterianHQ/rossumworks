@@ -74,8 +74,8 @@ The worker stops with a message in each of these cases:
 
 - The feature issue does not exist, it is closed, or it is a pull request.
 - Another worker already uses the work folder of this feature factory.
-- No version of the definition loads. The worker then does not know the normal target branch. The message gives the
-  reason.
+- No version of the definition loads. The worker then does not know the normal target branch. The message or the
+  log gives the reason.
 - The feature branch is the default branch or the normal target branch.
 - The name of the feature branch is `factory`, or it starts with `factory/`. These names are for the branches of the
   issues.
@@ -131,11 +131,11 @@ A feature factory reads the same `worker.yaml` as the normal factory. It changes
 | Work folder | `<work-directory>-feature-<n>`, for example `~/.rossumworks/octocat-hello-world-feature-170` |
 | Gatekeeper folder | `<work folder>/gatekeeper.git` |
 | Live folder | `<work folder>/live` |
-| Port of the board | A free port that the operating system gives. The port of `worker.yaml` is for the normal factory. |
+| Port of the board | A free port of the operating system. The normal factory uses the port of `worker.yaml`. |
 
 `<n>` is the number of the feature issue. At the first start, the worker clones the repository into its work folder.
 The feature factory ignores the keys `gatekeeper-directory` and `live-directory` of `worker.yaml`. It locks its work
-folder until its process ends, so a second start of the same feature factory stops with a message.
+folder until its worker ends, so a second start of the same feature factory stops with a message.
 
 - The port changes at each start. The worker writes the address of the board at start.
 - Without the key `web`, the feature factory has no board.
