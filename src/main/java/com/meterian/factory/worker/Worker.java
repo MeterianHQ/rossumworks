@@ -149,7 +149,8 @@ public final class Worker {
         this.workerMove = new WorkerMove(new MoveReport(events));
         this.restartPreparation = new RestartPreparation(gitHub, layout, definitions, workerMove);
         this.enterRequests = new EnterRequests(gitHub, workflow);
-        this.startAgainRequests = new StartAgainRequests(gitHub, statusPublisher, definitions, workerMove);
+        this.startAgainRequests = new StartAgainRequests(gitHub, statusPublisher, definitions, workerMove,
+                configuration.feature());
         this.liveRecordCheck = new LiveRecordCheck(liveSessions, statusPublisher);
         this.liveSessions = liveSessions;
         this.rateLimitWait = new RateLimitWait(clock, events);
@@ -791,7 +792,8 @@ public final class Worker {
     private Optional<IssueRecord> createQueuedRecord(int issueNumber) {
         Optional<DefinitionVersion> version = definitions.current();
         return version.map(current -> IssueRecord.queued(issueNumber, current.definition().workflow().start())
-                .withDefinitionVersion(current.identifier()));
+                .withDefinitionVersion(current.identifier())
+                .withFeature(configuration.feature()));
     }
 
     /** There is no record before the first record, so the publisher always writes it. */

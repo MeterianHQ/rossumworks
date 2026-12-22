@@ -41,6 +41,7 @@ import com.meterian.factory.github.PullRequest;
 import com.meterian.factory.ownership.GitHubOwnershipGuard;
 import com.meterian.factory.ownership.LostIssues;
 import com.meterian.factory.ownership.OwnershipGuard;
+import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.state.HandOver;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.LivePlace;
@@ -323,6 +324,34 @@ class WorkerTest {
         worker.pollOnce();
 
         assertThat(readRecord(ISSUE).orElseThrow().definitionVersion()).contains(commit);
+    }
+
+    @Test
+    void aNewRecordHasTheFeatureOfTheWorker() {
+        FeatureTarget feature = new FeatureTarget(3, "feature/isolation");
+        FactoryConfiguration configuration = createConfiguration(0, Duration.ofSeconds(60)).forFeature(feature);
+        Worker worker = createWorker(new FakeAgentRunner(), configuration);
+
+        worker.pollOnce();
+
+        assertThat(readRecord(ISSUE).orElseThrow().feature()).contains(feature);
+    }
+
+    @Test
+    void aRecordThatStartsAgainHasTheFeatureOfTheWorker() {
+        String commit = commitDefinition(clone, mainFileFor("true"));
+        IssueRecord blocked = RecordStates.move(RecordStates.queued(ISSUE), "blocked").withDefinitionVersion(commit);
+        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, StatusComment.render(blocked, LIMITS, RecordStates.REVIEW_NAMES));
+        gitHub.addLabel(ISSUE, START_AGAIN_LABEL);
+        FeatureTarget feature = new FeatureTarget(3, "feature/isolation");
+        FactoryConfiguration configuration = createConfiguration(0, Duration.ofSeconds(60)).forFeature(feature);
+        Worker worker = createWorker(new FakeAgentRunner(), configuration, board, createVersions(configuration));
+
+        worker.pollOnce();
+
+        IssueRecord record = readRecord(ISSUE).orElseThrow();
+        assertThat(record.state()).isEqualTo("prepare");
+        assertThat(record.feature()).contains(feature);
     }
 
     @Test

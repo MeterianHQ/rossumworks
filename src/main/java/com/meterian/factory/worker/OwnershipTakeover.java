@@ -51,7 +51,7 @@ final class OwnershipTakeover {
         record = continuePushedBranch(issue.number(), record)
                 .withNote("The factory of " + workerLogin + " continues the work of an earlier owner.");
         if (earlierRecord.isPresent()) {
-            record = keepBlockOrWait(record, earlierRecord.get());
+            record = keepBlockOrWait(record, earlierRecord.get()).withFeature(earlierRecord.get().feature());
         }
         return record;
     }

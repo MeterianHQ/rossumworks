@@ -6,11 +6,13 @@ import com.meterian.factory.definition.WorkflowDefinition;
 import com.meterian.factory.github.GitHubClient;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.github.RequestLabels;
+import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.workflow.IssueDefinitionFacts;
 import com.meterian.factory.workflow.IssueText;
 import com.meterian.factory.workflow.StartAgainCheck;
 import com.meterian.factory.workflow.StatusPublisher;
+import java.util.Optional;
 
 /** The label factory:start-again, and the new record that removes it. */
 final class StartAgainRequests {
@@ -31,9 +33,11 @@ final class StartAgainRequests {
     private final DefinitionSource definitions;
     private final IssueDefinitionFacts facts;
     private final WorkerMove workerMove;
+    private final Optional<FeatureTarget> feature;
 
     StartAgainRequests(GitHubClient gitHub, StatusPublisher statusPublisher, DefinitionSource definitions,
-                       WorkerMove workerMove) {
+                       WorkerMove workerMove, Optional<FeatureTarget> feature) {
+        this.feature = feature;
         this.gitHub = gitHub;
         this.workerMove = workerMove;
         this.statusPublisher = statusPublisher;
@@ -85,7 +89,8 @@ final class StartAgainRequests {
         IssueRecord queued = IssueRecord.queued(issue.number(), workflow.start())
                 .withDefinitionVersion(current.identifier())
                 .withIssueTextHash(IssueText.computeHash(issue))
-                .withNote(STARTED_AGAIN_NOTE);
+                .withNote(STARTED_AGAIN_NOTE)
+                .withFeature(feature);
         workerMove.writeMoveOfAnotherState(workflow, record, queued);
         return record.statusCommentId().map(queued::withStatusComment).orElse(queued);
     }
