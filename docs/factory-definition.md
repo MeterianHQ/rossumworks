@@ -662,6 +662,7 @@ merge:
 
 `target-branch` (required) is the branch that the pull requests of the factory go to. The worker never
 pushes to the default branch or to a tag directly. It merges a pull request into the target branch.
+A [feature factory](feature-factory.md) replaces this value with its feature branch.
 
 `required-checks` (optional) is a list of check run names, for example the name of a job of GitHub Actions.
 Before the merge, these check runs must pass on the head commit of the pull request (section 6.6, check 5). A

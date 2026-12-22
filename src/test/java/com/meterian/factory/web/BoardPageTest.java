@@ -8,6 +8,7 @@ import com.meterian.factory.board.BoardSnapshot;
 import com.meterian.factory.board.FactoryState;
 import com.meterian.factory.board.IssueCard;
 import com.meterian.factory.configuration.IsolationMode;
+import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.LivePlace;
 import com.meterian.factory.state.LiveSession;
@@ -105,9 +106,9 @@ class BoardPageTest {
                 Map.of(), true);
     }
 
-    private static PageModel modelWithWarning(List<IssueCard> cards, String definitionWarning) {
+    private static PageModel modelWithWarning(List<IssueCard> cards, String warning) {
         return model(cards, Optional.of(NOW.minusSeconds(30)), List.of(), Optional.empty(), Map.of(), Map.of(),
-                Set.of(), Map.of(), true, Optional.of(definitionWarning));
+                Set.of(), Map.of(), true, Optional.of(warning));
     }
 
     private static PageModel modelWithEnterPlaces(List<IssueCard> cards, Map<Integer, LivePlace> enterPlaces) {
@@ -131,7 +132,7 @@ class BoardPageTest {
     private static PageModel model(List<IssueCard> cards, Optional<Instant> lastCheckAt,
             List<UsageWindow> usageWindows, Optional<Instant> phasesResumeAt, Map<Integer, ContextUsage> contexts,
             Map<Integer, Set<String>> rememberedLabels, Set<Integer> continueRequested,
-            Map<Integer, LivePlace> enterPlaces, boolean viewerOnThisMachine, Optional<String> definitionWarning) {
+            Map<Integer, LivePlace> enterPlaces, boolean viewerOnThisMachine, Optional<String> warning) {
         BoardSnapshot snapshot = new BoardSnapshot(NOW.minus(Duration.ofHours(2)), lastCheckAt, cards, 7);
         Map<Integer, Map<String, Integer>> limits = cards.stream()
                 .collect(Collectors.toMap(IssueCard::issueNumber, card -> LIMITS, (first, second) -> first));
@@ -141,8 +142,8 @@ class BoardPageTest {
                 .map(IssueCard::issueNumber).collect(Collectors.toSet());
         return new PageModel(snapshot, NOW, 2, 2, limits, reviewNames, inBlockTarget, IsolationMode.SAME_USER, POLL_INTERVAL,
                 usageWindows, phasesResumeAt, Optional.empty(), contexts, continueRequested, rememberedLabels, enterPlaces,
-                "MeterianHQ/target", viewerOnThisMachine, true, definitionWarning, FactoryState.RUNNING, false,
-                DEFAULT_COLUMNS);
+                "MeterianHQ/target", viewerOnThisMachine, true, warning, FactoryState.RUNNING, false,
+                DEFAULT_COLUMNS, Optional.empty());
     }
 
     private static PageModel withBudget(PageModel model, BudgetStatus budget) {
@@ -150,8 +151,8 @@ class BoardPageTest {
                 model.limits(), model.reviewNames(), model.inBlockTarget(), model.isolationMode(), model.pollInterval(),
                 model.usageWindows(), model.phasesResumeAt(), Optional.of(budget), model.contexts(),
                 model.continueRequested(), model.rememberedLabels(), model.enterPlaces(), model.repositoryFullName(),
-                model.viewerOnThisMachine(), model.liveModeAvailable(), model.definitionWarning(), model.factoryState(),
-                model.collectionPaused(), model.columns());
+                model.viewerOnThisMachine(), model.liveModeAvailable(), model.warning(), model.factoryState(),
+                model.collectionPaused(), model.columns(), model.feature());
     }
 
     @Test
@@ -170,8 +171,8 @@ class BoardPageTest {
                 model.limits(), model.reviewNames(), model.inBlockTarget(), model.isolationMode(), model.pollInterval(), model.usageWindows(),
                 model.phasesResumeAt(), model.budget(), model.contexts(), model.continueRequested(), model.rememberedLabels(),
                 model.enterPlaces(), model.repositoryFullName(), model.viewerOnThisMachine(), model.liveModeAvailable(),
-                model.definitionWarning(), model.factoryState(),
-                model.collectionPaused(), columns);
+                model.warning(), model.factoryState(),
+                model.collectionPaused(), columns, model.feature());
     }
 
     private static PageModel withReviewNames(PageModel model, List<String> reviewNames) {
@@ -181,8 +182,8 @@ class BoardPageTest {
                 model.limits(), namesByIssue, model.inBlockTarget(), model.isolationMode(), model.pollInterval(),
                 model.usageWindows(), model.phasesResumeAt(), model.budget(), model.contexts(), model.continueRequested(),
                 model.rememberedLabels(), model.enterPlaces(), model.repositoryFullName(),
-                model.viewerOnThisMachine(), model.liveModeAvailable(), model.definitionWarning(), model.factoryState(),
-                model.collectionPaused(), model.columns());
+                model.viewerOnThisMachine(), model.liveModeAvailable(), model.warning(), model.factoryState(),
+                model.collectionPaused(), model.columns(), model.feature());
     }
 
     private static PageModel withFactoryState(PageModel model, FactoryState factoryState) {
@@ -190,7 +191,7 @@ class BoardPageTest {
                 model.limits(), model.reviewNames(), model.inBlockTarget(), model.isolationMode(), model.pollInterval(), model.usageWindows(),
                 model.phasesResumeAt(), model.budget(), model.contexts(), model.continueRequested(), model.rememberedLabels(),
                 model.enterPlaces(), model.repositoryFullName(), model.viewerOnThisMachine(), model.liveModeAvailable(),
-                model.definitionWarning(), factoryState, model.collectionPaused(), model.columns());
+                model.warning(), factoryState, model.collectionPaused(), model.columns(), model.feature());
     }
 
     private static PageModel withPausedCollection(PageModel model) {
@@ -198,8 +199,8 @@ class BoardPageTest {
                 model.limits(), model.reviewNames(), model.inBlockTarget(), model.isolationMode(), model.pollInterval(),
                 model.usageWindows(), model.phasesResumeAt(), model.budget(), model.contexts(),
                 model.continueRequested(), model.rememberedLabels(), model.enterPlaces(), model.repositoryFullName(),
-                model.viewerOnThisMachine(), model.liveModeAvailable(), model.definitionWarning(),
-                model.factoryState(), true, model.columns());
+                model.viewerOnThisMachine(), model.liveModeAvailable(), model.warning(),
+                model.factoryState(), true, model.columns(), model.feature());
     }
 
     private static final List<String> REVIEW_NAMES = List.of("correctness", "security", "architecture", "quality");
@@ -245,6 +246,38 @@ class BoardPageTest {
     @Test
     void showsNoDefinitionWarningWithoutAWarning() {
         assertThat(page.renderBoard(model(List.of()))).doesNotContain("class=\"warning\"");
+    }
+
+    private static PageModel withFeature(PageModel model, FeatureTarget feature) {
+        return new PageModel(model.board(), model.renderedAt(), model.issuesInWork(), model.parallelLimit(),
+                model.limits(), model.reviewNames(), model.inBlockTarget(), model.isolationMode(), model.pollInterval(),
+                model.usageWindows(), model.phasesResumeAt(), model.budget(), model.contexts(),
+                model.continueRequested(), model.rememberedLabels(), model.enterPlaces(), model.repositoryFullName(),
+                model.viewerOnThisMachine(), model.liveModeAvailable(), model.warning(), model.factoryState(),
+                model.collectionPaused(), model.columns(), Optional.of(feature));
+    }
+
+    @Test
+    void showsTheFeature() {
+        PageModel model = withFeature(model(List.of()), new FeatureTarget(170, "feature/isolation"));
+
+        String html = page.renderBoard(model);
+
+        assertThat(html).contains("<span class=\"feature\">Feature #170, branch feature/isolation</span>");
+    }
+
+    @Test
+    void escapesTheBranchOfTheFeature() {
+        PageModel model = withFeature(model(List.of()), new FeatureTarget(170, "feature/<bad>"));
+
+        String html = page.renderBoard(model);
+
+        assertThat(html).contains("branch " + Html.escape("feature/<bad>") + "</span>").doesNotContain("<bad>");
+    }
+
+    @Test
+    void showsNoFeatureInANormalFactory() {
+        assertThat(page.renderBoard(model(List.of()))).doesNotContain("class=\"feature\"");
     }
 
     @Test
@@ -346,8 +379,8 @@ class BoardPageTest {
                 model.limits(), model.reviewNames(), model.inBlockTarget(), model.isolationMode(), model.pollInterval(),
                 model.usageWindows(), model.phasesResumeAt(), model.budget(), model.contexts(),
                 model.continueRequested(), model.rememberedLabels(), model.enterPlaces(), model.repositoryFullName(),
-                model.viewerOnThisMachine(), false, model.definitionWarning(), model.factoryState(),
-                model.collectionPaused(), model.columns());
+                model.viewerOnThisMachine(), false, model.warning(), model.factoryState(),
+                model.collectionPaused(), model.columns(), model.feature());
     }
 
     @Test

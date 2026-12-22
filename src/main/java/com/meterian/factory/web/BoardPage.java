@@ -5,6 +5,7 @@ import com.meterian.factory.board.BoardSnapshot;
 import com.meterian.factory.board.FactoryState;
 import com.meterian.factory.board.IssueCard;
 import com.meterian.factory.definition.ColumnNames;
+import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.usage.DollarAmount;
 import java.time.Duration;
 import java.time.Instant;
@@ -65,11 +66,13 @@ public final class BoardPage {
     private void appendHeader(StringBuilder html, PageModel model) {
         html.append("<header class=\"topbar\"><div class=\"brand\"><h1>RossumWorks</h1>")
                 .append("<span class=\"repository\">").append(Html.escape(model.repositoryFullName()))
-                .append("</span></div>");
+                .append("</span>");
+        model.feature().ifPresent(feature -> appendFeature(html, feature));
+        html.append("</div>");
         appendHealth(html, model);
         appendControls(html, model);
         html.append("</header>");
-        model.definitionWarning().ifPresent(warning -> html.append("<p class=\"warning\">")
+        model.warning().ifPresent(warning -> html.append("<p class=\"warning\">")
                 .append(Html.escape(warning)).append("</p>"));
         if (isLastCheckOld(model)) {
             html.append("<p class=\"warning\">The last GitHub check is old.</p>");
@@ -81,6 +84,12 @@ public final class BoardPage {
         model.phasesResumeAt().ifPresent(resumesAt -> html.append("<p class=\"notice\">")
                 .append(Html.escape("New phases start again at " + formatTime(resumesAt) + "."))
                 .append("</p>"));
+    }
+
+    private void appendFeature(StringBuilder html, FeatureTarget feature) {
+        html.append("<span class=\"feature\">")
+                .append(Html.escape("Feature #" + feature.issueNumber() + ", branch " + feature.branch()))
+                .append("</span>");
     }
 
     private void appendHealth(StringBuilder html, PageModel model) {
