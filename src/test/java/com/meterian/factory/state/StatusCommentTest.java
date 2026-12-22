@@ -339,22 +339,21 @@ class StatusCommentTest {
     @Test
     void keepsTheFeatureOfARecord() {
         IssueRecord featureRecord = record.withFeature(Optional.of(new FeatureTarget(3, "feature/isolation")));
-        IssueComment comment = new IssueComment(1, WORKER, StatusComment.render(featureRecord, LIMIT, REVIEWS));
 
-        assertThat(StatusComment.findRecord(List.of(comment), WORKER)).contains(featureRecord);
+        String body = StatusComment.render(featureRecord, LIMIT, REVIEWS);
+
+        assertThat(body).contains("\"feature\"");
+        assertThat(StatusComment.findRecord(List.of(new IssueComment(1, WORKER, body)), WORKER))
+                .contains(featureRecord);
     }
 
+    /** An older version does not know the key, so it cannot read a comment that has it. */
     @Test
-    void readsAnOldRecordWithoutAFeature() {
+    void aRecordWithoutAFeatureHasNoKeyOfTheFeature() {
         String body = StatusComment.render(record, LIMIT, REVIEWS);
-        String oldBody = body.replaceFirst(",?\\s*\"feature\"\\s*:\\s*null", "");
-        assertThat(oldBody).doesNotContain("\"feature\"");
 
-        IssueRecord read = StatusComment.findRecord(List.of(new IssueComment(1, WORKER, oldBody)), WORKER)
-                .orElseThrow();
-
-        assertThat(read.feature()).isEmpty();
-        assertThat(read).isEqualTo(record);
+        assertThat(body).doesNotContain("feature");
+        assertThat(StatusComment.findRecord(List.of(new IssueComment(1, WORKER, body)), WORKER)).contains(record);
     }
 
     @Test

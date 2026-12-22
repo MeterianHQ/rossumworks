@@ -1,5 +1,6 @@
 package com.meterian.factory.state;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -30,7 +31,8 @@ import java.util.function.Consumer;
  *                            in its work folder; empty after an approved round, or when the issue text changed
  * @param pausedEntry true when a live conversation paused the started action of the previous state, so the return
  *                    with continue continues this entry and does not count it again
- * @param feature     the work of the feature factory that started the issue; empty for a normal factory
+ * @param feature     the work of the feature factory that started the issue; empty for a normal factory.
+ *                    The status comment then has no key for it, so an older version can read the comment
  */
 public record IssueRecord(
         int issueNumber,
@@ -69,7 +71,7 @@ public record IssueRecord(
         Optional<String> reviewsApprovedTree,
         Optional<String> earlierFindingsHash,
         boolean pausedEntry,
-        Optional<FeatureTarget> feature) {
+        @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<FeatureTarget> feature) {
 
     private static final String QUEUED_COLUMN = "queued";
 
