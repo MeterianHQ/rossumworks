@@ -326,9 +326,16 @@ class WorkerTest {
         assertThat(readRecord(ISSUE).orElseThrow().definitionVersion()).contains(commit);
     }
 
+    private void makeTheIssueASubIssueOf(FeatureTarget feature) {
+        gitHub.addIssue(feature.issueNumber(), "Isolate the workers", "The parent of the sub-issues.");
+        gitHub.addLabel(feature.issueNumber(), "factory:feature");
+        gitHub.setParent(ISSUE, feature.issueNumber());
+    }
+
     @Test
     void aNewRecordHasTheFeatureOfTheWorker() {
         FeatureTarget feature = new FeatureTarget(3, "feature/isolation");
+        makeTheIssueASubIssueOf(feature);
         FactoryConfiguration configuration = createConfiguration(0, Duration.ofSeconds(60)).forFeature(feature);
         Worker worker = createWorker(new FakeAgentRunner(), configuration);
 
@@ -344,6 +351,7 @@ class WorkerTest {
         gitHub.addCommentBy(ISSUE, WORKER_LOGIN, StatusComment.render(blocked, LIMITS, RecordStates.REVIEW_NAMES));
         gitHub.addLabel(ISSUE, START_AGAIN_LABEL);
         FeatureTarget feature = new FeatureTarget(3, "feature/isolation");
+        makeTheIssueASubIssueOf(feature);
         FactoryConfiguration configuration = createConfiguration(0, Duration.ofSeconds(60)).forFeature(feature);
         Worker worker = createWorker(new FakeAgentRunner(), configuration, board, createVersions(configuration));
 

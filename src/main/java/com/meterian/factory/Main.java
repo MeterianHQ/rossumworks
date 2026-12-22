@@ -414,7 +414,7 @@ public final class Main {
                 shared.collectionSwitch(), shared.lostIssues(), shared.events());
         Optional<WebServer> webServer = createWebServer(configuration, shared, liveSessions, provider.hasLiveMode(),
                 createLabelWriter(gitHub),
-                definitions, definitions::warning,
+                definitions, () -> worker.findFeatureWarning().or(definitions::warning),
                 worker::countUsedSlots, worker::countRunningWork, worker::requestEarlyPoll, claudeHome);
         startWebServerIfPresent(webServer, configuration, errors, worker);
         ContinueMarkerWatcher continueMarkerWatcher = new ContinueMarkerWatcher(configuration.liveDirectory(), () -> {
@@ -502,12 +502,12 @@ public final class Main {
      *
      * @param liveModeAvailable false when the provider has no live mode: the page then hides the live buttons
      * @param definitions       the definition version of each record, for the limits and the block target of its card
-     * @param definitionWarning the reason why the definition of the default branch does not load
+     * @param warning           the reason why the feature is not open, or why the definition does not load
      */
     static Optional<WebServer> createWebServer(FactoryConfiguration configuration, SharedState shared,
                                                LiveSessions liveSessions, boolean liveModeAvailable,
                                                LabelWriter labels, DefinitionLookup definitions,
-                                               Supplier<Optional<String>> definitionWarning,
+                                               Supplier<Optional<String>> warning,
                                                IntSupplier usedSlots, IntSupplier runningWork,
                                                Runnable earlyPollRequest,
                                                Path claudeHome) {
@@ -518,7 +518,7 @@ public final class Main {
                         shared.contexts(), new LiveContextReader(claudeHome), liveSessions, liveModeAvailable,
                         shared.pageRequests(),
                         new WorkspaceLayout(configuration.workDirectory()), configuration, definitions,
-                        definitionWarning, usedSlots, runningWork, Clock.systemUTC()),
+                        warning, usedSlots, runningWork, Clock.systemUTC()),
                 new BoardPage(ZoneId.systemDefault()), shared.board(),
                 new PageActions(labels, shared.pageRequests(), liveSessions, liveModeAvailable, shared.board(),
                         shared.factorySwitch(), shared.collectionSwitch(), earlyPollRequest, definitions),

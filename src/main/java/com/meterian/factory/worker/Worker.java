@@ -13,6 +13,7 @@ import com.meterian.factory.definition.StateDefinition;
 import com.meterian.factory.definition.WorkflowDefinition;
 import com.meterian.factory.events.FactoryVersion;
 import com.meterian.factory.events.WorkerEvents;
+import com.meterian.factory.feature.FeatureScope;
 import com.meterian.factory.github.GitHubClient;
 import com.meterian.factory.github.GitHubException;
 import com.meterian.factory.github.GitHubRateLimitException;
@@ -122,6 +123,7 @@ public final class Worker {
     private final WaitingTakeOvers waitingTakeOvers = new WaitingTakeOvers();
     private final StartRefusals startRefusals = new StartRefusals();
     private final UnassignedIssueNotices unassignedIssueNotices = new UnassignedIssueNotices();
+    private final FeatureScope featureScope;
     private volatile boolean credentialMismatchFound;
     private boolean labelsEnsured;
 
@@ -160,6 +162,7 @@ public final class Worker {
                 onAnyStateMoves, workerMove);
         this.earlierOwnerRecord = new EarlierOwnerRecord(gitHub, workerLogin);
         this.cardSlots = new CardSlots(new IssueDefinitionFacts(definitions));
+        this.featureScope = new FeatureScope(configuration.feature());
         this.pollWait = new PollWait(configuration.limits().pollInterval(), EARLY_POLL_DELAY);
     }
 
@@ -273,6 +276,11 @@ public final class Worker {
     /** Tells if the worker stopped because a claude session did not use the credential of the provider. */
     public boolean foundACredentialMismatch() {
         return credentialMismatchFound;
+    }
+
+    /** Tells why a feature factory starts no action, when its feature is not open. */
+    public Optional<String> findFeatureWarning() {
+        return featureScope.findWarning();
     }
 
     /**
@@ -436,12 +444,25 @@ public final class Worker {
         labelsEnsured = true;
     }
 
-    /** An issue with the label human is for a person only, so the factory does not see it. */
+    /**
+     * An issue with the label human is for a person only, and an issue out of the scope is for another factory. The
+     * factory does not see them. The read of the features comes second, so that their list is the newer list.
+     */
     private List<Issue> readLabeledIssues() {
-        return gitHub.openIssuesWithLabel(FACTORY_LABEL).stream()
-                .filter(issue -> !isForAHuman(issue))
+        List<Issue> labeledIssues = gitHub.openIssuesWithLabel(FACTORY_LABEL);
+        rememberOpenFeatures(gitHub.openIssuesWithLabel(RequestLabels.FEATURE));
+        return labeledIssues.stream()
+                .filter(this::isForThisFactory)
                 .sorted(Comparator.comparingInt(Issue::number))
                 .toList();
+    }
+
+    /** The log gets a line only when the warning changes. */
+    private void rememberOpenFeatures(List<Issue> openFeatures) {
+        Optional<String> earlierWarning = featureScope.findWarning();
+        featureScope.rememberOpenFeatures(openFeatures);
+        featureScope.findWarning().filter(warning -> !earlierWarning.equals(Optional.of(warning)))
+                .ifPresent(warning -> LOGGER.log(System.Logger.Level.WARNING, warning));
     }
 
     private static Set<Integer> numbersOf(List<Issue> issues) {
@@ -889,7 +910,7 @@ public final class Worker {
         try {
             while (mayContinue(issueNumber) && !isEnterRequested(issueNumber) && !factorySwitch.isStopRequested()) {
                 Issue issue = gitHub.issue(issueNumber);
-                if (isForAHuman(issue) || !isOwnedBeforeTheAction(issue)) {
+                if (!isForThisFactory(issue) || !isOwnedBeforeTheAction(issue)) {
                     break;
                 }
                 IssueRecord next = workflow.advance(kept);
@@ -932,6 +953,10 @@ public final class Worker {
 
     private synchronized boolean mayContinue(int issueNumber) {
         return !isStopped() && !blockedIssues.contains(issueNumber) && !issuesOfAnotherOwner.contains(issueNumber);
+    }
+
+    private boolean isForThisFactory(Issue issue) {
+        return !isForAHuman(issue) && featureScope.contains(issue);
     }
 
     private static boolean isForAHuman(Issue issue) {

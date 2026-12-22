@@ -83,7 +83,9 @@ class GitHubRequestBudgetTest {
     private static final int MEASURED_POLLS = 5;
     private static final String ISSUE_LIST_REQUEST = "GET /repos/{o}/{r}/issues";
     private static final String NOT_MODIFIED = " (304)";
-    /** The issue list has the labels, so an issue in work without a request label needs no other read. */
+    /** The list of the label factory, and the list of the label factory:feature. */
+    private static final int ISSUE_LISTS_OF_A_POLL = 2;
+    /** The issue list has the labels, so an issue in work needs no other read. The list of the features gives a 304. */
     private static final int MAXIMUM_REQUESTS_OF_AN_IDLE_POLL = 1;
     /** The issue list and one read of the comments. The worker reads no events of the issue. */
     private static final int MAXIMUM_REQUESTS_OF_A_POLL_WITH_AN_ENTER_LABEL = 2;
@@ -226,7 +228,7 @@ class GitHubRequestBudgetTest {
     }
 
     @Test
-    void anIssueInWorkWithoutARequestLabelCostsOnlyTheIssueList() throws InterruptedException {
+    void anIssueInWorkWithoutARequestLabelCostsOnlyTheIssueLists() throws InterruptedException {
         FakeAgentRunner agent = new FakeAgentRunner().thenChangeFile().thenWaitForStop().thatFails();
         worker = createWorker(agent);
         worker.pollOnce();
@@ -238,6 +240,7 @@ class GitHubRequestBudgetTest {
         assertThat(countsByPoll).allSatisfy(counts -> {
             assertThat(counts.keySet()).isSubsetOf(ISSUE_LIST_REQUEST, ISSUE_LIST_REQUEST + NOT_MODIFIED);
             assertThat(sumCounted(counts)).isLessThanOrEqualTo(MAXIMUM_REQUESTS_OF_AN_IDLE_POLL);
+            assertThat(sum(counts)).isEqualTo(ISSUE_LISTS_OF_A_POLL);
         });
     }
 
@@ -454,7 +457,7 @@ class GitHubRequestBudgetTest {
         workerLog.clear();
         worker.pollOnce();
         assertThat(pollLines()).as("the requests of the issue thread count in the next poll line")
-                .singleElement().asString().contains("GET /repos/{o}/{r}/pulls=1");
+                .singleElement().asString().contains(COMMENT_EDIT_REQUEST + "=");
         workerLog.clear();
 
         server.resetRequestCounts();

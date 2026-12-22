@@ -85,6 +85,7 @@ public final class FakeGitHubClient implements GitHubClient {
     private RuntimeException removeLabelFailureAfterTheMerge;
     private RuntimeException nextRemoveLabelFailure;
     private boolean failsTheNextIssueList;
+    private final Set<String> labelsWithAFailingList = new HashSet<>();
     private boolean failsTheNextPullRequestBodyEdit;
     private Runnable pullRequestBodyEditAction = () -> { };
     private Runnable squashMergeAction = () -> { };
@@ -383,6 +384,11 @@ public final class FakeGitHubClient implements GitHubClient {
         failsTheNextIssueList = true;
     }
 
+    /** The next openIssuesWithLabel of this label throws a GitHubException, as a lost connection does. */
+    public synchronized void failTheNextListOf(String label) {
+        labelsWithAFailingList.add(label);
+    }
+
     /** The comments of the issue throw an IllegalStateException, as an unexpected defect does. */
     public synchronized void failTheCommentsOf(int issueNumber) {
         issuesWithFailingComments.add(issueNumber);
@@ -398,6 +404,9 @@ public final class FakeGitHubClient implements GitHubClient {
         if (failsTheNextIssueList) {
             failsTheNextIssueList = false;
             throw new IllegalStateException("A defect in the list of the issues");
+        }
+        if (labelsWithAFailingList.remove(label)) {
+            throw new GitHubException("GitHub answered 502 for GET /issues?labels=" + label);
         }
         return issues.keySet().stream().filter(number -> !closedIssues.contains(number))
                 .filter(number -> labels.get(number).contains(label)).map(this::issue).toList();
