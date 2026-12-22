@@ -693,6 +693,52 @@ class FeatureFactoryTest {
         assertThat(featureAgent.requests()).isEmpty();
     }
 
+    @Test
+    void mergesASubIssueIntoTheFeatureBranchAndClosesIt() throws InterruptedException {
+        Factory featureFactory = createFeatureFactory(createAgentForOneIssue());
+        gitHub.squashMergeInto(createNormalConfiguration().forFeature(FEATURE).cloneDirectory());
+        String mainBeforeTheMerge = readCommitOf("main");
+        String featureBranchBeforeTheMerge = readCommitOf(FEATURE.branch());
+
+        featureFactory.pollAndFinishTheWork();
+
+        IssueRecord record = readRecord(SUB_ISSUE).orElseThrow();
+        assertThat(record.state()).isEqualTo("done");
+        assertThat(gitHub.pullRequestBase(record.pullRequestNumber().orElseThrow())).isEqualTo(FEATURE.branch());
+        assertThat(readCommitOf(FEATURE.branch())).isNotEqualTo(featureBranchBeforeTheMerge);
+        assertThat(readCommitOf("main")).isEqualTo(mainBeforeTheMerge);
+        assertThat(gitHub.closedByTheFactory()).containsExactly(SUB_ISSUE);
+        assertThat(gitHub.labelsOf(SUB_ISSUE)).doesNotContain(FACTORY_LABEL);
+        assertThat(gitHub.isClosed(FEATURE_ISSUE)).isFalse();
+    }
+
+    @Test
+    void closesTheSubIssueAgainAfterAFailedClose() throws InterruptedException {
+        Factory featureFactory = createFeatureFactory(createAgentForOneIssue());
+        gitHub.failTheNextClose();
+        featureFactory.pollAndFinishTheWork();
+        assertThat(gitHub.isClosed(SUB_ISSUE)).isFalse();
+        assertThat(gitHub.labelsOf(SUB_ISSUE)).contains(FACTORY_LABEL);
+
+        featureFactory.pollAndFinishTheWork();
+
+        assertThat(gitHub.closedByTheFactory()).containsExactly(SUB_ISSUE);
+        assertThat(gitHub.labelsOf(SUB_ISSUE)).doesNotContain(FACTORY_LABEL);
+    }
+
+    @Test
+    void theNormalFactoryClosesNoIssue() throws InterruptedException {
+        createNormalFactory(createAgentForOneIssue()).pollAndFinishTheWork();
+
+        assertThat(readRecord(OTHER_ISSUE).orElseThrow().state()).isEqualTo("done");
+        assertThat(gitHub.labelsOf(OTHER_ISSUE)).doesNotContain(FACTORY_LABEL);
+        assertThat(gitHub.closedByTheFactory()).isEmpty();
+    }
+
+    private String readCommitOf(String branch) {
+        return run(githubRepository, "rev-parse", "refs/heads/" + branch);
+    }
+
     /** No version of .factory loads. */
     private static final class DefinitionsWithoutAVersion implements DefinitionSource {
 

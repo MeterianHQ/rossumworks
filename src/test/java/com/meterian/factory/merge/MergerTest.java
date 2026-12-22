@@ -145,6 +145,34 @@ class MergerTest {
     }
 
     @Test
+    void refusesAPullRequestWithAnotherBase() {
+        commitFile(worktree, "b.txt", "feature\n", "Feature");
+        gitHub.changeBaseByAPerson(pullRequest.number(), "develop");
+
+        MergeResult result = merger.merge(worktree, reviewedRecord());
+
+        assertThat(result).isEqualTo(refusalOfTheBase("develop"));
+        assertThat(gitHub.squashMergeCalls()).isEmpty();
+    }
+
+    @Test
+    void refusesABaseThatAPersonChangesBetweenTwoMergeAttempts() {
+        commitFile(worktree, "b.txt", "feature\n", "Feature");
+        gitHub.queueMergeOutcomes(MergeOutcome.NOT_MERGEABLE, MergeOutcome.MERGED);
+        gitHub.whenSquashMerging(() -> gitHub.changeBaseByAPerson(pullRequest.number(), "develop"));
+
+        MergeResult result = merger.merge(worktree, reviewedRecord());
+
+        assertThat(result).isEqualTo(refusalOfTheBase("develop"));
+        assertThat(gitHub.squashMergeCalls()).hasSize(1);
+    }
+
+    private MergeResult.Failed refusalOfTheBase(String branch) {
+        return new MergeResult.Failed("The pull request #" + pullRequest.number() + " goes to the branch " + branch
+                + ", and not to the target branch main.");
+    }
+
+    @Test
     void mergerDoesNotMergeWhenAnotherAccountOwnsTheIssue() {
         commitFile(worktree, "b.txt", "feature\n", "Feature");
         IssueRecord record = reviewedRecord();

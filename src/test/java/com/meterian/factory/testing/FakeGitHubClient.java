@@ -654,6 +654,7 @@ public final class FakeGitHubClient implements GitHubClient {
         int number = nextPullRequestNumber++;
         pullRequests.add(new PullRequest(number, "https://github.test/pull/" + number, branch, ""));
         mergedPullRequests.add(number);
+        baseBranches.put(number, "main");
         return number;
     }
 

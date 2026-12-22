@@ -22,9 +22,9 @@ import java.util.function.Supplier;
 
 /**
  * Rebases the branch, builds again when the base moved, pushes through the gatekeeper, reads the required check
- * runs of the pushed commit, and squash merges. Only one issue of a target merges at a time, and the base must
- * not move between the rebase and the squash merge. A failure of GitHub is transient: it leaves as a
- * GitHubException, and the next poll runs the merge again.
+ * runs of the pushed commit, and squash merges a pull request whose base is the merge target. Only one issue of a
+ * target merges at a time, and the base must not move between the rebase and the squash merge. A failure of GitHub
+ * is transient: it leaves as a GitHubException, and the next poll runs the merge again.
  *
  * <p>The merger reads the check runs one time in each attempt. When a required check run is missing or not
  * complete, the result is not final, and the next poll tries again. A push that gives a new head ends the attempt
@@ -225,6 +225,10 @@ public final class Merger {
         for (int attempt = 1; attempt <= MERGE_ATTEMPTS; attempt++) {
             verifyBaseDidNotMove(worktree, upstreamCommit);
             ownershipGuard.verifyStillOwner(record.issueNumber());
+            Optional<MergeResult> wrongBase = findRefusalOfTheBase(pullRequestNumber);
+            if (wrongBase.isPresent()) {
+                return wrongBase.get();
+            }
             MergeOutcome outcome = gitHub.squashMerge(pullRequestNumber, headCommit);
             if (outcome == MergeOutcome.MERGED) {
                 Optional<String> mergeCommit = gitHub.mergeCommit(pullRequestNumber);
@@ -274,6 +278,16 @@ public final class Merger {
                             notComplete.pageLimitText()));
             case GitHubChecks.Failed failed -> Optional.of(new MergeResult.ChecksFailed(failed.describe()));
         };
+    }
+
+    /** A person can change the base of the pull request, so each attempt reads it again. */
+    private Optional<MergeResult> findRefusalOfTheBase(int pullRequestNumber) {
+        String base = gitHub.pullRequestBase(pullRequestNumber);
+        if (base.equals(mergeTargetBranch)) {
+            return Optional.empty();
+        }
+        return Optional.of(new MergeResult.Failed("The pull request #" + pullRequestNumber + " goes to the branch "
+                + base + ", and not to the target branch " + mergeTargetBranch + "."));
     }
 
     private void verifyBaseDidNotMove(Path worktree, String upstreamCommit) {
