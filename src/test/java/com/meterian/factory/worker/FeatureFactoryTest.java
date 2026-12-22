@@ -20,6 +20,8 @@ import com.meterian.factory.configuration.IsolationMode;
 import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.configuration.WorkerLimits;
 import com.meterian.factory.definition.DefinitionSource;
+import com.meterian.factory.definition.DefinitionVersion;
+import com.meterian.factory.definition.FactoryDefinition;
 import com.meterian.factory.definition.GitDefinitionVersions;
 import com.meterian.factory.feature.FeatureDefinitionSource;
 import com.meterian.factory.git.Gatekeeper;
@@ -28,19 +30,24 @@ import com.meterian.factory.git.ProcessGit;
 import com.meterian.factory.github.IssueComment;
 import com.meterian.factory.ownership.GitHubOwnershipGuard;
 import com.meterian.factory.ownership.LostIssues;
+import com.meterian.factory.state.ActionType;
 import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.state.IssueRecord;
+import com.meterian.factory.state.LivePlace;
+import com.meterian.factory.state.LiveSession;
 import com.meterian.factory.state.StatusComment;
 import com.meterian.factory.testing.CollectedEvents;
 import com.meterian.factory.testing.FakeAgentRunner;
 import com.meterian.factory.testing.FakeGitHubClient;
 import com.meterian.factory.testing.FakeLiveSessions;
+import com.meterian.factory.testing.RecordStates;
 import com.meterian.factory.usage.ContextTracker;
 import com.meterian.factory.usage.UsageTracker;
 import com.meterian.factory.workflow.IssueWorkflow;
 import com.meterian.factory.workflow.PageRequests;
 import com.meterian.factory.workflow.RetrySettings;
 import com.meterian.factory.workflow.WorkspaceLayout;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -49,6 +56,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -80,6 +88,15 @@ class FeatureFactoryTest {
     private static final String CLOSED_FEATURE_WARNING = "The feature issue #170 is closed, or it does not have the"
             + " label factory:feature. The factory starts no action.";
     private static final RepositoryName REPOSITORY = new RepositoryName("MeterianHQ", "sample");
+    private static final FeatureTarget OTHER_FEATURE_BRANCH = new FeatureTarget(FEATURE_ISSUE, "feature/other");
+    private static final String ISSUE_BRANCH = "factory/issue-7";
+    private static final String START_AGAIN_LABEL = "factory:start-again";
+    private static final String BLOCK_NOTE_START = "This issue started for another target branch.";
+    private static final String BLOCK_NOTE = "This issue started for another target branch. To start it again for "
+            + "`feature/isolation`, delete the branch `factory/issue-7` on GitHub, and then add the label "
+            + "`factory:start-again`.";
+    private static final String EARLIER_OWNER = "alice";
+    private static final String MISSING_VERSION = "local:" + "0".repeat(64);
     private static final Duration TIME_BOUND = Duration.ofSeconds(30);
     /** A static reference: the logging framework keeps only a weak reference to a logger. */
     private static final Logger WORKER_LOGGER = Logger.getLogger(Worker.class.getName());
@@ -93,7 +110,8 @@ class FeatureFactoryTest {
     private Path githubRepository;
 
     /** A worker with its own board. The factories share only GitHub. */
-    private record Factory(Worker worker, BoardState board) {
+    private record Factory(Worker worker, BoardState board, FakeLiveSessions liveSessions,
+                           FactorySwitch factorySwitch) {
 
         private void pollAndFinishTheWork() throws InterruptedException {
             worker.pollOnce();
@@ -157,9 +175,13 @@ class FeatureFactoryTest {
     }
 
     private Factory createFeatureFactory(FakeAgentRunner agent) {
-        FactoryConfiguration configuration = createNormalConfiguration().forFeature(FEATURE);
+        return createFeatureFactory(agent, FEATURE);
+    }
+
+    private Factory createFeatureFactory(FakeAgentRunner agent, FeatureTarget feature) {
+        FactoryConfiguration configuration = createNormalConfiguration().forFeature(feature);
         return createFactory(agent, configuration,
-                new FeatureDefinitionSource(createDefinitions(configuration), FEATURE.branch()));
+                new FeatureDefinitionSource(createDefinitions(configuration), feature.branch()));
     }
 
     private DefinitionSource createDefinitions(FactoryConfiguration configuration) {
@@ -180,18 +202,21 @@ class FeatureFactoryTest {
                 Duration.ZERO, new UsageTracker(0.90, Clock.systemUTC()), layout, WORKER_LOGIN, liveSessions, board,
                 new ContextTracker(), pageRequests, RetrySettings.defaults(),
                 new GitHubOwnershipGuard(gitHub, WORKER_LOGIN), lostIssues, CollectedEvents.discarded());
+        FactorySwitch factorySwitch = new FactorySwitch(configuration.workDirectory());
         ExecutorService executor = Executors.newFixedThreadPool(configuration.limits().parallelIssues());
         executors.add(executor);
         Worker worker = new Worker(configuration, gitHub, workflow, definitions,
                 new PhaseStopper(agent, buildRunner, layout, liveSessions), pageRequests, WORKER_LOGIN, executor,
-                liveSessions, Clock.systemUTC(), board, new FactorySwitch(configuration.workDirectory()),
+                liveSessions, Clock.systemUTC(), board, factorySwitch,
                 new CollectionSwitch(configuration.workDirectory()), lostIssues, CollectedEvents.discarded());
-        return new Factory(worker, board);
+        return new Factory(worker, board, liveSessions, factorySwitch);
     }
 
     private void createCloneAndGatekeeper(FactoryConfiguration configuration) {
         Path clone = configuration.cloneDirectory();
-        run(temporaryDirectory, "clone", "-q", githubRepository.toString(), clone.toString());
+        if (!Files.exists(clone)) {
+            run(temporaryDirectory, "clone", "-q", githubRepository.toString(), clone.toString());
+        }
         run(clone, "config", "user.name", "Factory Test");
         run(clone, "config", "user.email", "factory-test@example.com");
         Path gatekeeper = configuration.gatekeeperDirectory();
@@ -202,6 +227,10 @@ class FeatureFactoryTest {
 
     private static FakeAgentRunner createAgentForOneIssue() {
         return new FakeAgentRunner().thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true);
+    }
+
+    private static FakeAgentRunner createAgentThatNeedsAnApproval() {
+        return new FakeAgentRunner().thenChangeFile().thenApproveAllReviews().thenAssessRisk("high", false);
     }
 
     private static void waitUntil(BooleanSupplier condition) throws InterruptedException {
@@ -228,6 +257,54 @@ class FeatureFactoryTest {
     private List<IssueComment> findStatusComments(int issueNumber) {
         return gitHub.commentsOf(issueNumber).stream()
                 .filter(comment -> comment.body().contains("<!-- factory-record")).toList();
+    }
+
+    /** The issue has a pull request to main, and it waits for the approval of the merge. */
+    private void startTheIssueInTheNormalFactory() throws InterruptedException {
+        gitHub.removeLabel(OTHER_ISSUE, FACTORY_LABEL);
+        gitHub.removeParent(SUB_ISSUE);
+        createNormalFactory(createAgentThatNeedsAnApproval()).pollAndFinishTheWork();
+        assertThatTheIssueWaitsForTheApproval();
+    }
+
+    /** The issue has a pull request to the feature branch, and it waits for the approval of the merge. */
+    private void startTheIssueInTheFeatureFactory() throws InterruptedException {
+        gitHub.removeLabel(OTHER_ISSUE, FACTORY_LABEL);
+        createFeatureFactory(createAgentThatNeedsAnApproval()).pollAndFinishTheWork();
+        assertThatTheIssueWaitsForTheApproval();
+    }
+
+    private void assertThatTheIssueWaitsForTheApproval() {
+        IssueRecord record = readRecord(SUB_ISSUE).orElseThrow();
+        assertThat(record.state()).isEqualTo("waits-for-approval");
+        assertThat(record.pullRequestNumber()).isPresent();
+    }
+
+    private void moveTheIssueIntoTheFeature() {
+        gitHub.setParent(SUB_ISSUE, FEATURE_ISSUE);
+    }
+
+    private void writeRecordOf(String login, IssueRecord record) {
+        gitHub.addCommentBy(SUB_ISSUE, login, StatusComment.render(record, Map.of(), RecordStates.REVIEW_NAMES));
+    }
+
+    private static IssueRecord createRecordWithoutAVersionThatLoads(String state) {
+        return RecordStates.queued(SUB_ISSUE).withMove(state, Optional.of(ActionType.CODING), "in-progress")
+                .withDefinitionVersion(MISSING_VERSION);
+    }
+
+    private void assertThatTheIssueIsBlockedWith(String note) {
+        IssueRecord record = readRecord(SUB_ISSUE).orElseThrow();
+        assertThat(record.state()).isEqualTo("blocked");
+        assertThat(record.action()).isEmpty();
+        assertThat(record.newestNote()).contains(note);
+        assertThat(gitHub.columnOf(SUB_ISSUE)).contains("blocked");
+    }
+
+    private void assertThatTheIssueEndsWithoutABlock() {
+        IssueRecord record = readRecord(SUB_ISSUE).orElseThrow();
+        assertThat(record.state()).isEqualTo("done");
+        assertThat(record.notes()).noneMatch(note -> note.startsWith(BLOCK_NOTE_START));
     }
 
     private void assertThatTheIssueIsUntouched(int issueNumber) {
@@ -386,5 +463,256 @@ class FeatureFactoryTest {
         });
 
         assertThat(warningLines).containsExactly(CLOSED_FEATURE_WARNING, CLOSED_FEATURE_WARNING);
+    }
+
+    @Test
+    void blocksARecordOfTheNormalFactory() throws InterruptedException {
+        startTheIssueInTheNormalFactory();
+        moveTheIssueIntoTheFeature();
+        FakeAgentRunner featureAgent = new FakeAgentRunner();
+        Factory featureFactory = createFeatureFactory(featureAgent);
+
+        featureFactory.pollAndFinishTheWork();
+
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE);
+        assertThat(readRecord(SUB_ISSUE).orElseThrow().feature()).isEmpty();
+        assertThat(findStatusComments(SUB_ISSUE)).hasSize(1);
+        assertThat(featureFactory.board().snapshot().cards()).extracting(card -> card.record().newestNote())
+                .containsExactly(Optional.of(BLOCK_NOTE));
+        assertThat(featureAgent.requests()).isEmpty();
+        assertThat(featureFactory.worker().countUsedSlots()).isZero();
+    }
+
+    @Test
+    void blocksARecordOfAFeatureInTheNormalFactory() throws InterruptedException {
+        startTheIssueInTheFeatureFactory();
+        gitHub.removeParent(SUB_ISSUE);
+        FakeAgentRunner normalAgent = new FakeAgentRunner();
+
+        createNormalFactory(normalAgent).pollAndFinishTheWork();
+
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE.replace("feature/isolation", "main"));
+        assertThat(readRecord(SUB_ISSUE).orElseThrow().feature()).contains(FEATURE);
+        assertThat(normalAgent.requests()).isEmpty();
+    }
+
+    @Test
+    void blocksARecordOfAnotherFeatureBranch() throws InterruptedException {
+        startTheIssueInTheFeatureFactory();
+        FakeAgentRunner agent = new FakeAgentRunner();
+
+        createFeatureFactory(agent, OTHER_FEATURE_BRANCH).pollAndFinishTheWork();
+
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE.replace("feature/isolation", "feature/other"));
+        assertThat(agent.requests()).isEmpty();
+    }
+
+    @Test
+    void theNoteNamesOnlyTheBranchOfTheLastFactory() throws InterruptedException {
+        startTheIssueInTheNormalFactory();
+        moveTheIssueIntoTheFeature();
+        createFeatureFactory(new FakeAgentRunner()).pollAndFinishTheWork();
+
+        createFeatureFactory(new FakeAgentRunner(), OTHER_FEATURE_BRANCH).pollAndFinishTheWork();
+
+        assertThat(readRecord(SUB_ISSUE).orElseThrow().notes()).filteredOn(note -> note.startsWith(BLOCK_NOTE_START))
+                .containsExactly(BLOCK_NOTE.replace("feature/isolation", "feature/other"));
+    }
+
+    @Test
+    void continueBlocksTheIssueAgain() throws InterruptedException {
+        startTheIssueInTheNormalFactory();
+        moveTheIssueIntoTheFeature();
+        FakeAgentRunner featureAgent = new FakeAgentRunner();
+        Factory featureFactory = createFeatureFactory(featureAgent);
+        featureFactory.pollAndFinishTheWork();
+
+        featureFactory.liveSessions().requestContinue(SUB_ISSUE);
+        featureFactory.pollAndFinishTheWork();
+
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE);
+        assertThat(featureFactory.liveSessions().isContinueRequested(SUB_ISSUE)).isFalse();
+        assertThat(featureAgent.requests()).isEmpty();
+    }
+
+    @Test
+    void aBlockedRecordCostsNoMoreWrites() throws InterruptedException {
+        startTheIssueInTheNormalFactory();
+        moveTheIssueIntoTheFeature();
+        Factory featureFactory = createFeatureFactory(new FakeAgentRunner());
+        featureFactory.pollAndFinishTheWork();
+        int editsOfTheBlock = gitHub.editedBodies().size();
+
+        featureFactory.pollAndFinishTheWork();
+
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE);
+        assertThat(gitHub.editedBodies()).hasSize(editsOfTheBlock);
+        assertThat(findStatusComments(SUB_ISSUE)).hasSize(1);
+    }
+
+    @Test
+    void blocksARecordWhoseDefinitionDoesNotLoad() throws InterruptedException {
+        writeRecordOf(WORKER_LOGIN, createRecordWithoutAVersionThatLoads("implement"));
+        Factory featureFactory = createFeatureFactory(new FakeAgentRunner());
+
+        featureFactory.pollAndFinishTheWork();
+
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE);
+
+        featureFactory.factorySwitch().requestStop();
+        gitHub.addLabel(SUB_ISSUE, START_AGAIN_LABEL);
+        featureFactory.pollAndFinishTheWork();
+
+        IssueRecord startedAgain = readRecord(SUB_ISSUE).orElseThrow();
+        assertThat(startedAgain.column()).isEqualTo("queued");
+        assertThat(startedAgain.definitionVersion()).contains(run(githubRepository, "rev-parse", "main").trim());
+        assertThat(startedAgain.feature()).contains(FEATURE);
+    }
+
+    @Test
+    void blocksARecordWithAStateThatTheCurrentVersionDoesNotHave() throws InterruptedException {
+        writeRecordOf(WORKER_LOGIN, createRecordWithoutAVersionThatLoads("a-state-of-another-version"));
+
+        createFeatureFactory(new FakeAgentRunner()).pollAndFinishTheWork();
+
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE);
+    }
+
+    @Test
+    void withoutACurrentVersionTheRecordStaysAsItIs() throws InterruptedException {
+        IssueRecord record = createRecordWithoutAVersionThatLoads("implement");
+        writeRecordOf(WORKER_LOGIN, record);
+        FakeAgentRunner agent = new FakeAgentRunner();
+        Factory featureFactory = createFactory(agent, createNormalConfiguration().forFeature(FEATURE),
+                new DefinitionsWithoutAVersion());
+
+        featureFactory.pollAndFinishTheWork();
+
+        assertThat(readRecord(SUB_ISSUE)).contains(record);
+        assertThat(gitHub.editedBodies()).isEmpty();
+        assertThat(agent.requests()).isEmpty();
+        assertThat(featureFactory.findCardNumbers()).containsExactly(SUB_ISSUE);
+    }
+
+    @Test
+    void closesTheLiveSessionOfTheRecord() throws Exception {
+        LiveSession live = new LiveSession("abc", Optional.of("https://claude.ai/code/session_test7"),
+                LivePlace.GITHUB_COMMENT);
+        writeRecordOf(WORKER_LOGIN, RecordStates.move(RecordStates.queued(SUB_ISSUE), "live").withLive(live));
+        Factory featureFactory = createFeatureFactory(new FakeAgentRunner());
+        featureFactory.liveSessions().open(SUB_ISSUE, UUID.randomUUID(), temporaryDirectory, List.of());
+
+        featureFactory.pollAndFinishTheWork();
+
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE);
+        assertThat(readRecord(SUB_ISSUE).orElseThrow().live()).isEmpty();
+        assertThat(featureFactory.liveSessions().isOpen(SUB_ISSUE)).isFalse();
+    }
+
+    @Test
+    void startAgainTakesTheCurrentFeature() throws InterruptedException {
+        startTheIssueInTheNormalFactory();
+        int earlierPullRequest = readRecord(SUB_ISSUE).orElseThrow().pullRequestNumber().orElseThrow();
+        moveTheIssueIntoTheFeature();
+        Factory featureFactory = createFeatureFactory(createAgentThatNeedsAnApproval());
+        featureFactory.pollAndFinishTheWork();
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE);
+
+        gitHub.deleteBranchByAPerson(ISSUE_BRANCH);
+        gitHub.addLabel(SUB_ISSUE, START_AGAIN_LABEL);
+        featureFactory.pollAndFinishTheWork();
+
+        assertThatTheIssueWaitsForTheApproval();
+        IssueRecord startedAgain = readRecord(SUB_ISSUE).orElseThrow();
+        int newPullRequest = startedAgain.pullRequestNumber().orElseThrow();
+        assertThat(startedAgain.feature()).contains(FEATURE);
+        assertThat(newPullRequest).isNotEqualTo(earlierPullRequest);
+        assertThat(gitHub.pullRequestBase(earlierPullRequest)).isEqualTo("main");
+        assertThat(gitHub.pullRequestBase(newPullRequest)).isEqualTo(FEATURE.branch());
+    }
+
+    @Test
+    void aLateResultOfTheOtherFactoryGetsASecondBlock() throws InterruptedException {
+        startTheIssueInTheNormalFactory();
+        IssueComment lateResult = findStatusComments(SUB_ISSUE).get(0);
+        moveTheIssueIntoTheFeature();
+        FakeAgentRunner featureAgent = new FakeAgentRunner();
+        Factory featureFactory = createFeatureFactory(featureAgent);
+        featureFactory.pollAndFinishTheWork();
+
+        gitHub.editComment(lateResult.id(), lateResult.body());
+        assertThatTheIssueWaitsForTheApproval();
+        featureFactory.pollAndFinishTheWork();
+
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE);
+        assertThat(featureAgent.requests()).isEmpty();
+    }
+
+    @Test
+    void aFinishedRecordGetsNoBlock() throws InterruptedException {
+        gitHub.removeLabel(OTHER_ISSUE, FACTORY_LABEL);
+        gitHub.removeParent(SUB_ISSUE);
+        createNormalFactory(createAgentForOneIssue()).pollAndFinishTheWork();
+        assertThatTheIssueEndsWithoutABlock();
+
+        gitHub.addLabel(SUB_ISSUE, FACTORY_LABEL);
+        moveTheIssueIntoTheFeature();
+        createFeatureFactory(new FakeAgentRunner()).pollAndFinishTheWork();
+
+        assertThatTheIssueEndsWithoutABlock();
+    }
+
+    /** The normal factory merges, but its record on GitHub does not show it. */
+    @Test
+    void aRecordWithAMergedPullRequestGetsNoBlock() throws InterruptedException {
+        gitHub.removeLabel(OTHER_ISSUE, FACTORY_LABEL);
+        gitHub.removeParent(SUB_ISSUE);
+        gitHub.failTheCommentEditAfterTheMerge();
+        createNormalFactory(createAgentForOneIssue()).pollAndFinishTheWork();
+        assertThat(readRecord(SUB_ISSUE).orElseThrow().state()).isEqualTo("merge");
+
+        moveTheIssueIntoTheFeature();
+        createFeatureFactory(new FakeAgentRunner()).pollAndFinishTheWork();
+
+        assertThatTheIssueEndsWithoutABlock();
+    }
+
+    @Test
+    void aTakeoverOfAnotherTargetIsBlocked() throws InterruptedException {
+        gitHub.assignBy(SUB_ISSUE, EARLIER_OWNER);
+        gitHub.unassign(SUB_ISSUE, EARLIER_OWNER);
+        writeRecordOf(EARLIER_OWNER, RecordStates.move(RecordStates.queued(SUB_ISSUE), "implement"));
+        FakeAgentRunner featureAgent = new FakeAgentRunner();
+        Factory featureFactory = createFeatureFactory(featureAgent);
+
+        featureFactory.pollAndFinishTheWork();
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE);
+        featureFactory.pollAndFinishTheWork();
+
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE);
+        assertThat(featureAgent.requests()).isEmpty();
+    }
+
+    /** No version of .factory loads. */
+    private static final class DefinitionsWithoutAVersion implements DefinitionSource {
+
+        @Override
+        public FactoryDefinition definitionOf(IssueRecord record) {
+            throw new IllegalStateException("The definition does not load");
+        }
+
+        @Override
+        public Optional<DefinitionVersion> current() {
+            return Optional.empty();
+        }
+
+        @Override
+        public void refresh() {
+        }
+
+        @Override
+        public Optional<String> warning() {
+            return Optional.empty();
+        }
     }
 }

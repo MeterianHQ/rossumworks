@@ -88,6 +88,7 @@ public final class Worker {
     private final RestartPreparation restartPreparation;
     private final EnterRequests enterRequests;
     private final StartAgainRequests startAgainRequests;
+    private final OtherTargetBlock otherTargetBlock;
     private final LiveRecordCheck liveRecordCheck;
     private final LiveSessions liveSessions;
     private final RateLimitWait rateLimitWait;
@@ -153,6 +154,8 @@ public final class Worker {
         this.enterRequests = new EnterRequests(gitHub, workflow);
         this.startAgainRequests = new StartAgainRequests(gitHub, statusPublisher, definitions, workerMove,
                 configuration.feature());
+        this.otherTargetBlock = new OtherTargetBlock(configuration.feature(), gitHub, statusPublisher, definitions,
+                onAnyStateMoves, workerMove, phaseStopper, liveSessions);
         this.liveRecordCheck = new LiveRecordCheck(liveSessions, statusPublisher);
         this.liveSessions = liveSessions;
         this.rateLimitWait = new RateLimitWait(clock, events);
@@ -636,6 +639,12 @@ public final class Worker {
         }
         IssueRecord afterStartAgain = StartAgainRequests.isRequested(issue)
                 ? startAgainRequests.startAgain(issue, record) : record;
+        Optional<IssueRecord> recordOfAnotherTarget = otherTargetBlock.blockIfNeeded(issue, afterStartAgain);
+        if (recordOfAnotherTarget.isPresent()) {
+            cardSlots.forget(issueNumber);
+            board.recordIssue(issue, recordOfAnotherTarget.get());
+            return Optional.empty();
+        }
         boolean entersNow = EnterRequests.isRequested(issue)
                 && (!mayOpenANewSession(afterStartAgain) || mayTakeANewSlot(issueNumber));
         boolean waitsForTheEnter = EnterRequests.isRequested(issue) && !entersNow;

@@ -45,6 +45,7 @@ public final class FakeGitHubClient implements GitHubClient {
     private final Map<Integer, List<IssueComment>> commentsByIssue = new TreeMap<>();
     private final List<PullRequest> pullRequests = new ArrayList<>();
     private final Set<Integer> mergedPullRequests = new HashSet<>();
+    private final Set<Integer> closedPullRequests = new HashSet<>();
     private final Deque<MergeOutcome> mergeOutcomes = new ArrayDeque<>();
     private final List<Integer> squashMergeCalls = new ArrayList<>();
     private final List<String> squashMergeShas = new ArrayList<>();
@@ -553,6 +554,7 @@ public final class FakeGitHubClient implements GitHubClient {
         return pullRequests.stream()
                 .filter(pullRequest -> pullRequest.headBranch().equals(headBranch))
                 .filter(pullRequest -> !mergedPullRequests.contains(pullRequest.number()))
+                .filter(pullRequest -> !closedPullRequests.contains(pullRequest.number()))
                 .findFirst();
     }
 
@@ -581,6 +583,12 @@ public final class FakeGitHubClient implements GitHubClient {
     /** A branch that GitHub has, without a repository. */
     public synchronized void addBranchHead(String branch, String commit) {
         branchHeads.put(branch, commit);
+    }
+
+    /** A person deletes the branch in the repository. GitHub then closes its open pull request. */
+    public synchronized void deleteBranchByAPerson(String branch) {
+        openPullRequest(branch).map(PullRequest::number).ifPresent(closedPullRequests::add);
+        TemporaryRepository.run(pullRequestRepository, "update-ref", "-d", "refs/heads/" + branch);
     }
 
     private Optional<String> readBranchHead(String branch) {
