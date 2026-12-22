@@ -37,6 +37,14 @@ public final class FeatureScope {
         return openFeatureOfIssue.equals(ownFeature.map(FeatureTarget::issueNumber));
     }
 
+    /** Gives the open feature that keeps the issue away from a normal factory. Empty for a feature factory. */
+    public Optional<Integer> findFeatureThatKeepsAway(Issue issue) {
+        if (ownFeature.isPresent() || issue.labels().contains(RequestLabels.FEATURE)) {
+            return Optional.empty();
+        }
+        return issue.parentNumber().filter(this::isOpenFeature);
+    }
+
     /** Tells why a feature factory starts no action. Empty before the first poll and for a normal factory. */
     public Optional<String> findWarning() {
         if (openFeatureNumbers.isEmpty()) {

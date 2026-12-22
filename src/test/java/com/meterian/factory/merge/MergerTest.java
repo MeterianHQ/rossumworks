@@ -169,7 +169,8 @@ class MergerTest {
 
     private MergeResult.Failed refusalOfTheBase(String branch) {
         return new MergeResult.Failed("The pull request #" + pullRequest.number() + " goes to the branch " + branch
-                + ", and not to the target branch main.");
+                + ", and not to the target branch main. Change the base of the pull request to main on GitHub, and then"
+                + " push Continue.");
     }
 
     @Test

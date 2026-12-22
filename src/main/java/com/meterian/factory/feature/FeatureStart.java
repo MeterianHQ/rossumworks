@@ -6,7 +6,10 @@ import com.meterian.factory.github.GitHubClient;
 import com.meterian.factory.github.RequestLabels;
 import com.meterian.factory.state.FeatureTarget;
 
-/** The checks and the actions of a feature factory at start. */
+/**
+ * The checks and the actions of a feature factory at start, after the clone. {@link FeatureIssueCheck} runs before the
+ * clone.
+ */
 public final class FeatureStart {
 
     private static final String ISSUE_BRANCH_FOLDER = "factory";
@@ -23,29 +26,17 @@ public final class FeatureStart {
     }
 
     /**
-     * Verifies the feature, creates its branch when the branch does not exist, and labels the feature issue.
+     * Verifies the feature branch, creates its branch when the branch does not exist, and labels the feature issue.
      *
      * @param feature     the feature issue and the feature branch of this factory
      * @param definitions the source with the normal target branch, not with the feature branch
      * @throws StartupException when a check fails, or when GitHub refuses the branch
      */
     public void prepare(FeatureTarget feature, DefinitionSource definitions) throws StartupException {
-        verifyFeatureIssue(feature.issueNumber());
         String targetBranch = findNormalTargetBranch(definitions);
         verifyFeatureBranch(feature.branch(), targetBranch);
         createBranchIfMissing(feature.branch(), targetBranch);
         labelFeatureIssue(feature.issueNumber());
-    }
-
-    private void verifyFeatureIssue(int number) throws StartupException {
-        switch (gitHub.findIssueKind(number)) {
-            case MISSING -> throw new StartupException("The feature issue #" + number + " does not exist.");
-            case CLOSED_ISSUE -> throw new StartupException("The feature issue #" + number
-                    + " is closed. Open it, and start the worker again.");
-            case PULL_REQUEST -> throw new StartupException("#" + number + " is a pull request, not an issue.");
-            case OPEN_ISSUE -> {
-            }
-        }
     }
 
     private String findNormalTargetBranch(DefinitionSource definitions) throws StartupException {

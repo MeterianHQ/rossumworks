@@ -287,7 +287,8 @@ public final class Merger {
             return Optional.empty();
         }
         return Optional.of(new MergeResult.Failed("The pull request #" + pullRequestNumber + " goes to the branch "
-                + base + ", and not to the target branch " + mergeTargetBranch + "."));
+                + base + ", and not to the target branch " + mergeTargetBranch + ". Change the base of the pull request"
+                + " to " + mergeTargetBranch + " on GitHub, and then push Continue."));
     }
 
     private void verifyBaseDidNotMove(Path worktree, String upstreamCommit) {

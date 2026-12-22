@@ -19,6 +19,7 @@ import com.meterian.factory.events.EventsFile;
 import com.meterian.factory.events.FactoryVersion;
 import com.meterian.factory.feature.WorkFolderLock;
 import com.meterian.factory.git.Git;
+import com.meterian.factory.github.GitHubClient;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.process.ProcessGroupLauncher;
 import com.meterian.factory.provider.ApiKeyProvider;
@@ -86,6 +87,8 @@ class MainTest {
     private final PrintStream errors = new PrintStream(errorBytes, true, StandardCharsets.UTF_8);
     private final ByteArrayOutputStream outputBytes = new ByteArrayOutputStream();
     private final PrintStream output = new PrintStream(outputBytes, true, StandardCharsets.UTF_8);
+
+    private final List<String> gitHubConnections = new ArrayList<>();
 
     private int runMain(String[] arguments, Map<String, String> environment) {
         return Main.run(arguments, environment, errors,
@@ -758,6 +761,14 @@ class MainTest {
                 });
     }
 
+    /** A GitHub with the open feature issue 170. It records each connection of the start. */
+    private GitHubClient connectToFakeGitHub(RepositoryName repository, String token) {
+        gitHubConnections.add(repository.fullName() + " " + token);
+        FakeGitHubClient gitHub = new FakeGitHubClient();
+        gitHub.addIssue(170, "Isolation", "The feature.");
+        return gitHub;
+    }
+
     private record StartedWorker(FactoryConfiguration configuration, DefinitionChoice definition) {
     }
 
@@ -779,7 +790,8 @@ class MainTest {
                 () -> {
                     throw new AssertionError("The test reached gh");
                 },
-                starter, createDefaultModeGit(checkedPaths), new WorkerFileFinder(home, () -> repository));
+                starter, createDefaultModeGit(checkedPaths), new WorkerFileFinder(home, () -> repository),
+                this::connectToFakeGitHub);
     }
 
     @Test
@@ -792,6 +804,7 @@ class MainTest {
         assertThat(exitCode).isEqualTo(Main.EXIT_SUCCESS);
         assertThat(started).extracting(StartedWorker::configuration).containsExactly(
                 DefaultConfiguration.forRepository(DEFAULT_MODE_REPOSITORY, temporaryDirectory.resolve("home")));
+        assertThat(gitHubConnections).isEmpty();
     }
 
     private static final String[] START_OF_THE_FEATURE = {"run", "--defaults", "--feature", "170",
@@ -808,6 +821,22 @@ class MainTest {
         FactoryConfiguration configuration = started.getFirst().configuration();
         assertThat(configuration.feature()).contains(new FeatureTarget(170, "feature/isolation"));
         assertThat(configuration.workDirectory().toString()).endsWith("-feature-170");
+    }
+
+    @Test
+    void aWrongFeatureIssueLeavesNoWorkFolder() throws IOException {
+        List<StartedWorker> started = new ArrayList<>();
+        String[] startOfAMissingFeature = {"run", "--defaults", "--feature", "171",
+                "--feature-branch", "feature/isolation"};
+
+        int exitCode = runDefaultMode(startOfAMissingFeature, createEnvironmentWithAllCommands(),
+                Optional.of(DEFAULT_MODE_REPOSITORY), started, new ArrayList<>());
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_FAILURE);
+        assertThat(errorText()).contains("The feature issue #171 does not exist.");
+        assertThat(started).isEmpty();
+        assertThat(gitHubConnections).containsExactly("octocat/hello-world test-token");
+        assertThat(temporaryDirectory.resolve("home/.rossumworks/octocat-hello-world-feature-171")).doesNotExist();
     }
 
     @Test

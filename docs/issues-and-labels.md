@@ -58,7 +58,8 @@ There are two ways to continue a blocked issue:
 - **Start again discards the work.** The worker resets the status comment, removes the worktree, resets the
   branch, and starts a new agent. The issue uses the current version of `.factory`. An open pull request stays
   open and gets the new commit. If GitHub merged the pull request, the issue moves to Done, so the change does
-  not run again.
+  not run again. For an issue that started for another target branch, delete its branch first. See
+  [A started issue with a new target branch](feature-factory.md#a-started-issue-with-a-new-target-branch).
 
 ## Who can add a label
 

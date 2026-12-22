@@ -85,29 +85,6 @@ class FeatureStartTest {
     }
 
     @Test
-    void refusesAMissingIssue() {
-        FeatureTarget missing = new FeatureTarget(171, FEATURE_BRANCH);
-
-        assertRefusal(missing, definitions, "The feature issue #171 does not exist.");
-    }
-
-    @Test
-    void refusesAClosedIssue() {
-        gitHub.closeIssueByAPerson(FEATURE_ISSUE);
-
-        assertRefusal(FEATURE, definitions,
-                "The feature issue #170 is closed. Open it, and start the worker again.");
-    }
-
-    @Test
-    void refusesAPullRequest() {
-        int number = gitHub.createPullRequest("some-branch", "main", "A change", "The change.").number();
-
-        assertRefusal(new FeatureTarget(number, FEATURE_BRANCH), definitions,
-                "#" + number + " is a pull request, not an issue.");
-    }
-
-    @Test
     void refusesTheDefaultBranch() {
         assertRefusal(new FeatureTarget(FEATURE_ISSUE, "main"), definitions,
                 "The feature branch main is the default branch. Give another branch.");

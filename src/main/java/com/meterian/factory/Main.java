@@ -32,6 +32,7 @@ import com.meterian.factory.events.EventsFile;
 import com.meterian.factory.events.FactoryVersion;
 import com.meterian.factory.events.WorkerEvents;
 import com.meterian.factory.feature.FeatureDefinitionSource;
+import com.meterian.factory.feature.FeatureIssueCheck;
 import com.meterian.factory.feature.FeatureStart;
 import com.meterian.factory.feature.WorkFolderLock;
 import com.meterian.factory.git.Gatekeeper;
@@ -218,7 +219,7 @@ public final class Main {
     static int create(List<String> arguments, PrintStream output, PrintStream errors) {
         CreateCommand command = new CreateCommand(new SystemSetupConsole(), System.getenv(), output, errors,
                 StartChecks::readTokenFromGh, new ProcessGit(),
-                (repository, token) -> new HttpGitHubClient(GITHUB_API, token, repository, createHttpClient()),
+                Main::connectToGitHub,
                 Path.of("").toAbsolutePath(), Path.of(System.getProperty("user.home")), RunningProgram.find());
         return command.run(arguments);
     }
@@ -274,12 +275,13 @@ public final class Main {
                    WorkerStarter workerStarter, Git git) {
         WorkerFileFinder finder = WorkerFileFinder.ofCurrentFolder(Path.of(System.getProperty("user.home")),
                 Path.of("").toAbsolutePath());
-        return run(arguments, environment, errors, ghToken, workerStarter, git, finder);
+        return run(arguments, environment, errors, ghToken, workerStarter, git, finder, Main::connectToGitHub);
     }
 
     static int run(String[] arguments, Map<String, String> environment, PrintStream errors,
                    StartChecks.TokenSource ghToken,
-                   WorkerStarter workerStarter, Git git, WorkerFileFinder finder) {
+                   WorkerStarter workerStarter, Git git, WorkerFileFinder finder,
+                   CreateCommand.GitHubConnector gitHubConnector) {
         try {
             RunOptions options = readRunOptions(arguments);
             LoadedConfiguration loaded = readConfiguration(options, finder, errors);
@@ -291,6 +293,11 @@ public final class Main {
             RetrySettings retries = readRetrySettings();
             StartChecks.verifyCredential(environment, configuration.claude().provider());
             verifyCommands(configuration, environment.getOrDefault("PATH", ""));
+            if (configuration.feature().isPresent()) {
+                String token = StartChecks.readToken(environment, ghToken);
+                new FeatureIssueCheck(gitHubConnector.connect(configuration.repository(), token))
+                        .verifyIsOpenIssue(configuration.feature().get().issueNumber());
+            }
             WorkFolderUse workFolderUse = () -> {
                 Gatekeeper.ensure(configuration.gatekeeperDirectory().toAbsolutePath(),
                         configuration.repository().sshUrl());
@@ -402,6 +409,10 @@ public final class Main {
         StartChecks.verifyCommandsOnPath(StartChecks.listRequiredCommands(configuration.claude().command()), path);
     }
 
+    private static GitHubClient connectToGitHub(RepositoryName repository, String token) {
+        return new HttpGitHubClient(GITHUB_API, token, repository, createHttpClient());
+    }
+
     static HttpClient createHttpClient() {
         return HttpClient.newBuilder()
                 .followRedirects(HttpClient.Redirect.NEVER)
@@ -414,7 +425,7 @@ public final class Main {
                                  DefinitionChoice definition)
             throws InterruptedException, StartupException {
         LiveFiles liveFiles = installLiveFiles(configuration);
-        GitHubClient gitHub = new HttpGitHubClient(GITHUB_API, token, configuration.repository(), createHttpClient());
+        GitHubClient gitHub = connectToGitHub(configuration.repository(), token);
         String workerLogin = gitHub.authenticatedLogin();
         SharedState shared = SharedState.create(configuration, provider);
         Path claudeHome = findClaudeHome(System.getenv(), Path.of(System.getProperty("user.home")));

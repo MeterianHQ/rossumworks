@@ -2407,6 +2407,11 @@ class WorkerTest {
             requestChanges++;
         }
 
+        @Override
+        public void recordLabelRemoved(int issueNumber, String label) {
+            board.recordLabelRemoved(issueNumber, label);
+        }
+
         synchronized int requestChanges() {
             return requestChanges;
         }

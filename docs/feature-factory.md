@@ -82,6 +82,8 @@ The worker stops with a message in each of these cases:
 - The feature branch does not exist, and the normal target branch does not exist on GitHub.
 - GitHub refuses the name of the feature branch.
 
+The worker checks the feature issue first, before it creates the work folder. Thus a wrong number leaves no folder.
+
 ### The actions at start
 
 After the checks, the worker does these steps:
@@ -104,6 +106,7 @@ A feature is **open** while its issue is open and has the label `factory:feature
 
 - "Ignores" works as the [label `human`](issues-and-labels.md#the-label-human): no assignment, no comment, and no
   card. A running action ends, and then no next action starts.
+- A normal factory writes one log line for each issue with the label `factory` that it ignores because of its parent.
 - "Takes" keeps all the usual rules: the label `factory`, the assignee, the label `human`, the slots, and the pause.
   See [More than one factory](multiple-factories.md).
 
@@ -119,8 +122,13 @@ GitHub closes an issue only when the change reaches the default branch. So the f
 after the merge. The progress of the feature issue on GitHub is then correct. When the feature ends after the merge but
 before the close, a normal factory closes the sub-issue.
 
+The factory closes a sub-issue one time only. The status comment then has a note about the close. When you open the
+issue again and it has the label `factory`, the factory does not close it again. It writes a note, and it removes the
+label. The change is merged already, so create a new issue for more work.
+
 Before each merge, each factory reads the base of the pull request. When the base is not the target branch, the
-worker blocks the issue, and the reason names the two branches.
+worker blocks the issue, and the reason names the two branches. To continue, change the base of the pull request on
+GitHub, and then push Continue.
 
 ## Folders, board, and limits
 
@@ -208,7 +216,11 @@ When an issue starts for one target branch and then moves, the new factory block
 > This issue started for another target branch. To start it again for `<branch>`, delete the branch
 > `factory/issue-<n>` on GitHub, and then add the label `factory:start-again`.
 
-The button Continue gives the same block. An issue in a state with the action `finish`, or with a merged pull request,
+The button Continue gives the same block. The label `factory:enter` opens no conversation: the worker removes the label.
+While the branch `factory/issue-<n>` exists on GitHub, the worker also refuses Start again. It removes the label
+`factory:start-again`, and the issue stays in Blocked with this note. Delete the branch, and then add the label again.
+
+An issue in a state with the action `finish`, or with a merged pull request,
 gets no block.
 
 A running action of the first factory does not stop. Its result can replace the block of the new factory. The new

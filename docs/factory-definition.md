@@ -154,7 +154,7 @@ Three things can move an issue from any state. The YAML names their target state
 | `merge-gate` | Merges the change, or asks for your approval. | `merged`, `needs-approval`, `needs-new-reviews`, `conflict`, `factory-changed` | none |
 | `approval` | Waits for the label `factory:approve`. | `approved` | none |
 | `conversation` | Opens a live conversation with the agent, and waits for `/factory:continue`. | `continue`, `changed` | none |
-| `finish` | Sets the column of its state, removes the worktree, and removes the label `factory`. | none | none |
+| `finish` | Sets the column of its state, removes the worktree, and removes the label `factory`. It also closes a sub-issue that a [feature factory](feature-factory.md#the-merge-of-a-sub-issue) started. | none | none |
 | no action | The issue waits for the button Continue, or for `/factory:continue`. | `continue` | none |
 
 An action reads its prompts from `action.prompts`, a map from the prompt name to the file:
@@ -364,6 +364,9 @@ most.
 The action sets the column of its state, removes the worktree, and removes the label `factory`. It has no
 event and no `on`. The workflow must have one state with this action.
 
+The action also closes a sub-issue that a feature factory started. See
+[The merge of a sub-issue](feature-factory.md#the-merge-of-a-sub-issue).
+
 ### 6.10 A state without an action
 
 The issue waits in the state. The event `continue` comes from one of these:
@@ -557,6 +560,8 @@ beginning.
 3. The action `prepare` makes the worktree and the branch again.
 4. Exception: when GitHub already merged the pull request of the issue, the issue goes to the `finish` state.
    So the worker never makes the change two times.
+5. Exception: when the issue started for another target branch and its branch exists on GitHub, the issue stays
+   blocked. See [A started issue with a new target branch](feature-factory.md#a-started-issue-with-a-new-target-branch).
 
 The YAML does not name this move.
 

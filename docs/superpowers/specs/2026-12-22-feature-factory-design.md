@@ -71,6 +71,9 @@ The worker stops with a clear message in each of these cases:
   issues.
 - GitHub refuses the name of the feature branch.
 
+The check of the feature issue comes first, before the worker creates the work folder, the gatekeeper, and the clone.
+A wrong number thus leaves no folder.
+
 ### The actions at start
 
 After the checks, the worker does these steps in this order:
@@ -128,6 +131,8 @@ compares the repository and the number.
 
 - "Ignores" has the same behavior as the label `human`: no assignment, no comment, and no card. A running action
   ends, and then no next action starts.
+- A normal factory writes one log line for each issue with the label `factory` that it ignores because of its parent.
+  It writes the line again only when the situation changes. A feature factory writes no such line.
 - "Takes" keeps all the rules of today: the label `factory`, the assignee, `human`, the slots, and the pause.
 - When the read of the features fails, the poll fails. The worker then takes no issue in this poll.
 - The check before each action reads the parent of the issue again. It uses the list of features of the last poll.
@@ -161,13 +166,17 @@ The two factories can use the same account, so the ownership rules do not see th
 1. **The record.** The status comment keeps the feature issue and the feature branch. A record without them belongs
    to a normal factory, and its comment has no key for the feature. An old record has none, so it stays valid.
 2. **The check of the record.** When the record and the worker do not agree, the worker blocks the issue. This also
-   applies to a takeover from another account. Continue on this card gives the same block. A record in the finish
-   state, or whose pull request is merged, gets no block.
+   applies to a takeover from another account. Continue on this card gives the same block. The worker removes the
+   label `factory:enter` and opens no conversation. A record in the finish state, or whose pull request is merged,
+   gets no block.
 3. **The note of the block.** The note says: "This issue started for another target branch. To start it again for
    `<branch>`, delete the branch `factory/issue-<n>` on GitHub, and then add the label `factory:start-again`."
-4. **Start again.** The new record gets the feature issue and the feature branch of the current worker.
+4. **Start again.** The new record gets the feature issue and the feature branch of the current worker. While the
+   branch `factory/issue-<n>` of another target exists on GitHub, the worker refuses Start again. It removes the label
+   `factory:start-again`, and the issue is in Blocked with the note of step 3.
 5. **The check before the merge.** The merger reads the base of the pull request. When it is not the target branch,
-   the worker blocks the issue and names the two branches. This check applies to each factory.
+   the worker blocks the issue and names the two branches. The note tells to change the base on GitHub, and then to
+   push Continue. This check applies to each factory.
 
 A person must delete the branch, because each factory has its own gatekeeper. The new gatekeeper does not know the
 commits on GitHub, so it refuses to replace them. This rule protects the commits, and it does not change. The
@@ -192,6 +201,9 @@ issue when its record has a feature. The progress of the feature issue on GitHub
 
 - The close comes before the removal of the label `factory`. After a failure, the next poll runs `finish` again
   while the issue is open.
+- The factory closes a sub-issue one time only. After the close, the record gets a note, and then the label `factory`
+  goes away. When a person opens the issue again, `finish` finds the note. It does not close the issue. It writes that
+  the change is merged and that a new issue is necessary for more work, and it removes the label.
 - The record decides, not the configuration. Thus a normal factory also closes a sub-issue that the feature factory
   merged before the end of the feature. A normal factory closes no other issue.
 - The feature factory never closes the feature issue.
@@ -215,7 +227,9 @@ the repository before you start a feature factory. The documents must tell this.
 - The block of a record of another target branch, in the two directions, and Start again after the
   deletion of the branch.
 - The refusal of a merge with a wrong base.
-- The close of a sub-issue, and the retry after a failed close.
+- The close of a sub-issue, the retry after a failed close, and a sub-issue that a person opens again.
+- Enter on a blocked record of another target branch, and Start again while the old branch exists.
+- The log line for a sub-issue that a normal factory ignores.
 - The parent in the answer of GitHub: no parent, a parent, and a parent in another repository.
 - One person runs a feature factory on a real feature issue with two small sub-issues before the release.
 

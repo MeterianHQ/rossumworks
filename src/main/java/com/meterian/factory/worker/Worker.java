@@ -125,6 +125,7 @@ public final class Worker {
     private final StartRefusals startRefusals = new StartRefusals();
     private final UnassignedIssueNotices unassignedIssueNotices = new UnassignedIssueNotices();
     private final FeatureScope featureScope;
+    private final IgnoredSubIssueNotices ignoredSubIssueNotices;
     private volatile boolean credentialMismatchFound;
     private boolean labelsEnsured;
 
@@ -151,7 +152,7 @@ public final class Worker {
         this.onAnyStateMoves = new OnAnyStateMoves(definitions, layout, events);
         this.workerMove = new WorkerMove(new MoveReport(events));
         this.restartPreparation = new RestartPreparation(gitHub, layout, definitions, workerMove);
-        this.enterRequests = new EnterRequests(gitHub, workflow);
+        this.enterRequests = new EnterRequests(gitHub, workflow, board);
         this.startAgainRequests = new StartAgainRequests(gitHub, statusPublisher, definitions, workerMove,
                 configuration.feature());
         this.otherTargetBlock = new OtherTargetBlock(configuration.feature(), gitHub, statusPublisher, definitions,
@@ -166,6 +167,7 @@ public final class Worker {
         this.earlierOwnerRecord = new EarlierOwnerRecord(gitHub, workerLogin);
         this.cardSlots = new CardSlots(new IssueDefinitionFacts(definitions));
         this.featureScope = new FeatureScope(configuration.feature());
+        this.ignoredSubIssueNotices = new IgnoredSubIssueNotices(featureScope);
         this.pollWait = new PollWait(configuration.limits().pollInterval(), EARLY_POLL_DELAY);
     }
 
@@ -454,6 +456,7 @@ public final class Worker {
     private List<Issue> readLabeledIssues() {
         List<Issue> labeledIssues = gitHub.openIssuesWithLabel(FACTORY_LABEL);
         rememberOpenFeatures(gitHub.openIssuesWithLabel(RequestLabels.FEATURE));
+        reportIgnoredSubIssues(labeledIssues);
         return labeledIssues.stream()
                 .filter(this::isForThisFactory)
                 .sorted(Comparator.comparingInt(Issue::number))
@@ -466,6 +469,12 @@ public final class Worker {
         featureScope.rememberOpenFeatures(openFeatures);
         featureScope.findWarning().filter(warning -> !earlierWarning.equals(Optional.of(warning)))
                 .ifPresent(warning -> LOGGER.log(System.Logger.Level.WARNING, warning));
+    }
+
+    private void reportIgnoredSubIssues(List<Issue> labeledIssues) {
+        List<Issue> issuesForAFactory = labeledIssues.stream().filter(issue -> !isForAHuman(issue)).toList();
+        ignoredSubIssueNotices.findNewLines(issuesForAFactory)
+                .forEach(line -> LOGGER.log(System.Logger.Level.INFO, line));
     }
 
     private static Set<Integer> numbersOf(List<Issue> issues) {
@@ -643,6 +652,7 @@ public final class Worker {
         if (recordOfAnotherTarget.isPresent()) {
             cardSlots.forget(issueNumber);
             board.recordIssue(issue, recordOfAnotherTarget.get());
+            enterRequests.refuseIfRequested(issue);
             return Optional.empty();
         }
         boolean entersNow = EnterRequests.isRequested(issue)

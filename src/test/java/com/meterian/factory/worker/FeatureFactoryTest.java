@@ -3,6 +3,7 @@ package com.meterian.factory.worker;
 import static com.meterian.factory.testing.DefinitionCommits.builtInWithBuild;
 import static com.meterian.factory.testing.DefinitionCommits.commitDefinition;
 import static com.meterian.factory.testing.DefinitionCommits.mainFileFor;
+import static com.meterian.factory.testing.TemporaryRepository.commitFile;
 import static com.meterian.factory.testing.TemporaryRepository.createBare;
 import static com.meterian.factory.testing.TemporaryRepository.createClone;
 import static com.meterian.factory.testing.TemporaryRepository.run;
@@ -91,6 +92,10 @@ class FeatureFactoryTest {
     private static final FeatureTarget OTHER_FEATURE_BRANCH = new FeatureTarget(FEATURE_ISSUE, "feature/other");
     private static final String ISSUE_BRANCH = "factory/issue-7";
     private static final String START_AGAIN_LABEL = "factory:start-again";
+    private static final String ENTER_LABEL = "factory:enter";
+    private static final String CLOSED_NOTE = "The factory closed the issue after the merge.";
+    private static final String MERGED_ALREADY_NOTE = "The change of this issue is merged already, so the factory"
+            + " does no more work on it. Create a new issue for more work.";
     private static final String BLOCK_NOTE_START = "This issue started for another target branch.";
     private static final String BLOCK_NOTE = "This issue started for another target branch. To start it again for "
             + "`feature/isolation`, delete the branch `factory/issue-7` on GitHub, and then add the label "
@@ -331,12 +336,21 @@ class FeatureFactoryTest {
     }
 
     private static List<String> collectWarningLines(Runnable work) {
-        List<String> warningLines = new CopyOnWriteArrayList<>();
+        return collectLogLines(Level.WARNING, work);
+    }
+
+    private static List<String> collectIgnoredSubIssueLines(Runnable work) {
+        return collectLogLines(Level.INFO, work).stream()
+                .filter(line -> line.contains("belongs to the feature")).toList();
+    }
+
+    private static List<String> collectLogLines(Level level, Runnable work) {
+        List<String> logLines = new CopyOnWriteArrayList<>();
         Handler handler = new Handler() {
             @Override
             public void publish(LogRecord logRecord) {
-                if (logRecord.getLevel().equals(Level.WARNING)) {
-                    warningLines.add(new SimpleFormatter().formatMessage(logRecord));
+                if (logRecord.getLevel().equals(level)) {
+                    logLines.add(new SimpleFormatter().formatMessage(logRecord));
                 }
             }
 
@@ -349,14 +363,14 @@ class FeatureFactoryTest {
             }
         };
         WORKER_LOGGER.addHandler(handler);
-        WORKER_LOGGER.setLevel(Level.WARNING);
+        WORKER_LOGGER.setLevel(level);
         try {
             work.run();
         } finally {
             WORKER_LOGGER.removeHandler(handler);
             WORKER_LOGGER.setLevel(Level.OFF);
         }
-        return warningLines;
+        return logLines;
     }
 
     @Test
@@ -752,6 +766,178 @@ class FeatureFactoryTest {
         assertThat(readRecord(OTHER_ISSUE).orElseThrow().state()).isEqualTo("done");
         assertThat(gitHub.labelsOf(OTHER_ISSUE)).doesNotContain(FACTORY_LABEL);
         assertThat(gitHub.closedByTheFactory()).isEmpty();
+    }
+
+    @Test
+    void doesNotCloseAReopenedSubIssueAgain() throws InterruptedException {
+        Factory featureFactory = createFeatureFactory(createAgentForOneIssue());
+        featureFactory.pollAndFinishTheWork();
+        assertThat(readRecord(SUB_ISSUE).orElseThrow().notes()).contains(CLOSED_NOTE);
+
+        gitHub.reopenIssue(SUB_ISSUE);
+        gitHub.addLabel(SUB_ISSUE, FACTORY_LABEL);
+        featureFactory.pollAndFinishTheWork();
+
+        assertThatTheReopenedIssueStaysOpen();
+    }
+
+    @Test
+    void doesNotCloseAReopenedSubIssueAgainAfterAFailedRemovalOfTheLabel() throws InterruptedException {
+        gitHub.whenACommentEditContains(CLOSED_NOTE, gitHub::failTheNextRemoveLabel);
+        Factory featureFactory = createFeatureFactory(createAgentForOneIssue());
+        featureFactory.pollAndFinishTheWork();
+        assertThat(gitHub.isClosed(SUB_ISSUE)).isTrue();
+        assertThat(gitHub.labelsOf(SUB_ISSUE)).contains(FACTORY_LABEL);
+
+        gitHub.reopenIssue(SUB_ISSUE);
+        featureFactory.pollAndFinishTheWork();
+
+        assertThatTheReopenedIssueStaysOpen();
+    }
+
+    private void assertThatTheReopenedIssueStaysOpen() {
+        assertThat(gitHub.isClosed(SUB_ISSUE)).isFalse();
+        assertThat(gitHub.closedByTheFactory()).containsExactly(SUB_ISSUE);
+        assertThat(gitHub.labelsOf(SUB_ISSUE)).doesNotContain(FACTORY_LABEL);
+        assertThat(readRecord(SUB_ISSUE).orElseThrow().newestNote()).contains(MERGED_ALREADY_NOTE);
+    }
+
+    @Test
+    void enterOnABlockedRecordOfAnotherTargetOpensNoConversation() throws InterruptedException {
+        startTheIssueInTheNormalFactory();
+        moveTheIssueIntoTheFeature();
+        Factory featureFactory = createFeatureFactory(new FakeAgentRunner());
+        featureFactory.pollAndFinishTheWork();
+        assertThat(readRecord(SUB_ISSUE).orElseThrow().agentSessionStarted()).isTrue();
+        assertThat(gitHub.removeLabelRequests()).doesNotContain(ENTER_LABEL);
+
+        gitHub.addLabel(SUB_ISSUE, ENTER_LABEL);
+        featureFactory.pollAndFinishTheWork();
+
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE);
+        assertThat(gitHub.labelsOf(SUB_ISSUE)).doesNotContain(ENTER_LABEL);
+        assertThat(featureFactory.board().snapshot().cards()).singleElement()
+                .satisfies(card -> assertThat(card.labels()).doesNotContain(ENTER_LABEL));
+        assertThat(featureFactory.liveSessions().isOpen(SUB_ISSUE)).isFalse();
+    }
+
+    @Test
+    void startAgainWaitsForTheDeletionOfTheOldBranch() throws InterruptedException {
+        startTheIssueInTheNormalFactory();
+        moveTheIssueIntoTheFeature();
+        FakeAgentRunner featureAgent = createAgentThatNeedsAnApproval();
+        Factory featureFactory = createFeatureFactory(featureAgent);
+        featureFactory.pollAndFinishTheWork();
+
+        gitHub.addLabel(SUB_ISSUE, START_AGAIN_LABEL);
+        featureFactory.pollAndFinishTheWork();
+
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE);
+        assertThat(gitHub.labelsOf(SUB_ISSUE)).doesNotContain(START_AGAIN_LABEL);
+        assertThat(featureAgent.requests()).isEmpty();
+
+        gitHub.deleteBranchByAPerson(ISSUE_BRANCH);
+        gitHub.addLabel(SUB_ISSUE, START_AGAIN_LABEL);
+        featureFactory.pollAndFinishTheWork();
+
+        assertThatTheIssueWaitsForTheApproval();
+        assertThat(readRecord(SUB_ISSUE).orElseThrow().feature()).contains(FEATURE);
+    }
+
+    /** A person blocked the issue before the move, so the block has another note. */
+    @Test
+    void aRefusedStartAgainWritesTheNoteOfTheOtherTarget() throws InterruptedException {
+        startTheIssueInTheNormalFactory();
+        gitHub.addLabel(SUB_ISSUE, "factory:block");
+        createNormalFactory(new FakeAgentRunner()).pollAndFinishTheWork();
+        assertThatTheIssueIsBlockedWith("The owner blocked the issue.");
+        moveTheIssueIntoTheFeature();
+
+        gitHub.addLabel(SUB_ISSUE, START_AGAIN_LABEL);
+        createFeatureFactory(new FakeAgentRunner()).pollAndFinishTheWork();
+
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE);
+        assertThat(gitHub.labelsOf(SUB_ISSUE)).doesNotContain(START_AGAIN_LABEL);
+    }
+
+    @Test
+    void startAgainWithAMergedPullRequestGoesToTheFinishState() throws InterruptedException {
+        startTheIssueInTheNormalFactory();
+        moveTheIssueIntoTheFeature();
+        Factory featureFactory = createFeatureFactory(new FakeAgentRunner());
+        featureFactory.pollAndFinishTheWork();
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE);
+
+        gitHub.mergeByAPerson(readRecord(SUB_ISSUE).orElseThrow().pullRequestNumber().orElseThrow());
+        gitHub.addLabel(SUB_ISSUE, START_AGAIN_LABEL);
+        featureFactory.pollAndFinishTheWork();
+
+        assertThat(readRecord(SUB_ISSUE).orElseThrow().state()).isEqualTo("done");
+    }
+
+    @Test
+    void startAgainInTheSameFeatureDoesNotReadTheBranch() throws InterruptedException {
+        startTheIssueInTheFeatureFactory();
+        Factory featureFactory = createFeatureFactory(new FakeAgentRunner());
+        gitHub.addLabel(SUB_ISSUE, "factory:block");
+        featureFactory.pollAndFinishTheWork();
+        int readsBeforeTheStart = gitHub.branchHeadReads();
+
+        featureFactory.factorySwitch().requestStop();
+        gitHub.addLabel(SUB_ISSUE, START_AGAIN_LABEL);
+        featureFactory.pollAndFinishTheWork();
+
+        assertThat(readRecord(SUB_ISSUE).orElseThrow().column()).isEqualTo("queued");
+        assertThat(gitHub.branchHeadReads()).isEqualTo(readsBeforeTheStart);
+    }
+
+    @Test
+    void aNormalFactoryWritesOneLogLineForAnIgnoredSubIssue() {
+        gitHub.removeLabel(OTHER_ISSUE, FACTORY_LABEL);
+        Worker worker = createNormalFactory(new FakeAgentRunner()).worker();
+
+        List<String> lines = collectIgnoredSubIssueLines(() -> {
+            worker.pollOnce();
+            worker.pollOnce();
+        });
+
+        assertThat(lines).containsExactly(
+                "The issue #7 belongs to the feature #170, so this factory ignores it.");
+    }
+
+    @Test
+    void aFeatureFactoryWritesNoLogLineForAnIgnoredSubIssue() {
+        gitHub.removeLabel(SUB_ISSUE, FACTORY_LABEL);
+        gitHub.addIssue(200, "The reports", "Another feature.");
+        gitHub.addLabel(200, FEATURE_LABEL);
+        gitHub.setParent(OTHER_ISSUE, 200);
+        Worker worker = createFeatureFactory(new FakeAgentRunner()).worker();
+
+        assertThat(collectIgnoredSubIssueLines(worker::pollOnce)).isEmpty();
+    }
+
+    /** The target branch moves too, so the refused merge leaves a rebased branch for the Continue. */
+    @Test
+    void continueMergesAfterAPersonCorrectsTheBase() throws InterruptedException {
+        startTheIssueInTheFeatureFactory();
+        int pullRequest = readRecord(SUB_ISSUE).orElseThrow().pullRequestNumber().orElseThrow();
+        gitHub.changeBaseByAPerson(pullRequest, "main");
+        Path person = temporaryDirectory.resolve("person");
+        commitFile(person, "other.txt", "other\n", "Change another file");
+        run(person, "push", "-q", "origin", "main:" + FEATURE.branch());
+        Factory featureFactory = createFeatureFactory(new FakeAgentRunner());
+        gitHub.addLabel(SUB_ISSUE, "factory:approve");
+        featureFactory.pollAndFinishTheWork();
+        assertThatTheIssueIsBlockedWith("The merge failed: The pull request #" + pullRequest
+                + " goes to the branch main, and not to the target branch feature/isolation. Change the base of the"
+                + " pull request to feature/isolation on GitHub, and then push Continue.");
+
+        gitHub.changeBaseByAPerson(pullRequest, FEATURE.branch());
+        featureFactory.liveSessions().requestContinue(SUB_ISSUE);
+        featureFactory.pollAndFinishTheWork();
+
+        assertThatTheIssueEndsWithoutABlock();
+        assertThat(gitHub.squashMergeCalls()).containsExactly(pullRequest);
     }
 
     private String readCommitOf(String branch) {
