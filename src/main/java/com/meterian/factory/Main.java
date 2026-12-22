@@ -97,7 +97,10 @@ import java.util.concurrent.Executors;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
-/** The command line: run [--config <file> | --defaults] [--definition <folder>], hash-password, or create. */
+/**
+ * The command line: run [--config <file> | --defaults] [--definition <folder>]
+ * [--feature <issue> --feature-branch <branch>], hash-password, or create.
+ */
 public final class Main {
 
     public static final int EXIT_SUCCESS = 0;
@@ -275,7 +278,9 @@ public final class Main {
         try {
             RunOptions options = readRunOptions(arguments);
             LoadedConfiguration loaded = readConfiguration(options, finder, errors);
-            FactoryConfiguration configuration = loaded.configuration();
+            FactoryConfiguration configuration = options.feature()
+                    .map(loaded.configuration()::forFeature)
+                    .orElse(loaded.configuration());
             ConfigurationReport.describe(configuration, loaded.keysFromFile()).forEach(errors::println);
             Optional<Path> definitionFolder = options.verifyDefinitionFolder();
             RetrySettings retries = readRetrySettings();

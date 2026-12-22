@@ -22,6 +22,7 @@ import com.meterian.factory.provider.Provider;
 import com.meterian.factory.setup.CreateOptions;
 import com.meterian.factory.setup.DefaultConfiguration;
 import com.meterian.factory.setup.WorkerFileFinder;
+import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.testing.FakeGitHubClient;
 import com.meterian.factory.testing.FakeLiveSessions;
@@ -62,7 +63,8 @@ class MainTest {
     private static final DefinitionLookup BUILT_IN = DefinitionLookup.builtInOnly(BuiltInDefinition.load());
     private static final String PROCESS_GROUP_PROGRAM = ProcessGroupLauncher.createForThisSystem().program();
 
-    private static final String USAGE = "Usage: rossumworks run [--config <file> | --defaults] [--definition <folder>]\n"
+    private static final String USAGE = "Usage: rossumworks run [--config <file> | --defaults] [--definition <folder>] "
+            + "[--feature <issue> --feature-branch <branch>]\n"
             + "       rossumworks hash-password\n"
             + "       rossumworks create [--repository owner/name]\n"
             + "       [--work-directory <path>] [--web <address:port> | --no-web]\n"
@@ -766,6 +768,19 @@ class MainTest {
         assertThat(exitCode).isEqualTo(Main.EXIT_SUCCESS);
         assertThat(started).extracting(StartedWorker::configuration).containsExactly(
                 DefaultConfiguration.forRepository(DEFAULT_MODE_REPOSITORY, temporaryDirectory.resolve("home")));
+    }
+
+    @Test
+    void givesTheFeatureToTheWorker() throws IOException {
+        List<StartedWorker> started = new ArrayList<>();
+
+        runDefaultMode(new String[] {"run", "--defaults", "--feature", "170", "--feature-branch",
+                "feature/isolation"}, createEnvironmentWithAllCommands(), Optional.of(DEFAULT_MODE_REPOSITORY),
+                started, new ArrayList<>());
+
+        FactoryConfiguration configuration = started.getFirst().configuration();
+        assertThat(configuration.feature()).contains(new FeatureTarget(170, "feature/isolation"));
+        assertThat(configuration.workDirectory().toString()).endsWith("-feature-170");
     }
 
     @Test

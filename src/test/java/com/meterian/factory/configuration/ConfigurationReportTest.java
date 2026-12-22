@@ -3,6 +3,7 @@ package com.meterian.factory.configuration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meterian.factory.setup.DefaultConfiguration;
+import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.web.login.PasswordHash;
 import java.nio.file.Path;
 import java.util.List;
@@ -75,5 +76,26 @@ class ConfigurationReportTest {
                 .contains("  only-assigned-issues: true (default)");
         assertThat(ConfigurationReport.describe(DEFAULTS, Set.of("only-assigned-issues")))
                 .contains("  only-assigned-issues: true (worker.yaml)");
+    }
+
+    @Test
+    void showsTheFeatureAndTheSourceOfTheChangedValues() {
+        FactoryConfiguration configuration = DEFAULTS.forFeature(new FeatureTarget(170, "feature/isolation"));
+
+        List<String> lines = ConfigurationReport.describe(configuration,
+                Set.of("work-directory", "gatekeeper-directory", "live-directory", "web"));
+
+        String workDirectory = "/home/user/.rossumworks/octocat-hello-world-feature-170";
+        assertThat(lines).contains("  feature: #170 (--feature)",
+                "  feature-branch: feature/isolation (--feature-branch)",
+                "  work-directory: " + workDirectory + " (--feature)",
+                "  gatekeeper-directory: " + workDirectory + "/gatekeeper.git (--feature)",
+                "  live-directory: " + workDirectory + "/live (--feature)",
+                "  web: 127.0.0.1, a free port, no password (--feature)");
+    }
+
+    @Test
+    void showsNoFeatureWithoutAFeature() {
+        assertThat(ConfigurationReport.describe(DEFAULTS, Set.of())).noneMatch(line -> line.contains("feature"));
     }
 }

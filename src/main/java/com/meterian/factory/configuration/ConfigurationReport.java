@@ -1,5 +1,6 @@
 package com.meterian.factory.configuration;
 
+import com.meterian.factory.state.FeatureTarget;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -13,6 +14,10 @@ public final class ConfigurationReport {
     private static final String FILE_SOURCE = "worker.yaml";
     private static final String DEFAULT_SOURCE = "default";
     private static final String ORIGIN_SOURCE = "origin remote";
+    private static final String FEATURE_SOURCE = "--feature";
+    private static final String FEATURE_BRANCH_SOURCE = "--feature-branch";
+    private static final Set<String> KEYS_THAT_A_FEATURE_CHANGES =
+            Set.of("work-directory", "gatekeeper-directory", "live-directory", "web");
 
     private final FactoryConfiguration configuration;
     private final Set<String> keysFromFile;
@@ -37,6 +42,7 @@ public final class ConfigurationReport {
     private List<String> writeLines() {
         lines.add("The configuration of the worker:");
         addRepository();
+        configuration.feature().ifPresent(this::addFeature);
         addLine("work-directory", configuration.workDirectory().toString());
         addLine("gatekeeper-directory", configuration.gatekeeperDirectory().toString());
         addLine("live-directory", configuration.liveDirectory().toString());
@@ -55,6 +61,11 @@ public final class ConfigurationReport {
         lines.add("  repository: " + configuration.repository().fullName() + " (" + source + ")");
     }
 
+    private void addFeature(FeatureTarget feature) {
+        lines.add("  feature: #" + feature.issueNumber() + " (" + FEATURE_SOURCE + ")");
+        lines.add("  feature-branch: " + feature.branch() + " (" + FEATURE_BRANCH_SOURCE + ")");
+    }
+
     private void addLimits(WorkerLimits limits) {
         limits.dailyBudgetUsd().ifPresent(budget -> addLine("limits.daily-budget-usd", budget.toPlainString()));
         addLine("limits.parallel-issues", String.valueOf(limits.parallelIssues()));
@@ -67,6 +78,9 @@ public final class ConfigurationReport {
     }
 
     private String findSource(String key) {
+        if (configuration.feature().isPresent() && KEYS_THAT_A_FEATURE_CHANGES.contains(key)) {
+            return FEATURE_SOURCE;
+        }
         return keysFromFile.contains(key) ? FILE_SOURCE : DEFAULT_SOURCE;
     }
 
