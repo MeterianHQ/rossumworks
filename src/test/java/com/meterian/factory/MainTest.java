@@ -14,6 +14,7 @@ import com.meterian.factory.definition.DefinitionChoice;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.events.EventsFile;
 import com.meterian.factory.events.FactoryVersion;
+import com.meterian.factory.feature.WorkFolderLock;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.process.ProcessGroupLauncher;
@@ -760,15 +761,22 @@ class MainTest {
     private int runDefaultMode(String[] arguments, Map<String, String> environment,
                                Optional<RepositoryName> repository, List<StartedWorker> started,
                                List<String> checkedPaths) {
+        return runDefaultMode(arguments, environment, repository,
+                (configuration, provider, retries, token, errorStream, definition) -> {
+                    started.add(new StartedWorker(configuration, definition));
+                    return Main.EXIT_SUCCESS;
+                }, checkedPaths);
+    }
+
+    private int runDefaultMode(String[] arguments, Map<String, String> environment,
+                               Optional<RepositoryName> repository, Main.WorkerStarter starter,
+                               List<String> checkedPaths) {
         Path home = temporaryDirectory.resolve("home");
         return Main.run(arguments, environment, errors,
                 () -> {
                     throw new AssertionError("The test reached gh");
                 },
-                (configuration, provider, retries, token, errorStream, definition) -> {
-                    started.add(new StartedWorker(configuration, definition));
-                    return Main.EXIT_SUCCESS;
-                }, createDefaultModeGit(checkedPaths), new WorkerFileFinder(home, () -> repository));
+                starter, createDefaultModeGit(checkedPaths), new WorkerFileFinder(home, () -> repository));
     }
 
     @Test
@@ -783,17 +791,71 @@ class MainTest {
                 DefaultConfiguration.forRepository(DEFAULT_MODE_REPOSITORY, temporaryDirectory.resolve("home")));
     }
 
+    private static final String[] START_OF_THE_FEATURE = {"run", "--defaults", "--feature", "170",
+            "--feature-branch", "feature/isolation"};
+
     @Test
     void givesTheFeatureToTheWorker() throws IOException {
         List<StartedWorker> started = new ArrayList<>();
 
-        runDefaultMode(new String[] {"run", "--defaults", "--feature", "170", "--feature-branch",
-                "feature/isolation"}, createEnvironmentWithAllCommands(), Optional.of(DEFAULT_MODE_REPOSITORY),
-                started, new ArrayList<>());
+        int exitCode = runDefaultMode(START_OF_THE_FEATURE, createEnvironmentWithAllCommands(),
+                Optional.of(DEFAULT_MODE_REPOSITORY), started, new ArrayList<>());
 
+        assertThat(exitCode).isEqualTo(Main.EXIT_SUCCESS);
         FactoryConfiguration configuration = started.getFirst().configuration();
         assertThat(configuration.feature()).contains(new FeatureTarget(170, "feature/isolation"));
         assertThat(configuration.workDirectory().toString()).endsWith("-feature-170");
+    }
+
+    @Test
+    void aSecondFeatureFactoryDoesNotTouchTheWorkFolderInUse() throws Exception {
+        Path workDirectory = temporaryDirectory.resolve("home/.rossumworks/octocat-hello-world-feature-170");
+        List<StartedWorker> started = new ArrayList<>();
+
+        int exitCode;
+        try (WorkFolderLock firstFactory = WorkFolderLock.acquire(workDirectory)) {
+            exitCode = runDefaultMode(START_OF_THE_FEATURE, createEnvironmentWithAllCommands(),
+                    Optional.of(DEFAULT_MODE_REPOSITORY), started, new ArrayList<>());
+        }
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_FAILURE);
+        assertThat(errorText()).contains("A worker already uses the work folder " + workDirectory + ".");
+        assertThat(started).isEmpty();
+        assertThat(workDirectory.resolve("gatekeeper.git")).doesNotExist();
+        assertThat(workDirectory.resolve("repository")).doesNotExist();
+    }
+
+    @Test
+    void aFeatureFactoryKeepsTheLockWhileItsWorkerRuns() throws IOException {
+        List<Path> refusedFolders = new ArrayList<>();
+        Main.WorkerStarter starter = (configuration, provider, retries, token, errorStream, definition) -> {
+            assertThatThrownBy(() -> WorkFolderLock.acquire(configuration.workDirectory()))
+                    .isInstanceOf(Main.StartupException.class);
+            refusedFolders.add(configuration.workDirectory());
+            return Main.EXIT_SUCCESS;
+        };
+
+        for (int start = 1; start <= 2; start++) {
+            assertThat(runDefaultMode(START_OF_THE_FEATURE, createEnvironmentWithAllCommands(),
+                    Optional.of(DEFAULT_MODE_REPOSITORY), starter, new ArrayList<>())).isEqualTo(Main.EXIT_SUCCESS);
+        }
+
+        assertThat(refusedFolders).hasSize(2);
+    }
+
+    @Test
+    void aNormalFactoryTakesNoLock() throws Exception {
+        List<StartedWorker> started = new ArrayList<>();
+        Path workDirectory = temporaryDirectory.resolve("home/.rossumworks/octocat-hello-world");
+
+        int exitCode;
+        try (WorkFolderLock otherFactory = WorkFolderLock.acquire(workDirectory)) {
+            exitCode = runDefaultMode(new String[] {"run", "--defaults"}, createEnvironmentWithAllCommands(),
+                    Optional.of(DEFAULT_MODE_REPOSITORY), started, new ArrayList<>());
+        }
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_SUCCESS);
+        assertThat(started).hasSize(1);
     }
 
     @Test

@@ -33,6 +33,7 @@ import com.meterian.factory.events.FactoryVersion;
 import com.meterian.factory.events.WorkerEvents;
 import com.meterian.factory.feature.FeatureDefinitionSource;
 import com.meterian.factory.feature.FeatureStart;
+import com.meterian.factory.feature.WorkFolderLock;
 import com.meterian.factory.git.Gatekeeper;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.GitException;
@@ -290,13 +291,17 @@ public final class Main {
             RetrySettings retries = readRetrySettings();
             StartChecks.verifyCredential(environment, configuration.claude().provider());
             verifyCommands(configuration, environment.getOrDefault("PATH", ""));
-            Gatekeeper.ensure(configuration.gatekeeperDirectory().toAbsolutePath(), configuration.repository().sshUrl());
-            String token = StartChecks.readToken(environment, ghToken);
-            cloneRepositoryIfMissing(configuration, git);
-            DefinitionChoice definition = chooseDefinition(options, definitionFolder, configuration, git);
-            Provider provider = Providers.create(configuration, environment);
-            errors.println(provider.describe());
-            return workerStarter.start(configuration, provider, retries, token, errors, definition);
+            WorkFolderUse workFolderUse = () -> {
+                Gatekeeper.ensure(configuration.gatekeeperDirectory().toAbsolutePath(),
+                        configuration.repository().sshUrl());
+                String token = StartChecks.readToken(environment, ghToken);
+                cloneRepositoryIfMissing(configuration, git);
+                DefinitionChoice definition = chooseDefinition(options, definitionFolder, configuration, git);
+                Provider provider = Providers.create(configuration, environment);
+                errors.println(provider.describe());
+                return workerStarter.start(configuration, provider, retries, token, errors, definition);
+            };
+            return runInWorkFolder(configuration, workFolderUse);
         } catch (StartupException | ConfigurationException | GitException | GitHubException exception) {
             errors.println(exception.getMessage());
             return EXIT_FAILURE;
@@ -304,6 +309,23 @@ public final class Main {
             Thread.currentThread().interrupt();
             errors.println("The factory was interrupted.");
             return EXIT_FAILURE;
+        }
+    }
+
+    /** The part of a run that writes into the work folder: the preparation of the folder, and then the worker. */
+    @FunctionalInterface
+    private interface WorkFolderUse {
+        int run() throws InterruptedException, StartupException;
+    }
+
+    /** Only a feature factory locks its work folder. It keeps the lock until its worker ends. */
+    private static int runInWorkFolder(FactoryConfiguration configuration, WorkFolderUse workFolderUse)
+            throws InterruptedException, StartupException {
+        if (configuration.feature().isEmpty()) {
+            return workFolderUse.run();
+        }
+        try (WorkFolderLock lock = WorkFolderLock.acquire(configuration.workDirectory())) {
+            return workFolderUse.run();
         }
     }
 
