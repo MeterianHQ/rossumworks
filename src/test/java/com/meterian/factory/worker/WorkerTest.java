@@ -1662,7 +1662,7 @@ class WorkerTest {
     @Test
     void aClosedIssueClosesItsLiveSessionAndHoldsNoSlot() throws InterruptedException {
         Worker worker = enterTheWaitingIssue();
-        gitHub.closeIssue(ISSUE);
+        gitHub.closeIssueByAPerson(ISSUE);
 
         worker.pollOnce();
 
@@ -1674,7 +1674,7 @@ class WorkerTest {
     @Test
     void aClosedIssueHoldsNoSlotAlsoWhenItsLiveSessionDoesNotClose() throws InterruptedException {
         Worker worker = enterTheWaitingIssue();
-        gitHub.closeIssue(ISSUE);
+        gitHub.closeIssueByAPerson(ISSUE);
         liveSessions.failTheNextClose();
 
         worker.pollOnce();
