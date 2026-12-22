@@ -72,12 +72,14 @@ The worker stops with a clear message in each of these cases:
 
 After the checks, the worker does these steps in this order:
 
-1. It creates the label `factory:feature` in the repository, when the label does not exist.
-2. It adds the label to the feature issue.
-3. It creates the feature branch from the newest commit of the normal target branch, when the branch does not
+1. It creates the feature branch from the newest commit of the normal target branch, when the branch does not
    exist.
+2. It creates the label `factory:feature` in the repository, when the label does not exist.
+3. It adds the label to the feature issue.
 
-Step 3 uses the GitHub API (`POST /git/refs`). The gatekeeper accepts only the branches of the factory, and this
+The branch comes first, because GitHub can refuse its name, and this refusal must leave no label.
+
+Step 1 uses the GitHub API (`POST /git/refs`). The gatekeeper accepts only the branches of the factory, and this
 rule does not change. The worker never moves a feature branch that exists.
 
 ## The folders and the board

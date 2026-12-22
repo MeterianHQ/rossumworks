@@ -31,6 +31,8 @@ import com.meterian.factory.events.EventLinesFanOut;
 import com.meterian.factory.events.EventsFile;
 import com.meterian.factory.events.FactoryVersion;
 import com.meterian.factory.events.WorkerEvents;
+import com.meterian.factory.feature.FeatureDefinitionSource;
+import com.meterian.factory.feature.FeatureStart;
 import com.meterian.factory.git.Gatekeeper;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.GitException;
@@ -51,6 +53,7 @@ import com.meterian.factory.setup.DefaultDefinitionChooser;
 import com.meterian.factory.setup.RunningProgram;
 import com.meterian.factory.setup.SystemSetupConsole;
 import com.meterian.factory.setup.WorkerFileFinder;
+import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.usage.ContextTracker;
 import com.meterian.factory.usage.CostEvents;
 import com.meterian.factory.usage.PhaseGuard;
@@ -395,8 +398,9 @@ public final class Main {
         ClaudeAgentRunner agentRunner = new ClaudeAgentRunner(configuration.claude(), Clock.systemUTC(), claudeHome,
                 provider);
         Git git = new ProcessGit();
-        DefinitionSource definitions = createDefinitionSource(git, configuration, definition.folder());
-        definitions.refresh();
+        DefinitionSource source = createDefinitionSource(git, configuration, definition.folder());
+        source.refresh();
+        DefinitionSource definitions = prepareFeatureDefinitions(configuration, gitHub, git, source);
         DefinitionReport.describe(definition, definitions).forEach(errors::println);
         BuildRunner buildRunner = new BuildRunner();
         LiveSessions liveSessions = createLiveSessions(configuration, provider, liveFiles);
@@ -437,6 +441,18 @@ public final class Main {
         errors.println("The factory stopped: a claude session did not use the credential of the provider "
                 + provider.name().configurationValue() + ".");
         return EXIT_CREDENTIAL_MISMATCH;
+    }
+
+    /** A feature factory starts its feature, and then merges into the feature branch. */
+    private static DefinitionSource prepareFeatureDefinitions(FactoryConfiguration configuration,
+                                                              GitHubClient gitHub, Git git, DefinitionSource source)
+            throws StartupException {
+        if (configuration.feature().isEmpty()) {
+            return source;
+        }
+        FeatureTarget feature = configuration.feature().get();
+        new FeatureStart(gitHub, git.defaultBranch(configuration.cloneDirectory())).prepare(feature, source.current());
+        return new FeatureDefinitionSource(source, feature.branch());
     }
 
     /** API key mode has no live mode: an interactive claude gets no answer with the key. */
