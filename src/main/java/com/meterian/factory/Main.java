@@ -124,6 +124,7 @@ public final class Main {
     private static final String CLAUDE_HOME_VARIABLE = "CLAUDE_CONFIG_DIR";
     private static final String LAN_WARNING = "The web page is open to the LAN with plain HTTP. "
             + "Another device on the LAN can read the password and the cookie.";
+    private static final String SESSION_COOKIE_NAME = "factory_session";
     private static final String NO_PASSWORD_NOTE = "The web page has no password.";
     private static final String LAN_WITHOUT_PASSWORD_WARNING = "The web page is open to the LAN without a password. "
             + "Every device on the LAN can use the page.";
@@ -512,7 +513,7 @@ public final class Main {
                                                Runnable earlyPollRequest,
                                                Path claudeHome) {
         return configuration.web().map(settings -> new WebServer(settings,
-                createLogin(settings),
+                createLogin(settings, configuration.feature()),
                 new PageModelSource(shared.board(), shared.factorySwitch(), shared.collectionSwitch(), shared.usage(),
                         shared.guard(),
                         shared.contexts(), new LiveContextReader(claudeHome), liveSessions, liveModeAvailable,
@@ -526,10 +527,16 @@ public final class Main {
     }
 
     /** Without a password hash, the page has no login. */
-    static PageLogin createLogin(WebSettings settings) {
+    static PageLogin createLogin(WebSettings settings, Optional<FeatureTarget> feature) {
         return settings.passwordHash()
-                .<PageLogin>map(hash -> new PasswordLogin(hash, Clock.systemDefaultZone(), new SecureRandom()))
+                .<PageLogin>map(hash -> new PasswordLogin(hash, Clock.systemDefaultZone(), new SecureRandom(),
+                        nameSessionCookie(feature)))
                 .orElseGet(NoPasswordLogin::new);
+    }
+
+    /** The boards of a normal factory and of the feature factories on one host keep separate logins. */
+    private static String nameSessionCookie(Optional<FeatureTarget> feature) {
+        return SESSION_COOKIE_NAME + feature.map(target -> "_feature_" + target.issueNumber()).orElse("");
     }
 
     /** A web server that cannot start stops the worker before its first poll. */

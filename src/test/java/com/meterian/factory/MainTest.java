@@ -604,8 +604,21 @@ class MainTest {
 
     @Test
     void aPageWithoutAPasswordHasNoLogin() {
-        assertThat(Main.createLogin(webSettingsWithoutPassword("127.0.0.1"))).isInstanceOf(NoPasswordLogin.class);
-        assertThat(Main.createLogin(webSettings("127.0.0.1", 8090))).isInstanceOf(PasswordLogin.class);
+        assertThat(Main.createLogin(webSettingsWithoutPassword("127.0.0.1"), Optional.empty()))
+                .isInstanceOf(NoPasswordLogin.class);
+        assertThat(Main.createLogin(webSettings("127.0.0.1", 8090), Optional.empty()))
+                .isInstanceOf(PasswordLogin.class);
+    }
+
+    @Test
+    void aFeatureFactoryHasItsOwnSessionCookie() {
+        assertThat(createSessionCookie(Optional.empty())).startsWith("factory_session=abc;");
+        assertThat(createSessionCookie(Optional.of(new FeatureTarget(170, "feature/isolation"))))
+                .startsWith("factory_session_feature_170=abc;");
+    }
+
+    private static String createSessionCookie(Optional<FeatureTarget> feature) {
+        return ((PasswordLogin) Main.createLogin(webSettings("127.0.0.1", 8090), feature)).sessionCookie("abc");
     }
 
     @Test

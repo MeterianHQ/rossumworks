@@ -96,7 +96,7 @@ class WebServerTest {
         factorySwitch = new FactorySwitch(temporaryDirectory.resolve("work"));
         collectionSwitch = new CollectionSwitch(temporaryDirectory.resolve("work"));
         PasswordLogin login = new PasswordLogin(PasswordHash.create(PASSWORD.toCharArray(), FAST_ITERATIONS), clock,
-                new SecureRandom());
+                new SecureRandom(), "factory_session");
         PageActions actions = createPageActions();
         WebSettings settings = new WebSettings("127.0.0.1", 0, Optional.of(PasswordHash.create(PASSWORD.toCharArray(),
                 FAST_ITERATIONS)));
