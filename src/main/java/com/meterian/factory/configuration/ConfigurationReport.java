@@ -78,10 +78,16 @@ public final class ConfigurationReport {
     }
 
     private String findSource(String key) {
-        if (configuration.feature().isPresent() && KEYS_THAT_A_FEATURE_CHANGES.contains(key)) {
+        if (isChangedByTheFeature(key)) {
             return FEATURE_SOURCE;
         }
         return keysFromFile.contains(key) ? FILE_SOURCE : DEFAULT_SOURCE;
+    }
+
+    /** A feature changes only the port of the web page, so it changes nothing without a web page. */
+    private boolean isChangedByTheFeature(String key) {
+        boolean isMissingWebPage = key.equals("web") && configuration.web().isEmpty();
+        return configuration.feature().isPresent() && KEYS_THAT_A_FEATURE_CHANGES.contains(key) && !isMissingWebPage;
     }
 
     /** Only the names: a value can hold a secret. */

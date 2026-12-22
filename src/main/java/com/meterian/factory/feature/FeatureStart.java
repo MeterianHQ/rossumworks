@@ -1,16 +1,16 @@
 package com.meterian.factory.feature;
 
 import com.meterian.factory.Main.StartupException;
-import com.meterian.factory.definition.DefinitionVersion;
+import com.meterian.factory.definition.DefinitionSource;
 import com.meterian.factory.github.GitHubClient;
 import com.meterian.factory.github.RequestLabels;
 import com.meterian.factory.state.FeatureTarget;
-import java.util.Optional;
 
 /** The checks and the actions of a feature factory at start. */
 public final class FeatureStart {
 
-    private static final String ISSUE_BRANCH_PREFIX = "factory/";
+    private static final String ISSUE_BRANCH_FOLDER = "factory";
+    private static final String ISSUE_BRANCH_PREFIX = ISSUE_BRANCH_FOLDER + "/";
     private static final String LABEL_COLOR = "5319e7";
     private static final String LABEL_DESCRIPTION = "The factory of this feature works on the sub-issues.";
 
@@ -25,13 +25,13 @@ public final class FeatureStart {
     /**
      * Verifies the feature, creates its branch when the branch does not exist, and labels the feature issue.
      *
-     * @param feature        the feature issue and the feature branch of this factory
-     * @param currentVersion the current version with the normal target branch, not with the feature branch
+     * @param feature     the feature issue and the feature branch of this factory
+     * @param definitions the source with the normal target branch, not with the feature branch
      * @throws StartupException when a check fails, or when GitHub refuses the branch
      */
-    public void prepare(FeatureTarget feature, Optional<DefinitionVersion> currentVersion) throws StartupException {
+    public void prepare(FeatureTarget feature, DefinitionSource definitions) throws StartupException {
         verifyFeatureIssue(feature.issueNumber());
-        String targetBranch = findNormalTargetBranch(currentVersion);
+        String targetBranch = findNormalTargetBranch(definitions);
         verifyFeatureBranch(feature.branch(), targetBranch);
         createBranchIfMissing(feature.branch(), targetBranch);
         labelFeatureIssue(feature.issueNumber());
@@ -48,11 +48,12 @@ public final class FeatureStart {
         }
     }
 
-    private String findNormalTargetBranch(Optional<DefinitionVersion> currentVersion) throws StartupException {
-        return currentVersion
+    private String findNormalTargetBranch(DefinitionSource definitions) throws StartupException {
+        return definitions.current()
                 .map(version -> version.definition().mergeTargetBranch())
                 .orElseThrow(() -> new StartupException(
-                        "No version of the definition loads, so the worker does not know its target branch."));
+                        "No version of the definition loads, so the worker does not know its target branch."
+                                + definitions.warning().map(reason -> " " + reason).orElse("")));
     }
 
     private void verifyFeatureBranch(String featureBranch, String targetBranch) throws StartupException {
@@ -63,6 +64,11 @@ public final class FeatureStart {
         if (featureBranch.equals(targetBranch)) {
             throw new StartupException("The feature branch " + featureBranch
                     + " is the target branch of the definition. Give another branch.");
+        }
+        if (featureBranch.equals(ISSUE_BRANCH_FOLDER)) {
+            throw new StartupException("The feature branch " + featureBranch
+                    + " prevents the branches of the issues, for example " + ISSUE_BRANCH_PREFIX
+                    + "issue-1. Give another branch.");
         }
         if (featureBranch.startsWith(ISSUE_BRANCH_PREFIX)) {
             throw new StartupException("The feature branch " + featureBranch + " starts with " + ISSUE_BRANCH_PREFIX

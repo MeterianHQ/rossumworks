@@ -467,14 +467,14 @@ public final class Main {
     }
 
     /** A feature factory starts its feature, and then merges into the feature branch. */
-    private static DefinitionSource prepareFeatureDefinitions(FactoryConfiguration configuration,
-                                                              GitHubClient gitHub, Git git, DefinitionSource source)
+    static DefinitionSource prepareFeatureDefinitions(FactoryConfiguration configuration, GitHubClient gitHub,
+                                                      Git git, DefinitionSource source)
             throws StartupException {
         if (configuration.feature().isEmpty()) {
             return source;
         }
         FeatureTarget feature = configuration.feature().get();
-        new FeatureStart(gitHub, git.defaultBranch(configuration.cloneDirectory())).prepare(feature, source.current());
+        new FeatureStart(gitHub, git.defaultBranch(configuration.cloneDirectory())).prepare(feature, source);
         return new FeatureDefinitionSource(source, feature.branch());
     }
 

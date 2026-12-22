@@ -425,7 +425,9 @@ class FeatureFactoryTest {
         Factory featureFactory = createFeatureFactory(agent);
 
         changeGitHubDuringTheCoding(featureFactory, agent, () -> gitHub.removeParent(SUB_ISSUE));
+        featureFactory.pollAndFinishTheWork();
 
+        assertThat(featureFactory.findCardNumbers()).isEmpty();
         assertThat(agent.stoppedIssues()).isEmpty();
         assertThat(agent.requests()).hasSize(1);
         assertThat(readRecord(SUB_ISSUE).orElseThrow().state()).isEqualTo("build");
@@ -722,6 +724,23 @@ class FeatureFactoryTest {
 
         featureFactory.pollAndFinishTheWork();
 
+        assertThat(gitHub.closedByTheFactory()).containsExactly(SUB_ISSUE);
+        assertThat(gitHub.labelsOf(SUB_ISSUE)).doesNotContain(FACTORY_LABEL);
+    }
+
+    /** The feature factory merges, and its record on GitHub does not show it. Then the feature ends. */
+    @Test
+    void theNormalFactoryClosesAMergedSubIssueAfterTheEndOfTheFeature() throws InterruptedException {
+        gitHub.removeLabel(OTHER_ISSUE, FACTORY_LABEL);
+        gitHub.failTheCommentEditAfterTheMerge();
+        createFeatureFactory(createAgentForOneIssue()).pollAndFinishTheWork();
+        assertThat(readRecord(SUB_ISSUE).orElseThrow().state()).isEqualTo("merge");
+        assertThat(gitHub.closedByTheFactory()).isEmpty();
+
+        gitHub.closeIssueByAPerson(FEATURE_ISSUE);
+        createNormalFactory(new FakeAgentRunner()).pollAndFinishTheWork();
+
+        assertThatTheIssueEndsWithoutABlock();
         assertThat(gitHub.closedByTheFactory()).containsExactly(SUB_ISSUE);
         assertThat(gitHub.labelsOf(SUB_ISSUE)).doesNotContain(FACTORY_LABEL);
     }

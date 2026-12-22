@@ -62,12 +62,7 @@ class ConfigurationReportTest {
 
     @Test
     void tellsWhenThereIsNoPage() {
-        FactoryConfiguration configuration = new FactoryConfiguration(REPOSITORY, DEFAULTS.workDirectory(),
-                DEFAULTS.gatekeeperDirectory(), DEFAULTS.liveDirectory(), DEFAULTS.limits(), Map.of(),
-                DEFAULTS.isolationMode(), DEFAULTS.claude(), Optional.empty(), DEFAULTS.terminalCommand(),
-                DEFAULTS.onlyAssignedIssues());
-
-        assertThat(ConfigurationReport.describe(configuration, Set.of())).contains("  web: no web page (default)");
+        assertThat(ConfigurationReport.describe(withoutWeb(DEFAULTS), Set.of())).contains("  web: no web page (default)");
     }
 
     @Test
@@ -92,6 +87,21 @@ class ConfigurationReportTest {
                 "  gatekeeper-directory: " + workDirectory + "/gatekeeper.git (--feature)",
                 "  live-directory: " + workDirectory + "/live (--feature)",
                 "  web: 127.0.0.1, a free port, no password (--feature)");
+    }
+
+    @Test
+    void aFeatureDoesNotChangeAMissingWebPage() {
+        FactoryConfiguration configuration = withoutWeb(DEFAULTS)
+                .forFeature(new FeatureTarget(170, "feature/isolation"));
+
+        assertThat(ConfigurationReport.describe(configuration, Set.of())).contains("  web: no web page (default)");
+    }
+
+    private static FactoryConfiguration withoutWeb(FactoryConfiguration configuration) {
+        return new FactoryConfiguration(configuration.repository(), configuration.workDirectory(),
+                configuration.gatekeeperDirectory(), configuration.liveDirectory(), configuration.limits(),
+                configuration.buildEnvironment(), configuration.isolationMode(), configuration.claude(),
+                Optional.empty(), configuration.terminalCommand(), configuration.onlyAssignedIssues());
     }
 
     @Test

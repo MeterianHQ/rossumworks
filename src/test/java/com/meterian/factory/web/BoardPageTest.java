@@ -267,6 +267,14 @@ class BoardPageTest {
     }
 
     @Test
+    void theTitleOfTheTabHasTheNumberOfTheFeature() {
+        PageModel model = withFeature(model(List.of()), new FeatureTarget(170, "feature/isolation"));
+
+        assertThat(page.renderPage(model)).contains("<title>Factory, feature #170</title>");
+        assertThat(page.renderPage(model(List.of()))).contains("<title>Factory</title>");
+    }
+
+    @Test
     void escapesTheBranchOfTheFeature() {
         PageModel model = withFeature(model(List.of()), new FeatureTarget(170, "feature/<bad>"));
 

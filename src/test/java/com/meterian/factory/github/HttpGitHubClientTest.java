@@ -890,6 +890,14 @@ class HttpGitHubClientTest {
     }
 
     @Test
+    void failsWhenTheTokenCannotCreateABranch() {
+        responder = request -> new Answer(403, "{\"message\":\"Resource not accessible by integration\"}");
+
+        assertThatThrownBy(() -> client.createBranch("feature/isolation", "abc123"))
+                .isExactlyInstanceOf(GitHubException.class).hasMessageContaining("403");
+    }
+
+    @Test
     void readsTheBaseOfAPullRequest() {
         responder = request -> new Answer(200, "{\"base\":{\"ref\":\"feature/isolation\"}}");
 

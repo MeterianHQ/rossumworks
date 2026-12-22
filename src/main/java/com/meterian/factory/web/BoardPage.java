@@ -46,10 +46,15 @@ public final class BoardPage {
                 + "<html lang=\"en\"><head><meta charset=\"utf-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
                 + "<meta name=\"color-scheme\" content=\"dark\">"
-                + "<title>Factory</title>"
+                + "<title>" + writeTitle(model) + "</title>"
                 + "<link rel=\"stylesheet\" href=\"/page.css\">"
                 + "<script src=\"/page.js\" defer></script>"
                 + "</head><body><div id=\"board\">" + renderBoard(model) + "</div></body></html>";
+    }
+
+    /** The number tells the tabs of the feature factories apart. */
+    private static String writeTitle(PageModel model) {
+        return "Factory" + model.feature().map(feature -> ", feature #" + feature.issueNumber()).orElse("");
     }
 
     public String renderBoard(PageModel model) {

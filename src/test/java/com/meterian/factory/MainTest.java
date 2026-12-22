@@ -2,6 +2,7 @@ package com.meterian.factory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 
 import com.meterian.factory.configuration.ClaudeSettings;
 import com.meterian.factory.configuration.FactoryConfiguration;
@@ -12,6 +13,8 @@ import com.meterian.factory.configuration.WebSettings;
 import com.meterian.factory.definition.BuiltInDefinition;
 import com.meterian.factory.definition.DefinitionChoice;
 import com.meterian.factory.definition.DefinitionLookup;
+import com.meterian.factory.definition.DefinitionSource;
+import com.meterian.factory.definition.DefinitionVersion;
 import com.meterian.factory.events.EventsFile;
 import com.meterian.factory.events.FactoryVersion;
 import com.meterian.factory.feature.WorkFolderLock;
@@ -856,6 +859,47 @@ class MainTest {
 
         assertThat(exitCode).isEqualTo(Main.EXIT_SUCCESS);
         assertThat(started).hasSize(1);
+    }
+
+    /** The feature branch starts from the target branch of the definition, and then it replaces this branch. */
+    @Test
+    void preparesTheFeatureBeforeTheFeatureBranchReplacesTheTargetBranch() throws Exception {
+        FakeGitHubClient gitHub = new FakeGitHubClient();
+        gitHub.addIssue(170, "Isolation", "The feature.");
+        gitHub.addBranchHead("main", "m1");
+        gitHub.addBranchHead("develop", "d1");
+        FactoryConfiguration configuration = configuration(Optional.empty())
+                .forFeature(new FeatureTarget(170, "feature/isolation"));
+
+        DefinitionSource definitions = Main.prepareFeatureDefinitions(configuration, gitHub,
+                createDefaultModeGit(new ArrayList<>()), createDefinitionsFor("develop"));
+
+        assertThat(gitHub.createdBranches()).containsExactly(entry("feature/isolation", "d1"));
+        assertThat(gitHub.labelsOf(170)).contains("factory:feature");
+        assertThat(definitions.current().orElseThrow().definition().mergeTargetBranch())
+                .isEqualTo("feature/isolation");
+    }
+
+    @Test
+    void aNormalFactoryKeepsItsDefinitions() throws Exception {
+        FakeGitHubClient gitHub = new FakeGitHubClient();
+        DefinitionSource source = createDefinitionsFor("develop");
+
+        assertThat(Main.prepareFeatureDefinitions(configuration(Optional.empty()), gitHub,
+                createRecordingGit(new ArrayList<>()), source)).isSameAs(source);
+        assertThat(gitHub.createdBranches()).isEmpty();
+    }
+
+    private DefinitionSource createDefinitionsFor(String targetBranch) {
+        DefinitionVersion version = new DefinitionVersion("abc123",
+                BuiltInDefinition.load().withMergeTargetBranch(targetBranch));
+        return (DefinitionSource) Proxy.newProxyInstance(DefinitionSource.class.getClassLoader(),
+                new Class<?>[] {DefinitionSource.class}, (proxy, method, arguments) -> {
+                    if (method.getName().equals("current")) {
+                        return Optional.of(version);
+                    }
+                    throw new AssertionError("The test used definitions." + method.getName());
+                });
     }
 
     @Test
