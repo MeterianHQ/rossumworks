@@ -64,8 +64,11 @@ The worker stops with a clear message in each of these cases:
 
 - The issue does not exist, it is closed, or it is a pull request.
 - The feature branch is the default branch or the normal target branch.
-- No version of the definition loads. The worker then does not know the normal target branch.
-- The name of the feature branch starts with `factory/`. These names are for the branches of the issues.
+- Another worker already uses the work folder of the feature factory.
+- No version of the definition loads. The worker then does not know the normal target branch. The message gives the
+  reason of the source.
+- The name of the feature branch is `factory`, or it starts with `factory/`. These names are for the branches of the
+  issues.
 - GitHub refuses the name of the feature branch.
 
 ### The actions at start
@@ -94,9 +97,14 @@ these values:
 | Live folder | `live` in this work folder |
 | Port of the board | A free port that the operating system gives. The port of `worker.yaml` belongs to the normal factory. |
 
+- A feature factory locks its work folder before it uses the gatekeeper and the clone. It keeps the lock until its
+  process ends. A normal factory takes no lock.
+- The session cookie of a feature factory is `factory_session_feature_<n>`. A normal factory keeps `factory_session`.
+  A browser sends the cookies of one host to all its ports, so one name for all the boards gives only one login.
 - The worker writes the address of the board at start, as in the default mode.
 - Without the key `web`, the feature factory has no board, as today.
-- The board shows the feature issue and the feature branch next to the name of the repository.
+- The board shows the feature issue and the feature branch next to the name of the repository. The title of the
+  browser tab shows the number of the feature issue.
 - The printed configuration shows the feature issue, the feature branch, and the changed values. Their source is
   `--feature`.
 - The limits apply to each worker. Two workers with `parallel-issues: 2` can run four issues. With an API key, each
@@ -151,7 +159,7 @@ An issue can move between a normal factory and a feature factory while it has a 
 The two factories can use the same account, so the ownership rules do not see this move.
 
 1. **The record.** The status comment keeps the feature issue and the feature branch. A record without them belongs
-   to a normal factory. An old record has none, so it stays valid.
+   to a normal factory, and its comment has no key for the feature. An old record has none, so it stays valid.
 2. **The check of the record.** When the record and the worker do not agree, the worker blocks the issue. This also
    applies to a takeover from another account. Continue on this card gives the same block. A record in the finish
    state, or whose pull request is merged, gets no block.
@@ -179,17 +187,19 @@ This design adds no signal between the two factories. The documents tell the per
 
 ## The end of a sub-issue
 
-`Fixes #n` closes an issue only when the change reaches the default branch. So the action `finish` of a feature
-factory closes the sub-issue. The progress of the feature issue on GitHub is then correct.
+`Fixes #n` closes an issue only when the change reaches the default branch. So the action `finish` closes the
+issue when its record has a feature. The progress of the feature issue on GitHub is then correct.
 
 - The close comes before the removal of the label `factory`. After a failure, the next poll runs `finish` again
   while the issue is open.
-- A normal factory does not change. It closes no issue.
+- The record decides, not the configuration. Thus a normal factory also closes a sub-issue that the feature factory
+  merged before the end of the feature. A normal factory closes no other issue.
 - The feature factory never closes the feature issue.
 
 ## Upgrade
 
-An older version does not know the label `factory:feature`, so it takes the sub-issues. Upgrade all the factories of
+An older version does not know the label `factory:feature`, so it takes the sub-issues. It also cannot read the status
+comments of a feature factory. The status comments of a normal factory do not change. Upgrade all the factories of
 the repository before you start a feature factory. The documents must tell this.
 
 ## Tests

@@ -162,7 +162,7 @@ The tables have short cells. The section of each tool gives the details and the 
 
 | Tool | Team use | Observability | Cost model | Maturity on 2026-12-01 |
 |---|---|---|---|---|
-| RossumWorks | One worker for each person. The assignee selects the factory. | The board of each worker, the status comment, and `events.jsonl` | Free. Your Claude subscription or Anthropic API key. A daily budget with an API key, and a usage threshold with the subscription. | Created 2026-11-01. v0.6.0 on 2026-11-27. 0 stars. |
+| RossumWorks | One worker for each person. The assignee selects the factory, and with a [feature factory](feature-factory.md), the parent of the issue also selects it. | The board of each worker, the status comment, and `events.jsonl` | Free. Your Claude subscription or Anthropic API key. A daily budget with an API key, and a usage threshold with the subscription. | Created 2026-11-01. v0.6.0 on 2026-11-27. 0 stars. |
 | Fabro | GitHub sign-in in the web UI. For small teams, as stated. | A web UI with a board of runs, and an event API | Free. Your model API keys and your sandbox costs. | Created 2026-03-13. Last stable release v0.254.0 on 2026-06-04. Nightly pre-releases, last on 2026-11-20. 1,917 stars. |
 | Loki Mode | Not documented | A local Control Plane UI, and the receipts | Free for the uses in the license. Your provider costs. No default spend cap. | Created 2025-12-26. v11.199.0 on 2026-11-29. 1,129 stars. |
 | Zeroshot | Shared graphs on the Platform | `zeroshot ui`, JSON CLI output, and event streams | Free locally on your agent subscription. The Platform price depends on the parallel runs. | Created 2025-12-25. v17.5.0 on 2026-12-01. 2,257 stars. |

@@ -45,9 +45,9 @@ label `factory:feature`.
 
 ### Upgrade first
 
-An older version does not know the label `factory:feature`, so it takes the sub-issues. It also cannot read a status
-comment that this version writes. Thus upgrade all the factories of the repository first. Do not go back to an older
-version while issues are in work.
+An older version does not know the label `factory:feature`, so it takes the sub-issues. It also cannot read the status
+comments of a feature factory. The status comments of a normal factory do not change. Thus upgrade all the
+factories of the repository first. Do not go back to an older version while sub-issues of a feature are in work.
 
 ### The command
 
@@ -65,14 +65,20 @@ Here, `rossumworks` is your program: the native program, or `java -jar <path of 
 
 The two options go together. They work with `--config`, `--defaults`, and `--definition`.
 
+Give the same feature branch at each start. With another `--feature-branch`, the feature factory blocks the started
+issues of the feature. See [A started issue with a new target branch](#a-started-issue-with-a-new-target-branch).
+
 ### The checks at start
 
 The worker stops with a message in each of these cases:
 
 - The feature issue does not exist, it is closed, or it is a pull request.
-- No version of the definition loads. The worker then does not know the normal target branch.
+- Another worker already uses the work folder of this feature factory.
+- No version of the definition loads. The worker then does not know the normal target branch. The message gives the
+  reason.
 - The feature branch is the default branch or the normal target branch.
-- The name of the feature branch starts with `factory/`. These names are for the branches of the issues.
+- The name of the feature branch is `factory`, or it starts with `factory/`. These names are for the branches of the
+  issues.
 - The feature branch does not exist, and the normal target branch does not exist on GitHub.
 - GitHub refuses the name of the feature branch.
 
@@ -110,7 +116,8 @@ The feature factory replaces `merge.target-branch` of the definition with the fe
 a change of `.factory` on the feature branch has no effect before it reaches the default branch.
 
 GitHub closes an issue only when the change reaches the default branch. So the feature factory closes the sub-issue
-after the merge. The progress of the feature issue on GitHub is then correct.
+after the merge. The progress of the feature issue on GitHub is then correct. When the feature ends after the merge but
+before the close, a normal factory closes the sub-issue.
 
 Before each merge, each factory reads the base of the pull request. When the base is not the target branch, the
 worker blocks the issue, and the reason names the two branches.
@@ -127,19 +134,23 @@ A feature factory reads the same `worker.yaml` as the normal factory. It changes
 | Port of the board | A free port that the operating system gives. The port of `worker.yaml` is for the normal factory. |
 
 `<n>` is the number of the feature issue. At the first start, the worker clones the repository into its work folder.
+The feature factory ignores the keys `gatekeeper-directory` and `live-directory` of `worker.yaml`. It locks its work
+folder until its process ends, so a second start of the same feature factory stops with a message.
 
 - The port changes at each start. The worker writes the address of the board at start.
 - Without the key `web`, the feature factory has no board.
-- The header of the board shows the feature issue and the feature branch. See [Web page](web-page.md#the-header).
+- The header of the board shows the feature issue and the feature branch. The title of the browser tab shows the number
+  of the feature issue. See [Web page](web-page.md#the-header).
 - Each board has its own Stop button and its own pause of new issues.
-- A browser keeps one login for each address, not for each port. So a login to one board ends the login of another
-  board at the same address.
+- Each feature factory has its own session cookie. So you can be logged in to the board of the normal factory and to the
+  boards of the feature factories at the same time. For the exception, see [Known limits](web-page.md#known-limits).
 
 The limits apply to each worker:
 
 - Each worker has its own slots. Two workers with `parallel-issues: 2` can run four issues.
 - With an API key, each worker has its own daily budget. Thus the maximum cost of one day is the sum of the budgets.
 - With the subscription, all the workers use the same usage windows.
+- All the workers of one token share the request limit of GitHub.
 
 ## Required checks
 
@@ -205,17 +216,20 @@ factory then blocks the issue again. A running merge can also end, and the chang
 
 ## End
 
-1. Open the last pull request from the feature branch to the normal target branch.
-2. Merge it.
-3. Close the feature issue.
-4. Stop the worker of the feature factory.
+1. Wait until no card of the feature factory is in work.
+2. Open the last pull request from the feature branch to the normal target branch.
+3. Merge it.
+4. Close the feature issue.
+5. Stop the worker of the feature factory.
+6. If you want, delete the work folder of the feature factory. With an API key, it also holds a file with the key.
 
 A closed feature issue is not open. The same applies to a feature issue without the label `factory:feature`. Then:
 
 - The feature factory starts no action. The top of the board gives the reason, and the log has one line.
 - A normal factory can take the open sub-issues that have the label `factory`.
-- A sub-issue that the feature factory started, and did not merge, gets the block of "A started issue with a new target branch". Delete
-  its branch, and then add the label `factory:start-again`.
+- A normal factory blocks a sub-issue that the feature factory started and did not merge. See
+  [A started issue with a new target branch](#a-started-issue-with-a-new-target-branch). Delete its branch, and then
+  add the label `factory:start-again`.
 
 The worker adds the label `factory:feature` only at start. Thus you can remove it, but a new start of the feature
 factory adds it again.

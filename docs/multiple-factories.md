@@ -127,7 +127,7 @@ continue. After the upgrade, assign the waiting issues, or set `only-assigned-is
 An older factory ignores the assignees. Thus upgrade all the factories of a repository at the same time.
 
 Before you start a [feature factory](feature-factory.md#upgrade-first), upgrade all the factories of the repository.
-An older factory takes the sub-issues of the feature, and it cannot read a status comment of this version.
+An older factory takes the sub-issues of the feature, and it cannot read the status comments of a feature factory.
 
 Before the upgrade, look at the issues with the label `factory`. Assign them to the GitHub account of the token.
 
