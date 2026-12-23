@@ -29,8 +29,10 @@ prepare_release_files() {
 
 # Prints the commit of the tag canary, or nothing when the tag does not exist.
 find_canary_commit() {
-    if gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha 2> "$error_file"; then
-        return 0
+    local tag_commit
+    # On an error, gh prints the error body on stdout, so only a success prints the output.
+    if tag_commit="$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha 2> "$error_file")"; then
+        echo "$tag_commit"
     elif ! grep --quiet "HTTP 404" "$error_file"; then
         echo "::error::The check of the tag $TAG failed: $(tr '\n' ' ' < "$error_file")" >&2
         return 1
