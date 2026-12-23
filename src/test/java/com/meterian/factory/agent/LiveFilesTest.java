@@ -44,6 +44,15 @@ class LiveFilesTest {
     }
 
     @Test
+    void installWritesTheFactorySkillWithItsNameAndDescription() throws IOException {
+        Path skillFile = liveFiles.pluginDirectory().resolve("skills/how-the-factory-works/SKILL.md");
+
+        assertThat(Files.readString(skillFile))
+                .startsWith("---\nname: how-the-factory-works\ndescription: ")
+                .contains("# How the factory works");
+    }
+
+    @Test
     void installCreatesANewLiveDirectoryWithOwnerOnlyPermissions() throws IOException {
         assertThat(permissionsOf(temporaryDirectory.resolve("live"))).isEqualTo("rwx------");
     }
