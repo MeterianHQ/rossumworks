@@ -12,6 +12,7 @@ import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.ownership.LostIssues;
 import com.meterian.factory.state.ActionType;
+import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.state.HandOver;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.LivePlace;
@@ -171,6 +172,19 @@ class OwnershipTakeoverTest {
         IssueRecord record = takeOverFrom(RecordStates.queued(ISSUE_NUMBER).withPullRequest(99));
 
         assertThat(record.pullRequestNumber()).isEmpty();
+    }
+
+    @Test
+    void keepsTheFeatureOfTheEarlierRecord() {
+        Optional<FeatureTarget> workerFeature = Optional.of(new FeatureTarget(3, "feature/isolation"));
+        Optional<FeatureTarget> earlierFeature = Optional.of(new FeatureTarget(4, "feature/other"));
+        IssueRecord queued = RecordStates.queued(ISSUE_NUMBER).withFeature(workerFeature);
+        IssueRecord earlier = RecordStates.queued(ISSUE_NUMBER).withFeature(earlierFeature);
+        IssueRecord earlierWithoutFeature = RecordStates.queued(ISSUE_NUMBER);
+
+        assertThat(takeover.prepare(issue, queued, Optional.of(earlier)).feature()).isEqualTo(earlierFeature);
+        assertThat(takeover.prepare(issue, queued, Optional.of(earlierWithoutFeature)).feature()).isEmpty();
+        assertThat(takeover.prepare(issue, queued, Optional.empty()).feature()).isEqualTo(workerFeature);
     }
 
     @Test

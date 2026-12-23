@@ -7,8 +7,17 @@ Each person runs a worker with a GitHub token of their own account. The assignee
 factory works on it: each factory works only on the issues of the GitHub account of its token. A change of the
 assignee counts, also when another account makes it.
 
+One person can also run several factories with one account. See "Several factories of one person" below.
+
 In this page, the **earlier factory** is the factory that loses an issue, and the **new factory** is the factory
 of the new assignee.
+
+## Several factories of one person
+
+You can run one [normal factory](glossary.md) and several feature factories with the same GitHub account at the same
+time. Here the assignee does not select the factory: the parent of the issue selects it. Each feature factory takes
+only the direct sub-issues of its feature issue. The normal factory does not take them. See
+[A factory for one feature](feature-factory.md).
 
 ## How a factory takes an issue
 
@@ -116,6 +125,9 @@ From the version 0.8.0, a factory does not take a new issue without an assignee.
 continue. After the upgrade, assign the waiting issues, or set `only-assigned-issues: false`.
 
 An older factory ignores the assignees. Thus upgrade all the factories of a repository at the same time.
+
+Before you start a [feature factory](feature-factory.md#upgrade-first), upgrade all the factories of the repository.
+An older factory takes the sub-issues of the feature, and it cannot read the status comments of a feature factory.
 
 Before the upgrade, look at the issues with the label `factory`. Assign them to the GitHub account of the token.
 

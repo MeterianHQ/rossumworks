@@ -337,6 +337,26 @@ class StatusCommentTest {
     }
 
     @Test
+    void keepsTheFeatureOfARecord() {
+        IssueRecord featureRecord = record.withFeature(Optional.of(new FeatureTarget(3, "feature/isolation")));
+
+        String body = StatusComment.render(featureRecord, LIMIT, REVIEWS);
+
+        assertThat(body).contains("\"feature\"");
+        assertThat(StatusComment.findRecord(List.of(new IssueComment(1, WORKER, body)), WORKER))
+                .contains(featureRecord);
+    }
+
+    /** An older version does not know the key, so it cannot read a comment that has it. */
+    @Test
+    void aRecordWithoutAFeatureHasNoKeyOfTheFeature() {
+        String body = StatusComment.render(record, LIMIT, REVIEWS);
+
+        assertThat(body).doesNotContain("feature");
+        assertThat(StatusComment.findRecord(List.of(new IssueComment(1, WORKER, body)), WORKER)).contains(record);
+    }
+
+    @Test
     void comparesTheWorkerLoginWithoutCase() {
         List<IssueComment> comments = List.of(new IssueComment(1, "Worker", StatusComment.render(record, LIMIT, REVIEWS)));
 

@@ -31,7 +31,12 @@ class PasswordLoginTest {
 
     private final MutableClock clock = new MutableClock(START);
     private final PasswordLogin login =
-            new PasswordLogin(PasswordHash.create(CORRECT.toCharArray(), FAST_ITERATIONS), clock, new SecureRandom());
+            createLogin("factory_session");
+
+    private PasswordLogin createLogin(String cookieName) {
+        return new PasswordLogin(PasswordHash.create(CORRECT.toCharArray(), FAST_ITERATIONS), clock,
+                new SecureRandom(), cookieName);
+    }
 
     private HttpServer server;
     private HttpClient client;
@@ -121,6 +126,24 @@ class PasswordLoginTest {
 
         assertThat(login.isLoggedIn(cookieHeaders("a=b; factory_session=" + token))).isTrue();
         assertThat(login.isLoggedIn(cookieHeaders("a=b; factory_session=" + otherToken(token)))).isFalse();
+    }
+
+    /** A browser sends the cookies of one host to all its ports. */
+    @Test
+    void eachLoginAcceptsOnlyItsOwnCookie() {
+        PasswordLogin featureLogin = createLogin("factory_session_feature_170");
+        String token = login.logIn(CORRECT.toCharArray()).sessionToken().orElseThrow();
+        String featureToken = featureLogin.logIn(CORRECT.toCharArray()).sessionToken().orElseThrow();
+
+        Headers bothCookies = cookieHeaders("factory_session=" + token
+                + "; factory_session_feature_170=" + featureToken);
+        assertThat(login.isLoggedIn(bothCookies)).isTrue();
+        assertThat(featureLogin.isLoggedIn(bothCookies)).isTrue();
+
+        Headers exchangedCookies = cookieHeaders("factory_session=" + featureToken
+                + "; factory_session_feature_170=" + token);
+        assertThat(login.isLoggedIn(exchangedCookies)).isFalse();
+        assertThat(featureLogin.isLoggedIn(exchangedCookies)).isFalse();
     }
 
     @Test

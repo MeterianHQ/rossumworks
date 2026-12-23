@@ -5,6 +5,7 @@ import com.meterian.factory.agent.UsageWindow;
 import com.meterian.factory.board.BoardSnapshot;
 import com.meterian.factory.board.FactoryState;
 import com.meterian.factory.configuration.IsolationMode;
+import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.state.LivePlace;
 import com.meterian.factory.usage.BudgetStatus;
 import java.time.Duration;
@@ -23,11 +24,12 @@ import java.util.stream.Collectors;
  * @param inBlockTarget     the issues whose state is the block target of the definition of their record
  * @param phasesResumeAt    the end of the wait of the guard, for the usage windows or for the daily budget
  * @param liveModeAvailable false in API key mode: the page then shows no live mode button
- * @param definitionWarning the reason why the definition of the default branch does not load, if it does not
+ * @param warning           the reason why the feature is not open, or why the definition does not load
  * @param factoryState      the state of the whole factory: running, stopping, or stopped
  * @param collectionPaused  true when the owner paused the collection of new issues
  * @param budget            the cost of today and the daily budget, only in API key mode
  * @param columns           the columns of the page: queued, then the columns of the newest good definition
+ * @param feature           the feature issue and the feature branch; empty in a normal factory
  */
 public record PageModel(
         BoardSnapshot board,
@@ -49,10 +51,11 @@ public record PageModel(
         String repositoryFullName,
         boolean viewerOnThisMachine,
         boolean liveModeAvailable,
-        Optional<String> definitionWarning,
+        Optional<String> warning,
         FactoryState factoryState,
         boolean collectionPaused,
-        List<String> columns) {
+        List<String> columns,
+        Optional<FeatureTarget> feature) {
 
     public PageModel {
         limits = Map.copyOf(limits);

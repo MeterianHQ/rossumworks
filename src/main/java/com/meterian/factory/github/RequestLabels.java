@@ -8,6 +8,8 @@ public final class RequestLabels {
     public static final String APPROVE = "factory:approve";
     public static final String BLOCK = "factory:block";
     public static final String START_AGAIN = "factory:start-again";
+    /** Marks the parent issue of a feature. It is not a request of a person to the worker. */
+    public static final String FEATURE = "factory:feature";
 
     private RequestLabels() {
     }

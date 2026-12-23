@@ -17,6 +17,11 @@ public record FactoryDefinition(WorkflowDefinition workflow, BuildDefinition bui
         requiredChecks = List.copyOf(requiredChecks);
     }
 
+    /** The same definition, which merges into another branch. */
+    public FactoryDefinition withMergeTargetBranch(String branch) {
+        return new FactoryDefinition(workflow, build, allowedTools, branch, requiredChecks, repositories, prompts);
+    }
+
     /** The text of a prompt file, by its path relative to .factory, for example prompts/fix.md. */
     public String promptText(String relativePath) {
         String text = prompts.get(relativePath);
