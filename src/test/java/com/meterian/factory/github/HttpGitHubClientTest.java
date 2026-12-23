@@ -795,4 +795,131 @@ class HttpGitHubClientTest {
 
         assertThat(client.comments(4)).hasSize(101).last().extracting(IssueComment::id).isEqualTo(101L);
     }
+
+    private static String issueWithAParent(String parentUrl) {
+        return "{\"number\":7,\"title\":\"T\",\"body\":\"B\",\"labels\":[],\"parent_issue_url\":"
+                + parentUrl + "}";
+    }
+
+    private static String parentUrl(String repositoryName) {
+        return "\"https://api.github.com/repos/" + repositoryName + "/issues/170\"";
+    }
+
+    @Test
+    void readsTheParentOfAnIssueInTheList() {
+        responder = request -> new Answer(200, "[" + issueWithAParent(parentUrl("o/r")) + "]");
+
+        assertThat(client.openIssuesWithLabel("factory")).extracting(Issue::parentNumber)
+                .containsExactly(Optional.of(170));
+        assertThat(requests).hasSize(1);
+    }
+
+    @Test
+    void readsTheParentOfOneIssue() {
+        responder = request -> new Answer(200, issueWithAParent(parentUrl("o/r")));
+
+        assertThat(client.issue(7).parentNumber()).contains(170);
+        assertThat(requests).hasSize(1);
+    }
+
+    @Test
+    void readsTheParentWithAnotherLetterCase() {
+        responder = request -> new Answer(200, issueWithAParent(parentUrl("O/R")));
+
+        assertThat(client.issue(7).parentNumber()).contains(170);
+    }
+
+    @Test
+    void ignoresAParentInAnotherRepository() {
+        responder = request -> new Answer(200, issueWithAParent(parentUrl("other/project")));
+
+        assertThat(client.issue(7).parentNumber()).isEmpty();
+    }
+
+    @Test
+    void anIssueWithoutAParentHasNone() {
+        responder = request -> new Answer(200, issueJson());
+        assertThat(client.issue(4).parentNumber()).isEmpty();
+
+        responder = request -> new Answer(200, issueWithAParent("null"));
+        assertThat(client.issue(7).parentNumber()).isEmpty();
+    }
+
+    @Test
+    void findsTheKindOfAnIssue() {
+        Map<String, Answer> answers = Map.of(
+                "/repos/o/r/issues/1", new Answer(200, "{\"state\":\"open\"}"),
+                "/repos/o/r/issues/2", new Answer(200, "{\"state\":\"closed\"}"),
+                "/repos/o/r/issues/3", new Answer(200, "{\"state\":\"closed\",\"pull_request\":{}}"),
+                "/repos/o/r/issues/4", new Answer(404, "{}"),
+                "/repos/o/r/issues/5", new Answer(410, "{}"));
+        responder = request -> answers.get(request.target());
+
+        assertThat(client.findIssueKind(1)).isEqualTo(IssueKind.OPEN_ISSUE);
+        assertThat(client.findIssueKind(2)).isEqualTo(IssueKind.CLOSED_ISSUE);
+        assertThat(client.findIssueKind(3)).isEqualTo(IssueKind.PULL_REQUEST);
+        assertThat(client.findIssueKind(4)).isEqualTo(IssueKind.MISSING);
+        assertThat(client.findIssueKind(5)).isEqualTo(IssueKind.MISSING);
+    }
+
+    @Test
+    void failsToFindTheKindAfterAServerError() {
+        responder = request -> new Answer(502, "{}");
+
+        assertThatThrownBy(() -> client.findIssueKind(1)).isInstanceOf(GitHubException.class)
+                .hasMessageContaining("502");
+    }
+
+    @Test
+    void createsABranch() {
+        responder = request -> new Answer(201, "{}");
+
+        assertThat(client.createBranch("feature/isolation", "abc123")).isTrue();
+
+        RecordedRequest request = requests.get(0);
+        assertThat(request.method()).isEqualTo("POST");
+        assertThat(request.target()).isEqualTo("/repos/o/r/git/refs");
+        assertThat(request.body()).isEqualTo("{\"ref\":\"refs/heads/feature/isolation\",\"sha\":\"abc123\"}");
+    }
+
+    @Test
+    void tellsThatGitHubRefusesABranch() {
+        responder = request -> new Answer(422, "{}");
+
+        assertThat(client.createBranch("feature/isolation", "abc123")).isFalse();
+    }
+
+    @Test
+    void failsWhenTheTokenCannotCreateABranch() {
+        responder = request -> new Answer(403, "{\"message\":\"Resource not accessible by integration\"}");
+
+        assertThatThrownBy(() -> client.createBranch("feature/isolation", "abc123"))
+                .isExactlyInstanceOf(GitHubException.class).hasMessageContaining("403");
+    }
+
+    @Test
+    void readsTheBaseOfAPullRequest() {
+        responder = request -> new Answer(200, "{\"base\":{\"ref\":\"feature/isolation\"}}");
+
+        assertThat(client.pullRequestBase(12)).isEqualTo("feature/isolation");
+        assertThat(requests.get(0).target()).isEqualTo("/repos/o/r/pulls/12");
+    }
+
+    @Test
+    void refusesAPullRequestWithoutABase() {
+        responder = request -> new Answer(200, "{}");
+
+        assertThatThrownBy(() -> client.pullRequestBase(12)).isInstanceOf(GitHubException.class)
+                .hasMessageContaining("#12");
+    }
+
+    @Test
+    void closesAnIssue() {
+        client.closeIssue(7);
+
+        RecordedRequest request = requests.get(0);
+        assertThat(request.method()).isEqualTo("PATCH");
+        assertThat(request.target()).isEqualTo("/repos/o/r/issues/7");
+        assertThat(request.body()).isEqualTo("{\"state\":\"closed\",\"state_reason\":\"completed\"}");
+    }
 }

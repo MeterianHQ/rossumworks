@@ -3,6 +3,7 @@ package com.meterian.factory.configuration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meterian.factory.setup.DefaultConfiguration;
+import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.web.login.PasswordHash;
 import java.nio.file.Path;
 import java.util.List;
@@ -61,12 +62,7 @@ class ConfigurationReportTest {
 
     @Test
     void tellsWhenThereIsNoPage() {
-        FactoryConfiguration configuration = new FactoryConfiguration(REPOSITORY, DEFAULTS.workDirectory(),
-                DEFAULTS.gatekeeperDirectory(), DEFAULTS.liveDirectory(), DEFAULTS.limits(), Map.of(),
-                DEFAULTS.isolationMode(), DEFAULTS.claude(), Optional.empty(), DEFAULTS.terminalCommand(),
-                DEFAULTS.onlyAssignedIssues());
-
-        assertThat(ConfigurationReport.describe(configuration, Set.of())).contains("  web: no web page (default)");
+        assertThat(ConfigurationReport.describe(withoutWeb(DEFAULTS), Set.of())).contains("  web: no web page (default)");
     }
 
     @Test
@@ -75,5 +71,41 @@ class ConfigurationReportTest {
                 .contains("  only-assigned-issues: true (default)");
         assertThat(ConfigurationReport.describe(DEFAULTS, Set.of("only-assigned-issues")))
                 .contains("  only-assigned-issues: true (worker.yaml)");
+    }
+
+    @Test
+    void showsTheFeatureAndTheSourceOfTheChangedValues() {
+        FactoryConfiguration configuration = DEFAULTS.forFeature(new FeatureTarget(170, "feature/isolation"));
+
+        List<String> lines = ConfigurationReport.describe(configuration,
+                Set.of("work-directory", "gatekeeper-directory", "live-directory", "web"));
+
+        String workDirectory = "/home/user/.rossumworks/octocat-hello-world-feature-170";
+        assertThat(lines).contains("  feature: #170 (--feature)",
+                "  feature-branch: feature/isolation (--feature-branch)",
+                "  work-directory: " + workDirectory + " (--feature)",
+                "  gatekeeper-directory: " + workDirectory + "/gatekeeper.git (--feature)",
+                "  live-directory: " + workDirectory + "/live (--feature)",
+                "  web: 127.0.0.1, a free port, no password (--feature)");
+    }
+
+    @Test
+    void aFeatureDoesNotChangeAMissingWebPage() {
+        FactoryConfiguration configuration = withoutWeb(DEFAULTS)
+                .forFeature(new FeatureTarget(170, "feature/isolation"));
+
+        assertThat(ConfigurationReport.describe(configuration, Set.of())).contains("  web: no web page (default)");
+    }
+
+    private static FactoryConfiguration withoutWeb(FactoryConfiguration configuration) {
+        return new FactoryConfiguration(configuration.repository(), configuration.workDirectory(),
+                configuration.gatekeeperDirectory(), configuration.liveDirectory(), configuration.limits(),
+                configuration.buildEnvironment(), configuration.isolationMode(), configuration.claude(),
+                Optional.empty(), configuration.terminalCommand(), configuration.onlyAssignedIssues());
+    }
+
+    @Test
+    void showsNoFeatureWithoutAFeature() {
+        assertThat(ConfigurationReport.describe(DEFAULTS, Set.of())).noneMatch(line -> line.contains("feature"));
     }
 }

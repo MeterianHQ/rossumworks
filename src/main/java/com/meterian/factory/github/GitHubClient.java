@@ -16,6 +16,12 @@ public interface GitHubClient {
     /** Tells if the issue is closed on GitHub. */
     boolean isClosed(int issueNumber);
 
+    /** Tells what the number names. A deleted issue is missing. */
+    IssueKind findIssueKind(int number);
+
+    /** Closes the issue as completed. */
+    void closeIssue(int issueNumber);
+
     List<IssueComment> comments(int issueNumber);
 
     long createComment(int issueNumber, String body);
@@ -57,6 +63,16 @@ public interface GitHubClient {
 
     /** Returns the commit hash of the head of the branch on GitHub. Empty when GitHub does not have the branch. */
     Optional<String> findBranchHead(String branch);
+
+    /**
+     * Creates the branch at the commit.
+     *
+     * @return false when GitHub refuses the branch with 422, for example when the branch exists
+     */
+    boolean createBranch(String branch, String commit);
+
+    /** Returns the name of the base branch of the pull request. */
+    String pullRequestBase(int pullRequestNumber);
 
     /** Tells if GitHub merged the pull request. */
     boolean isMerged(int pullRequestNumber);

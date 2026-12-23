@@ -16,6 +16,7 @@ import com.meterian.factory.setup.DefaultFactoryFolder;
 import com.meterian.factory.setup.GeneratedFactoryFolder;
 import com.meterian.factory.setup.RepositoryBuild;
 import com.meterian.factory.state.ActionType;
+import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.state.HandOver;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.LivePlace;
@@ -80,7 +81,8 @@ final class SelfCheckSteps {
                 .withReview("correctness", Verdict.APPROVE)
                 .withRisk(RiskLevel.LOW, true, List.of("A small change."))
                 .withNote("The self-check wrote this record.")
-                .withDefinitionVersion(LocalVersion.of("0".repeat(64)));
+                .withDefinitionVersion(LocalVersion.of("0".repeat(64)))
+                .withFeature(Optional.of(new FeatureTarget(2, "feature/self-check")));
         String body = StatusComment.render(record, Map.of(), List.of("correctness"));
         verifyKeyOfTheDefinitionVersion(body);
         IssueRecord readRecord = StatusComment.findRecord(List.of(new IssueComment(1, CHECK_LOGIN, body)), CHECK_LOGIN)

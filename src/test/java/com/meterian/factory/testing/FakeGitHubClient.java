@@ -10,6 +10,7 @@ import com.meterian.factory.github.GitHubException;
 import com.meterian.factory.github.GitHubRateLimitException;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.github.IssueComment;
+import com.meterian.factory.github.IssueKind;
 import com.meterian.factory.github.MergeOutcome;
 import com.meterian.factory.github.PullRequest;
 import com.meterian.factory.state.ColumnLabels;
@@ -33,12 +34,18 @@ public final class FakeGitHubClient implements GitHubClient {
     private final Map<Integer, Issue> issues = new TreeMap<>();
     private final Map<Integer, Set<String>> labels = new TreeMap<>();
     private final Set<Integer> closedIssues = new HashSet<>();
+    private final List<Integer> closedByTheFactory = new ArrayList<>();
+    private final Map<Integer, Integer> parents = new TreeMap<>();
+    private final Map<String, String> createdBranches = new TreeMap<>();
+    private boolean refusesTheBranchCreation;
+    private boolean failsTheNextClose;
     private final Map<Integer, Set<String>> assignees = new TreeMap<>();
     private final Map<Integer, List<AssignmentEvent>> assignmentEventsByIssue = new TreeMap<>();
     private final Set<String> createdLabels = new LinkedHashSet<>();
     private final Map<Integer, List<IssueComment>> commentsByIssue = new TreeMap<>();
     private final List<PullRequest> pullRequests = new ArrayList<>();
     private final Set<Integer> mergedPullRequests = new HashSet<>();
+    private final Set<Integer> closedPullRequests = new HashSet<>();
     private final Deque<MergeOutcome> mergeOutcomes = new ArrayDeque<>();
     private final List<Integer> squashMergeCalls = new ArrayList<>();
     private final List<String> squashMergeShas = new ArrayList<>();
@@ -79,6 +86,7 @@ public final class FakeGitHubClient implements GitHubClient {
     private RuntimeException removeLabelFailureAfterTheMerge;
     private RuntimeException nextRemoveLabelFailure;
     private boolean failsTheNextIssueList;
+    private final Set<String> labelsWithAFailingList = new HashSet<>();
     private boolean failsTheNextPullRequestBodyEdit;
     private Runnable pullRequestBodyEditAction = () -> { };
     private Runnable squashMergeAction = () -> { };
@@ -98,8 +106,46 @@ public final class FakeGitHubClient implements GitHubClient {
     }
 
     /** A person closes the issue. The list of the open issues then does not show it. */
-    public synchronized void closeIssue(int number) {
+    public synchronized void closeIssueByAPerson(int number) {
         closedIssues.add(number);
+    }
+
+    public synchronized void reopenIssue(int number) {
+        closedIssues.remove(number);
+    }
+
+    /** The issue is a sub-issue of the parent. */
+    public synchronized void setParent(int issueNumber, int parentNumber) {
+        parents.put(issueNumber, parentNumber);
+    }
+
+    public synchronized void removeParent(int issueNumber) {
+        parents.remove(issueNumber);
+    }
+
+    /** The next closeIssue throws a GitHubException, as a lost connection does. */
+    public synchronized void failTheNextClose() {
+        failsTheNextClose = true;
+    }
+
+    /** The issues that closeIssue closed, in order. */
+    public synchronized List<Integer> closedByTheFactory() {
+        return List.copyOf(closedByTheFactory);
+    }
+
+    /** GitHub refuses each new branch, as it does for a name that it does not accept. */
+    public synchronized void refuseTheBranchCreation() {
+        refusesTheBranchCreation = true;
+    }
+
+    /** The commit of each branch that createBranch created. */
+    public synchronized Map<String, String> createdBranches() {
+        return Map.copyOf(createdBranches);
+    }
+
+    /** A person changes the base branch of the pull request. */
+    public synchronized void changeBaseByAPerson(int pullRequestNumber, String branch) {
+        baseBranches.put(pullRequestNumber, branch);
     }
 
     /** A person edits the title and the body of the issue. */
@@ -339,6 +385,11 @@ public final class FakeGitHubClient implements GitHubClient {
         failsTheNextIssueList = true;
     }
 
+    /** The next openIssuesWithLabel of this label throws a GitHubException, as a lost connection does. */
+    public synchronized void failTheNextListOf(String label) {
+        labelsWithAFailingList.add(label);
+    }
+
     /** The comments of the issue throw an IllegalStateException, as an unexpected defect does. */
     public synchronized void failTheCommentsOf(int issueNumber) {
         issuesWithFailingComments.add(issueNumber);
@@ -355,6 +406,9 @@ public final class FakeGitHubClient implements GitHubClient {
             failsTheNextIssueList = false;
             throw new IllegalStateException("A defect in the list of the issues");
         }
+        if (labelsWithAFailingList.remove(label)) {
+            throw new GitHubException("GitHub answered 502 for GET /issues?labels=" + label);
+        }
         return issues.keySet().stream().filter(number -> !closedIssues.contains(number))
                 .filter(number -> labels.get(number).contains(label)).map(this::issue).toList();
     }
@@ -366,7 +420,28 @@ public final class FakeGitHubClient implements GitHubClient {
             throw new GitHubException("GitHub answered 404 for GET /issues/" + number);
         }
         return new Issue(issue.number(), issue.title(), issue.body(), Set.copyOf(labels.get(number)),
-                Set.copyOf(assignees.get(number)));
+                Set.copyOf(assignees.get(number)), Optional.ofNullable(parents.get(number)));
+    }
+
+    @Override
+    public synchronized IssueKind findIssueKind(int number) {
+        if (pullRequests.stream().anyMatch(pullRequest -> pullRequest.number() == number)) {
+            return IssueKind.PULL_REQUEST;
+        }
+        if (!issues.containsKey(number)) {
+            return IssueKind.MISSING;
+        }
+        return closedIssues.contains(number) ? IssueKind.CLOSED_ISSUE : IssueKind.OPEN_ISSUE;
+    }
+
+    @Override
+    public synchronized void closeIssue(int issueNumber) {
+        if (failsTheNextClose) {
+            failsTheNextClose = false;
+            throw new GitHubException("GitHub answered 502 for PATCH /issues/" + issueNumber);
+        }
+        closedIssues.add(issueNumber);
+        closedByTheFactory.add(issueNumber);
     }
 
     @Override
@@ -479,6 +554,7 @@ public final class FakeGitHubClient implements GitHubClient {
         return pullRequests.stream()
                 .filter(pullRequest -> pullRequest.headBranch().equals(headBranch))
                 .filter(pullRequest -> !mergedPullRequests.contains(pullRequest.number()))
+                .filter(pullRequest -> !closedPullRequests.contains(pullRequest.number()))
                 .findFirst();
     }
 
@@ -509,6 +585,12 @@ public final class FakeGitHubClient implements GitHubClient {
         branchHeads.put(branch, commit);
     }
 
+    /** A person deletes the branch in the repository. GitHub then closes its open pull request. */
+    public synchronized void deleteBranchByAPerson(String branch) {
+        openPullRequest(branch).map(PullRequest::number).ifPresent(closedPullRequests::add);
+        TemporaryRepository.run(pullRequestRepository, "update-ref", "-d", "refs/heads/" + branch);
+    }
+
     private Optional<String> readBranchHead(String branch) {
         if (branchHeads.containsKey(branch)) {
             return Optional.of(branchHeads.get(branch));
@@ -530,6 +612,38 @@ public final class FakeGitHubClient implements GitHubClient {
         return readBranchHead(branch);
     }
 
+    @Override
+    public synchronized boolean createBranch(String branch, String commit) {
+        if (refusesTheBranchCreation || readBranchHead(branch).isPresent() || !writeBranch(branch, commit)) {
+            return false;
+        }
+        createdBranches.put(branch, commit);
+        return true;
+    }
+
+    /** With a repository, the branch is in the repository only, so that a later push moves its head. */
+    private boolean writeBranch(String branch, String commit) {
+        if (pullRequestRepository == null) {
+            branchHeads.put(branch, commit);
+            return true;
+        }
+        try {
+            TemporaryRepository.run(pullRequestRepository, "update-ref", "refs/heads/" + branch, commit);
+            return true;
+        } catch (GitException refusedBranch) {
+            return false;
+        }
+    }
+
+    @Override
+    public synchronized String pullRequestBase(int pullRequestNumber) {
+        String base = baseBranches.get(pullRequestNumber);
+        if (base == null) {
+            throw new GitHubException("GitHub sent the pull request #" + pullRequestNumber + " without a base branch.");
+        }
+        return base;
+    }
+
     /** A person merges an open pull request on GitHub, outside the factory. */
     public synchronized void mergeByAPerson(int pullRequestNumber) {
         mergedPullRequests.add(pullRequestNumber);
@@ -540,6 +654,7 @@ public final class FakeGitHubClient implements GitHubClient {
         int number = nextPullRequestNumber++;
         pullRequests.add(new PullRequest(number, "https://github.test/pull/" + number, branch, ""));
         mergedPullRequests.add(number);
+        baseBranches.put(number, "main");
         return number;
     }
 

@@ -1,22 +1,25 @@
 package com.meterian.factory.worker;
 
+import com.meterian.factory.board.BoardUpdates;
 import com.meterian.factory.github.GitHubClient;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.github.RequestLabels;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.workflow.IssueWorkflow;
 
-/** The label factory:enter, and the enter that removes it. */
+/** The label factory:enter, and the enter or the refusal that removes it. */
 final class EnterRequests {
 
     static final String ENTER_LABEL = RequestLabels.ENTER;
 
     private final GitHubClient gitHub;
     private final IssueWorkflow workflow;
+    private final BoardUpdates board;
 
-    EnterRequests(GitHubClient gitHub, IssueWorkflow workflow) {
+    EnterRequests(GitHubClient gitHub, IssueWorkflow workflow, BoardUpdates board) {
         this.gitHub = gitHub;
         this.workflow = workflow;
+        this.board = board;
     }
 
     static boolean isRequested(Issue issue) {
@@ -32,5 +35,13 @@ final class EnterRequests {
         IssueRecord entered = workflow.enter(record);
         gitHub.removeLabel(issueNumber, ENTER_LABEL);
         return entered;
+    }
+
+    /** The issue opens no conversation. Without the label, this method sends no request to GitHub. */
+    void refuseIfRequested(Issue issue) {
+        if (isRequested(issue)) {
+            gitHub.removeLabel(issue.number(), ENTER_LABEL);
+            board.recordLabelRemoved(issue.number(), ENTER_LABEL);
+        }
     }
 }

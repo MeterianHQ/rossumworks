@@ -1,5 +1,6 @@
 package com.meterian.factory.setup;
 
+import com.meterian.factory.configuration.FactoryConfiguration;
 import com.meterian.factory.configuration.RepositoryName;
 
 import java.nio.file.Path;
@@ -39,6 +40,6 @@ public record WorkerSettings(
     }
 
     public static Path gatekeeperDirectoryIn(Path workDirectory) {
-        return workDirectory.resolve("gatekeeper.git");
+        return FactoryConfiguration.defaultGatekeeperDirectory(workDirectory);
     }
 }
