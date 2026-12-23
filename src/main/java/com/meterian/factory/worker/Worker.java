@@ -152,7 +152,7 @@ public final class Worker {
         this.onAnyStateMoves = new OnAnyStateMoves(definitions, layout, events);
         this.workerMove = new WorkerMove(new MoveReport(events));
         this.restartPreparation = new RestartPreparation(gitHub, layout, definitions, workerMove);
-        this.enterRequests = new EnterRequests(gitHub, workflow, board);
+        this.enterRequests = new EnterRequests(gitHub, workflow, board, pageRequests);
         this.startAgainRequests = new StartAgainRequests(gitHub, statusPublisher, definitions, workerMove,
                 configuration.feature());
         this.otherTargetBlock = new OtherTargetBlock(configuration.feature(), gitHub, statusPublisher, definitions,
@@ -652,7 +652,9 @@ public final class Worker {
         if (recordOfAnotherTarget.isPresent()) {
             cardSlots.forget(issueNumber);
             board.recordIssue(issue, recordOfAnotherTarget.get());
-            enterRequests.refuseIfRequested(issue);
+            if (OtherTargetBlock.hasTheNoteOfTheBlock(recordOfAnotherTarget.get())) {
+                enterRequests.refuseIfRequested(issue);
+            }
             return Optional.empty();
         }
         boolean entersNow = EnterRequests.isRequested(issue)

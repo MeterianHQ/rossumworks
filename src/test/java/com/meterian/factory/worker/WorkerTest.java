@@ -1977,6 +1977,40 @@ class WorkerTest {
         assertThat(readRecord(ISSUE).orElseThrow().column()).isEqualTo("queued");
     }
 
+    @Test
+    void anEnterThatComesTooEarlyForgetsTheChosenPlace() {
+        writeAWaitForTheApprovalOnTheOtherIssue();
+        pageRequests.rememberEnterPlace(ISSUE, LivePlace.TERMINAL);
+        gitHub.addLabel(ISSUE, ENTER_LABEL);
+        Worker worker = createWorker(new FakeAgentRunner(), 1);
+
+        worker.pollOnce();
+
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(ENTER_LABEL);
+        assertThat(pageRequests.findEnterPlace(ISSUE)).isEmpty();
+    }
+
+    /** The record does not know the open session, and its close fails, so the conversation opens at the next poll. */
+    @Test
+    void anEnterThatWaitsForTheCloseOfAnUnknownSessionKeepsTheChosenPlace() throws Exception {
+        runToTheMergeApproval();
+        liveSessions.open(ISSUE, UUID.randomUUID(), temporaryDirectory, List.of());
+        liveSessions.failTheNextClose();
+        pageRequests.rememberEnterPlace(ISSUE, LivePlace.TERMINAL);
+        gitHub.addLabel(ISSUE, ENTER_LABEL);
+        Worker worker = createWorker(new FakeAgentRunner(), 2);
+
+        worker.pollOnce();
+        waitForTheLoops();
+        worker.pollOnce();
+        waitForTheLoops();
+
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(ENTER_LABEL);
+        assertThat(readRecord(ISSUE).orElseThrow().live().map(LiveSession::place)).contains(LivePlace.TERMINAL);
+        assertThat(liveSessions.openedTerminals()).containsExactly(ISSUE);
+        assertThat(pageRequests.findEnterPlace(ISSUE)).isEmpty();
+    }
+
     /** Both issues run to the wait for the approval, one after the other, and the owner then blocks them. */
     private void blockTwoIssuesAfterTheirWork() throws InterruptedException {
         runToTheMergeApproval();

@@ -126,6 +126,10 @@ The factory closes a sub-issue one time only. The status comment then has a note
 issue again and it has the label `factory`, the factory does not close it again. It writes a note, and it removes the
 label. The change is merged already, so create a new issue for more work.
 
+There is one exception. The close can succeed while the write of the note fails. When you then open the issue again
+and it has the label `factory`, the factory closes it one more time. This second close writes the note, so the
+factory does not close the issue after that.
+
 Before each merge, each factory reads the base of the pull request. When the base is not the target branch, the
 worker blocks the issue, and the reason names the two branches. To continue, change the base of the pull request on
 GitHub, and then push Continue.
@@ -217,6 +221,8 @@ When an issue starts for one target branch and then moves, the new factory block
 > `factory/issue-<n>` on GitHub, and then add the label `factory:start-again`.
 
 The button Continue gives the same block. The label `factory:enter` opens no conversation: the worker removes the label.
+When no version of `.factory` loads, the worker cannot write this note. If the newest note of the issue is not this
+note, the label `factory:enter` stays until a version loads.
 While the branch `factory/issue-<n>` exists on GitHub, the worker also refuses Start again. It removes the label
 `factory:start-again`, and the issue stays in Blocked with this note. Delete the branch, and then add the label again.
 

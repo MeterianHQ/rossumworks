@@ -67,6 +67,11 @@ final class OtherTargetBlock {
         return Optional.of(currentVersion.map(version -> block(issue, record, version)).orElse(record));
     }
 
+    /** Without a current definition version, a record can have no block and thus no note that tells the reason. */
+    static boolean hasTheNoteOfTheBlock(IssueRecord record) {
+        return record.newestNote().filter(note -> note.startsWith(NOTE_START)).isPresent();
+    }
+
     /** A continue request needs a new block, which removes the request. */
     private boolean isBlockedAlready(IssueRecord record, DefinitionVersion currentVersion) {
         return facts.isInBlockTarget(record)
