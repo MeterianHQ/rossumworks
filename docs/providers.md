@@ -62,8 +62,9 @@ When you change the provider back to `subscription`, the worker deletes the fold
 
 ### The daily budget
 
-- After each session, the worker adds the cost of the session to the cost of today. It writes the cost to
+- After each phase of a session, the worker adds the cost of the phase to the cost of today. It writes the cost to
   `events.jsonl` as a line of the type `cost`. See [Events](events.md).
+- With the subscription, the worker also writes these lines, but only as estimates. The budget does not include them.
 - When the cost of today reaches the budget, no new agent, review, or risk check starts until midnight. The time
   zone is the time zone of the machine. A session that runs continues to its end. Thus the cost of a day can go
   above the budget, by the cost of the running sessions.

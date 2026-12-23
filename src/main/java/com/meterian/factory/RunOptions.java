@@ -22,7 +22,12 @@ public record RunOptions(Optional<Path> configurationFile, Optional<Path> defini
     private static final String OPTION_PREFIX = "--";
 
     public static RunOptions parse(String[] arguments) throws StartupException {
-        if (arguments.length == 0 || !arguments[0].equals(COMMAND)) {
+        return parse(COMMAND, arguments);
+    }
+
+    /** Another command can have the same options as run. */
+    static RunOptions parse(String command, String[] arguments) throws StartupException {
+        if (arguments.length == 0 || !arguments[0].equals(command)) {
             throw new StartupException(USAGE);
         }
         Optional<Path> configurationFile = Optional.empty();

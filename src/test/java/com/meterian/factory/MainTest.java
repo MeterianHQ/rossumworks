@@ -63,6 +63,7 @@ class MainTest {
     private static final String PROCESS_GROUP_PROGRAM = ProcessGroupLauncher.createForThisSystem().program();
 
     private static final String USAGE = "Usage: rossumworks run [--config <file> | --defaults] [--definition <folder>]\n"
+            + "       rossumworks stats [--config <file> | --defaults]\n"
             + "       rossumworks hash-password\n"
             + "       rossumworks create [--repository owner/name]\n"
             + "       [--work-directory <path>] [--web <address:port> | --no-web]\n"
@@ -576,6 +577,49 @@ class MainTest {
         assertThatThrownBy(() -> Main.SharedState.create(configuration, provider))
                 .isInstanceOf(Main.StartupException.class)
                 .hasMessageStartingWith("The worker cannot read the cost of today from events.jsonl");
+    }
+
+    @Test
+    void anEventsFileThatCannotBeReadDoesNotStopTheStartWithTheSubscription() throws Exception {
+        FactoryConfiguration configuration = configuration(Optional.empty());
+        Files.createDirectories(configuration.workDirectory().resolve(EventsFile.FILE_NAME));
+
+        assertThat(Main.SharedState.create(configuration).guard().resumesAt()).isEmpty();
+    }
+
+    private int showStatistics(String... arguments) {
+        WorkerFileFinder finder = new WorkerFileFinder(temporaryDirectory,
+                () -> Optional.of(new RepositoryName("octocat", "hello-world")));
+        return Main.showStatistics(arguments, finder, output, errors);
+    }
+
+    @Test
+    void statsPrintsTheTableOfTheWorkFolder() throws Exception {
+        Path workDirectory = Files.createDirectories(temporaryDirectory.resolve(".rossumworks/octocat-hello-world"));
+        Files.writeString(workDirectory.resolve(EventsFile.FILE_NAME), """
+                {"time":"2026-11-22T17:20:00Z","type":"action-end","issue":7,"action":"build","duration_s":37}
+                """);
+
+        int exitCode = showStatistics("stats", "--defaults");
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_SUCCESS);
+        assertThat(outputBytes.toString(StandardCharsets.UTF_8)).contains("#7", "build", "37s");
+    }
+
+    @Test
+    void statsWithoutAnEventsFileTellsTheReason() {
+        int exitCode = showStatistics("stats", "--defaults");
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_FAILURE);
+        assertThat(errorBytes.toString(StandardCharsets.UTF_8)).contains("events.jsonl does not exist");
+    }
+
+    @Test
+    void statsRefusesTheDefinitionOption() {
+        int exitCode = showStatistics("stats", "--definition", "folder");
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_FAILURE);
+        assertThat(errorBytes.toString(StandardCharsets.UTF_8)).isEqualToNormalizingNewlines(USAGE + "\n");
     }
 
     @Test

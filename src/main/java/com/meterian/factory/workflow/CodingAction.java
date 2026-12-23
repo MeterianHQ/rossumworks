@@ -6,6 +6,7 @@ import com.meterian.factory.agent.PhaseRequest;
 import com.meterian.factory.agent.SessionReport;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.prompt.Finding;
+import com.meterian.factory.state.ActionType;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.PendingPrompt;
 import java.nio.file.Path;
@@ -63,7 +64,8 @@ final class CodingAction implements Action {
             String prompt) throws AgentException, CredentialMismatchException {
         IssueRecord started = markSessionStarted(issue, record);
         SessionReport report = services.phaseRunner().runPhase(new PhaseRequest(record.issueNumber(),
-                started.sessionId(), !record.agentSessionStarted(), worktree, prompt, version.allowedTools()));
+                ActionType.CODING, started.sessionId(), !record.agentSessionStarted(), worktree, prompt,
+                version.allowedTools()));
         IssueRecord ran = started.withoutAfterConversation();
         if (factoryFolder.hasQuestion()) {
             return askTheOwner(issue, ran, factoryFolder.readQuestion());
