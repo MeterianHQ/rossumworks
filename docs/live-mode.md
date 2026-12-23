@@ -120,6 +120,15 @@ To see a session, run `tmux -L rossumworks attach -t factory-issue-<n>`. The fac
 session, so the mouse wheel scrolls the history. To select text for the clipboard, hold Shift. When two
 terminals of different sizes attach to one session, tmux uses the smaller size.
 
+## The factory skill
+
+In a live conversation, the agent has the skill `/factory:how-the-factory-works`. The skill tells the agent which
+version of the definition applies, how the build runs, and what `/factory:continue` and Start again do. The agent
+reads the skill when it needs these rules. You can also type its name to make the agent read it.
+
+The worker writes the skill in the plugin of the live folder at each start. The other `claude` sessions, for
+example the actions `coding` and `reviews`, do not have the skill.
+
 ## Give the issue back to the factory
 
 Type `/factory:continue` in the conversation. Do not type `/continue`: it is a command of Claude Code, and it

@@ -41,6 +41,8 @@ public final class LiveFiles {
         prepareLiveDirectory();
         writeResource("plugin.json", pluginDirectory().resolve(".claude-plugin/plugin.json"), FILE_PERMISSIONS);
         writeResource("continue.md", pluginDirectory().resolve("commands/continue.md"), FILE_PERMISSIONS);
+        writeResource("how-the-factory-works.md",
+                pluginDirectory().resolve("skills/how-the-factory-works/SKILL.md"), FILE_PERMISSIONS);
         writeResource(HOOK_FILE_NAME, hookFile(), EXECUTABLE_PERMISSIONS);
     }
 

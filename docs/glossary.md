@@ -29,6 +29,7 @@ When a new document needs a new term, add the term to this page first.
 | enter state | The state where an issue goes when you open the live mode. In the default workflow, it is `live`. The error messages call it the enter target. |
 | event | The result of an action, for example `passed` or `failed`. The workflow uses the event to select the next state. |
 | factory | All the parts together: the worker, the board, the gatekeeper, the definition, and the `claude` sessions. |
+| factory skill | The skill `/factory:how-the-factory-works` that tells the agent the rules of the factory in a live conversation. See [Live mode](live-mode.md#the-factory-skill). |
 | feature branch | The long-lived branch that receives the changes of one feature. See [A factory for one feature](feature-factory.md). |
 | feature factory | A factory that works only on the sub-issues of one feature issue. See [A factory for one feature](feature-factory.md). |
 | feature issue | The GitHub issue that is the parent of the sub-issues of one feature. It has the label `factory:feature`. |
