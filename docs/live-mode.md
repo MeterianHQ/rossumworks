@@ -74,9 +74,8 @@ After the session shows its link, the worker runs the terminal command. The work
 command at the end of the terminal command.
 
 - The command comes only from the configuration, never from a request. On Linux, the default is `gnome-terminal --`.
-- On macOS, the default opens a window of the application Terminal with `osascript`. The first time, macOS asks
-  for the permission to control Terminal. Click Allow. To change the permission later, open System Settings,
-  Privacy & Security, Automation.
+- On macOS, the default opens a window of the application Terminal. For iTerm and for the permission of macOS, see
+  [The factory on macOS](macos.md).
 - When the command does not start, the worker writes a note in the status comment and a warning in the log. The
   Remote Control link still works.
 - Terminal needs a desktop session for the user of the worker. On Linux, it also needs `DISPLAY`.

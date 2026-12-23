@@ -58,6 +58,8 @@ for example `rossumworks-$VERSION-linux-x64`. To use a native program, do these 
 4. On a Mac, run `xattr -d com.apple.quarantine <program>`. See the note below.
 5. Run `./<program> self-check`.
 
+For all the steps and settings of a Mac, see [The factory on macOS](macos.md).
+
 **The quarantine flag on macOS.** A browser puts the quarantine flag on each file that it downloads. The program
 has no Apple signature, so macOS blocks a program with this flag. The command of step 4 removes the flag. A
 file that you download with `curl` has no flag, and then `xattr` shows an error that you can ignore. `run.sh`
