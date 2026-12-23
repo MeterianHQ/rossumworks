@@ -21,10 +21,15 @@ Its main file is `factory.yaml`.
 - Thus a change of `.factory` on this branch has no effect on this issue. It applies only to the issues that start
   after the merge.
 - A change of `.factory` on the default branch also has no effect on this issue. The issue takes the new version
-  only with Start again.
+  only with Start again. There is one exception: when the definition of a blocked issue does not load, Continue uses
+  the current definition of the worker.
 - A pull request that changes `.factory` always needs the approval of the owner before the merge.
 - When `definitionCommit` starts with `local:`, the definition comes from a folder outside the repository. The
-  worker then does not use `.factory`.
+  worker then does not use `.factory`. This occurs in two cases:
+  - The owner started the worker with `--definition <folder>`.
+  - The owner started the worker with `--defaults`, and the default branch has no `.factory`. The worker then writes
+    its built-in definition to a folder, and uses this folder.
+- When the record has no `definitionCommit`, the issue uses the built-in definition of the worker.
 
 When a problem blocks this issue, first look for a correction outside `.factory`. For example, change the script
 or the `Makefile` that the build command calls. That change is on the branch, so the next build uses it.
@@ -69,12 +74,29 @@ Before you tell the owner to continue, do these steps:
   limit, the issue goes to the state in `then`, usually the block state.
 - **Continue** on a blocked issue keeps the work, and sets the counts to 0.
 - **Start again** is a button of the board and the label `factory:start-again`. It works only when the issue is in
-  the block state. It discards the worktree and the branch, and the issue takes the current definition.
+  the block state and no live conversation is open. It discards the worktree and the branch, and the issue takes the
+  current definition.
+- When GitHub already merged the pull request, Start again does not discard the work. It moves the issue to the
+  finish state.
 
+This conversation is open now, so Start again has no effect now. To start again, the owner must do these steps:
+
+1. Click Block on the board, or add the label `factory:block`. This ends the conversation, and moves the issue to the
+   block state.
+2. Wait until the board shows the issue in the block state.
+3. Click Start again on the board, or add the label `factory:start-again`.
+
+Do not tell the owner to type `/factory:continue` before Start again: it continues the work.
 Always tell the owner that Start again discards the work before you recommend it.
 
 ## When you are not sure
 
-The workflow of this issue can be different from the default workflow. To read its definition, run
-`git show <definitionCommit>:.factory/factory.yaml`. If you cannot find the answer, tell the owner that you do not
-know. Do not guess.
+The workflow of this issue can be different from the default workflow. Look at
+`definitionCommit` to find its definition:
+
+- **A commit:** run `git show <definitionCommit>:.factory/factory.yaml`.
+- **`local:<hash>`:** `git show` fails. Read the file `../definitions/<hash>/factory.yaml`, relative to the worktree.
+  Use the full hash of 64 characters. If your tools do not permit it, ask the owner to show you the file.
+- **No `definitionCommit`:** the definition is in the program of the worker, so you cannot read it. Ask the owner.
+
+If you cannot find the answer, tell the owner that you do not know. Do not guess.
