@@ -10,4 +10,9 @@ public record WebSettings(String address, int port, Optional<PasswordHash> passw
     public static final int DEFAULT_PORT = 8090;
     /** The port 0: the operating system gives a free port. */
     public static final int FREE_PORT = 0;
+
+    /** The same page on a port that the operating system gives. */
+    public WebSettings withFreePort() {
+        return new WebSettings(address, FREE_PORT, passwordHash);
+    }
 }

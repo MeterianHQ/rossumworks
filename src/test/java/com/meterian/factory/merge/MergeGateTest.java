@@ -133,7 +133,7 @@ class MergeGateTest {
                 record.reviewedHeadCommit(), record.failedForwardChecks(), record.failedForwardTree(),
                 record.live(), record.afterConversation(), record.definitionVersion(), record.approvedTree(),
                 record.handOver(), record.conflictEntry(), record.checkRunWait(), record.reviewsApprovedTree(),
-                record.earlierFindingsHash(), record.pausedEntry());
+                record.earlierFindingsHash(), record.pausedEntry(), record.feature());
 
         MergeDecision decision = MergeGate.decide(record, "a", false, false, MergeMode.RISK, checksOf(RecordStates.REVIEW_NAMES));
 

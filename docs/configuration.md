@@ -52,6 +52,31 @@ The definition:
 The worker never writes a secret. For the board, it writes only "password" or "no password". For
 `build.environment`, it writes only the names of the variables.
 
+### The options of a feature factory
+
+The command `run` has two options for a [feature factory](feature-factory.md). You give the two options together.
+
+| Option | Value |
+|---|---|
+| `--feature <issue>` | The number of the feature issue. |
+| `--feature-branch <branch>` | The name of the feature branch. |
+
+With these options, the worker changes the work folder, the gatekeeper folder, the live folder, and the port of the
+board. See [Folders, board, and limits](feature-factory.md#folders-board-and-limits).
+
+The printed configuration then has the lines `feature` and `feature-branch`. The source of each changed value is
+`--feature`. The line `target branch` of the definition shows the feature branch. For example, these are some lines:
+
+```
+  repository: octocat/hello-world (worker.yaml)
+  feature: #170 (--feature)
+  feature-branch: feature/container-isolation (--feature-branch)
+  work-directory: /home/user/.rossumworks/octocat-hello-world-feature-170 (--feature)
+  gatekeeper-directory: /home/user/.rossumworks/octocat-hello-world-feature-170/gatekeeper.git (--feature)
+  live-directory: /home/user/.rossumworks/octocat-hello-world-feature-170/live (--feature)
+  web: 127.0.0.1, a free port, password (--feature)
+```
+
 ### The limits
 
 | Key | Value | Default |

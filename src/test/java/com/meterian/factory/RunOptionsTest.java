@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.setup.WorkerFileFinder;
+import com.meterian.factory.state.FeatureTarget;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -54,6 +55,33 @@ class RunOptionsTest {
     }
 
     @Test
+    void readsTheFeatureInEachOrder() throws Main.StartupException {
+        Optional<FeatureTarget> expected = Optional.of(new FeatureTarget(170, "feature/isolation"));
+
+        assertThat(RunOptions.parse(new String[] {"run", "--feature", "170", "--feature-branch", "feature/isolation"})
+                .feature()).isEqualTo(expected);
+        assertThat(RunOptions.parse(new String[] {"run", "--feature-branch", "feature/isolation", "--defaults",
+                "--feature", "170"}).feature()).isEqualTo(expected);
+        assertThat(RunOptions.parse(new String[] {"run"}).feature()).isEmpty();
+    }
+
+    @Test
+    void refusesAWrongFeature() {
+        for (String[] arguments : List.of(new String[] {"run", "--feature", "170"},
+                new String[] {"run", "--feature-branch", "x"},
+                new String[] {"run", "--feature", "0", "--feature-branch", "x"},
+                new String[] {"run", "--feature", "-1", "--feature-branch", "x"},
+                new String[] {"run", "--feature", "abc", "--feature-branch", "x"},
+                new String[] {"run", "--feature", "99999999999", "--feature-branch", "x"},
+                new String[] {"run", "--feature", "170", "--feature", "170", "--feature-branch", "x"},
+                new String[] {"run", "--feature", "170", "--feature-branch", "x", "--feature-branch", "x"})) {
+            assertThatThrownBy(() -> RunOptions.parse(arguments))
+                    .isInstanceOf(Main.StartupException.class)
+                    .hasMessage(RunOptions.USAGE);
+        }
+    }
+
+    @Test
     void refusesTheOptionDefaultsWithTheOptionConfig() {
         for (String[] arguments : List.of(new String[] {"run", "--defaults", "--config", "worker.yaml"},
                 new String[] {"run", "--config", "worker.yaml", "--defaults"})) {
@@ -70,7 +98,8 @@ class RunOptionsTest {
     @Test
     void showsTheOptionDefaultsInTheUsage() {
         assertThat(RunOptions.USAGE)
-                .isEqualTo("Usage: rossumworks run [--config <file> | --defaults] [--definition <folder>]");
+                .isEqualTo("Usage: rossumworks run [--config <file> | --defaults] [--definition <folder>] "
+                        + "[--feature <issue> --feature-branch <branch>]");
     }
 
     @Test
