@@ -39,9 +39,17 @@ final class FinishAction implements Action {
 
     private IssueRecord closeSubIssueOnce(Issue issue, IssueRecord done) {
         if (done.notes().contains(CLOSED_NOTE)) {
-            return services.statusPublisher().publish(issue, done, done.withNewestNote(MERGED_ALREADY_NOTE));
+            return refuseMoreWorkOnAnOpenIssue(issue, done);
         }
         services.gitHub().closeIssue(done.issueNumber());
         return services.statusPublisher().publish(issue, done, done.withNewestNote(CLOSED_NOTE));
+    }
+
+    /** A poll with an outdated list runs this action again on a closed issue. No person opened that issue again. */
+    private IssueRecord refuseMoreWorkOnAnOpenIssue(Issue issue, IssueRecord done) {
+        if (services.gitHub().isClosed(done.issueNumber())) {
+            return done;
+        }
+        return services.statusPublisher().publish(issue, done, done.withNewestNote(MERGED_ALREADY_NOTE));
     }
 }

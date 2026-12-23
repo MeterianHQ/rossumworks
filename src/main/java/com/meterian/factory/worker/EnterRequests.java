@@ -6,6 +6,7 @@ import com.meterian.factory.github.Issue;
 import com.meterian.factory.github.RequestLabels;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.workflow.IssueWorkflow;
+import com.meterian.factory.workflow.PageRequests;
 
 /** The label factory:enter, and the enter or the refusal that removes it. */
 final class EnterRequests {
@@ -15,11 +16,13 @@ final class EnterRequests {
     private final GitHubClient gitHub;
     private final IssueWorkflow workflow;
     private final BoardUpdates board;
+    private final PageRequests pageRequests;
 
-    EnterRequests(GitHubClient gitHub, IssueWorkflow workflow, BoardUpdates board) {
+    EnterRequests(GitHubClient gitHub, IssueWorkflow workflow, BoardUpdates board, PageRequests pageRequests) {
         this.gitHub = gitHub;
         this.workflow = workflow;
         this.board = board;
+        this.pageRequests = pageRequests;
     }
 
     static boolean isRequested(Issue issue) {
@@ -33,15 +36,21 @@ final class EnterRequests {
     IssueRecord enter(IssueRecord record) {
         int issueNumber = record.issueNumber();
         IssueRecord entered = workflow.enter(record);
-        gitHub.removeLabel(issueNumber, ENTER_LABEL);
+        endRequest(issueNumber);
         return entered;
     }
 
     /** The issue opens no conversation. Without the label, this method sends no request to GitHub. */
     void refuseIfRequested(Issue issue) {
         if (isRequested(issue)) {
-            gitHub.removeLabel(issue.number(), ENTER_LABEL);
+            endRequest(issue.number());
             board.recordLabelRemoved(issue.number(), ENTER_LABEL);
         }
+    }
+
+    /** The place goes away with the label, so that a later Enter from the GitHub app opens no wrong place. */
+    private void endRequest(int issueNumber) {
+        gitHub.removeLabel(issueNumber, ENTER_LABEL);
+        pageRequests.takeEnterPlace(issueNumber);
     }
 }

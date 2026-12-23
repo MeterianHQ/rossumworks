@@ -1977,6 +1977,19 @@ class WorkerTest {
         assertThat(readRecord(ISSUE).orElseThrow().column()).isEqualTo("queued");
     }
 
+    @Test
+    void anEnterThatComesTooEarlyForgetsTheChosenPlace() {
+        writeAWaitForTheApprovalOnTheOtherIssue();
+        pageRequests.rememberEnterPlace(ISSUE, LivePlace.TERMINAL);
+        gitHub.addLabel(ISSUE, ENTER_LABEL);
+        Worker worker = createWorker(new FakeAgentRunner(), 1);
+
+        worker.pollOnce();
+
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(ENTER_LABEL);
+        assertThat(pageRequests.findEnterPlace(ISSUE)).isEmpty();
+    }
+
     /** Both issues run to the wait for the approval, one after the other, and the owner then blocks them. */
     private void blockTwoIssuesAfterTheirWork() throws InterruptedException {
         runToTheMergeApproval();

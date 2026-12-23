@@ -116,7 +116,7 @@ class FeatureFactoryTest {
 
     /** A worker with its own board. The factories share only GitHub. */
     private record Factory(Worker worker, BoardState board, FakeLiveSessions liveSessions,
-                           FactorySwitch factorySwitch) {
+                           FactorySwitch factorySwitch, PageRequests pageRequests) {
 
         private void pollAndFinishTheWork() throws InterruptedException {
             worker.pollOnce();
@@ -214,7 +214,7 @@ class FeatureFactoryTest {
                 new PhaseStopper(agent, buildRunner, layout, liveSessions), pageRequests, WORKER_LOGIN, executor,
                 liveSessions, Clock.systemUTC(), board, factorySwitch,
                 new CollectionSwitch(configuration.workDirectory()), lostIssues, CollectedEvents.discarded());
-        return new Factory(worker, board, liveSessions, factorySwitch);
+        return new Factory(worker, board, liveSessions, factorySwitch, pageRequests);
     }
 
     private void createCloneAndGatekeeper(FactoryConfiguration configuration) {
@@ -795,6 +795,21 @@ class FeatureFactoryTest {
         assertThatTheReopenedIssueStaysOpen();
     }
 
+    /** The poll reads the list of the issues before the close, and it checks the issue after the close. */
+    @Test
+    void aClosedSubIssueInAnOutdatedListGetsNoNoteAboutMoreWork() throws InterruptedException {
+        gitHub.removeLabel(OTHER_ISSUE, FACTORY_LABEL);
+        Factory featureFactory = createFeatureFactory(createAgentForOneIssue());
+        featureFactory.pollAndFinishTheWork();
+        assertThat(gitHub.isClosed(SUB_ISSUE)).isTrue();
+
+        gitHub.showInTheNextListOf(FACTORY_LABEL, SUB_ISSUE);
+        featureFactory.pollAndFinishTheWork();
+
+        assertThat(readRecord(SUB_ISSUE).orElseThrow().newestNote()).contains(CLOSED_NOTE);
+        assertThat(gitHub.closedByTheFactory()).containsExactly(SUB_ISSUE);
+    }
+
     private void assertThatTheReopenedIssueStaysOpen() {
         assertThat(gitHub.isClosed(SUB_ISSUE)).isFalse();
         assertThat(gitHub.closedByTheFactory()).containsExactly(SUB_ISSUE);
@@ -818,6 +833,34 @@ class FeatureFactoryTest {
         assertThat(gitHub.labelsOf(SUB_ISSUE)).doesNotContain(ENTER_LABEL);
         assertThat(featureFactory.board().snapshot().cards()).singleElement()
                 .satisfies(card -> assertThat(card.labels()).doesNotContain(ENTER_LABEL));
+        assertThat(featureFactory.liveSessions().isOpen(SUB_ISSUE)).isFalse();
+    }
+
+    @Test
+    void aRefusedEnterForgetsTheChosenPlace() throws InterruptedException {
+        startTheIssueInTheNormalFactory();
+        moveTheIssueIntoTheFeature();
+        Factory featureFactory = createFeatureFactory(new FakeAgentRunner());
+        featureFactory.pollAndFinishTheWork();
+
+        featureFactory.pageRequests().rememberEnterPlace(SUB_ISSUE, LivePlace.TERMINAL);
+        gitHub.addLabel(SUB_ISSUE, ENTER_LABEL);
+        featureFactory.pollAndFinishTheWork();
+
+        assertThat(gitHub.labelsOf(SUB_ISSUE)).doesNotContain(ENTER_LABEL);
+        assertThat(featureFactory.pageRequests().findEnterPlace(SUB_ISSUE)).isEmpty();
+    }
+
+    @Test
+    void theLabelEnterStaysWhileTheRecordHasNoNoteOfTheBlock() throws InterruptedException {
+        writeRecordOf(WORKER_LOGIN, createRecordWithoutAVersionThatLoads("implement"));
+        Factory featureFactory = createFactory(new FakeAgentRunner(),
+                createNormalConfiguration().forFeature(FEATURE), new DefinitionsWithoutAVersion());
+        gitHub.addLabel(SUB_ISSUE, ENTER_LABEL);
+
+        featureFactory.pollAndFinishTheWork();
+
+        assertThat(gitHub.labelsOf(SUB_ISSUE)).contains(ENTER_LABEL);
         assertThat(featureFactory.liveSessions().isOpen(SUB_ISSUE)).isFalse();
     }
 
