@@ -17,12 +17,15 @@ the factory also take these issues, set `only-assigned-issues: false`. See [Conf
 While the [collection is paused](web-page.md#pause-the-collection-of-new-issues), the worker takes no new issue and
 writes nothing about it.
 
+While a feature issue is open, only its [feature factory](feature-factory.md) takes its direct sub-issues.
+
 The factory needs no GitHub Project. An issue that is assigned to another person gets no work. See
 [More than one factory](multiple-factories.md).
 
 ## The labels
 
-The worker creates its labels in your repository at its first poll.
+The worker creates its labels in your repository at its first poll. A feature factory creates the label
+`factory:feature` at its start.
 
 | Label | What it tells the factory |
 |---|---|
@@ -31,6 +34,7 @@ The worker creates its labels in your repository at its first poll.
 | `factory:block` | Stop the running action at once, and move the issue to the [block state](glossary.md). |
 | `factory:enter` | Open the live mode on this issue. See [Live mode](live-mode.md). |
 | `factory:start-again` | Discard the earlier work of a blocked issue, and start the issue again from the beginning. |
+| `factory:feature` | This issue is a feature issue. No factory takes it. Its direct sub-issues are for a [feature factory](feature-factory.md). |
 | `human` | Do not touch this issue. See "The label `human`" below. |
 | `factory:is:<column>` | Only for display: the column of the issue on the board, for example `factory:is:in-review`. |
 
@@ -54,7 +58,8 @@ There are two ways to continue a blocked issue:
 - **Start again discards the work.** The worker resets the status comment, removes the worktree, resets the
   branch, and starts a new agent. The issue uses the current version of `.factory`. An open pull request stays
   open and gets the new commit. If GitHub merged the pull request, the issue moves to Done, so the change does
-  not run again.
+  not run again. For an issue that started for another target branch, delete its branch first. See
+  [A started issue with a new target branch](feature-factory.md#a-started-issue-with-a-new-target-branch).
 
 ## Who can add a label
 

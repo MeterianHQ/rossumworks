@@ -31,6 +31,9 @@ More than one person can run a factory on the same repository at the same time. 
 of their own account. The assignee of an issue decides which factory works on it. See
 [More than one factory](docs/multiple-factories.md).
 
+One person can also run several factories at the same time: a normal factory, and one factory for each large
+feature. See [A factory for one feature](#a-factory-for-one-feature).
+
 ### The Claude sessions
 
 The worker starts three types of `claude` session for an issue:
@@ -139,6 +142,18 @@ A quick factory can find an issue that another factory started with another defi
 issue. Push Continue on its card to continue with the current definition, and keep the work. If this machine has
 no worktree of the issue, the worker makes it from the pushed branch, and builds and reviews the change again.
 
+## A factory for one feature
+
+A large feature needs many issues, and these issues must not reach `main` one by one. A **feature factory** takes only
+the direct sub-issues of one feature issue, and merges them into one long-lived branch. It can run at the same time as
+your normal factory:
+
+```bash
+.factory/run.sh --feature 170 --feature-branch feature/container-isolation
+```
+
+Before you start it, upgrade all the factories of the repository. See [A factory for one feature](docs/feature-factory.md).
+
 ## Documents
 
 | Page | Read it when you want to |
@@ -153,6 +168,7 @@ no worktree of the issue, the worker makes it from the pushed branch, and builds
 | [The factory on macOS](docs/macos.md) | run the worker on a Mac, and open the live mode in Terminal or iTerm |
 | [A worker on a cloud VM](docs/cloud-worker.md) | run the worker on a Linux VM in the cloud, and use it from your computer |
 | [More than one factory](docs/multiple-factories.md) | run more than one factory on one repository |
+| [A factory for one feature](docs/feature-factory.md) | work on a large feature on its own branch |
 | [Events](docs/events.md) | watch the worker from a script or a monitoring agent |
 | [Factory definition](docs/factory-definition.md) | change the workflow, the prompts, the build, or the target branch of the merges |
 | [Legal considerations](docs/legal-considerations.md) | know the terms of Anthropic about the providers |

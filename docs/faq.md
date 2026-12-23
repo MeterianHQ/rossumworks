@@ -144,6 +144,7 @@ If you want a model for each step, send a pull request. We are happy to look at 
 ### When I add the label to an issue, can more than one factory start work on it?
 
 No. Only one factory works on an issue. The assignee of the issue decides which factory works on it.
+With a [feature factory](feature-factory.md#which-factory-takes-which-issue), the parent of the issue also decides it.
 
 - A factory takes an issue with the label `factory` that is assigned to the GitHub account of its token. By
   default, it does not touch a new issue without an assignee.

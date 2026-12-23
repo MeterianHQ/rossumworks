@@ -382,6 +382,7 @@ public final class FakeGitHubServer implements AutoCloseable {
         int number = pullRequest.number();
         ObjectNode json = toPullRequestJson(pullRequest).put("merged", gitHub.isMerged(number));
         ((ObjectNode) json.get("head")).put("sha", gitHub.pullRequestHead(number));
+        json.set("base", mapper.createObjectNode().put("ref", gitHub.pullRequestBase(number)));
         if (gitHub.findCommitTree(FakeGitHubClient.mergeCommitOf(number)).isPresent()) {
             json.put("merge_commit_sha", FakeGitHubClient.mergeCommitOf(number));
         } else {

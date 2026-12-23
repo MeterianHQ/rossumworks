@@ -16,6 +16,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -34,6 +35,7 @@ public final class HttpGitHubClient implements GitHubClient {
     private static final int PAGE_SIZE = 100;
     private static final String API_VERSION = "2022-11-28";
     private static final Pattern NEXT_LINK = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
+    private static final Pattern PARENT_ISSUE_URL = Pattern.compile("(/repos/[^/]+/[^/]+)/issues/(\\d+)$");
 
     /** A request that gets no answer in this time fails, so that a poll never waits without an end. */
     static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(60);
@@ -117,6 +119,29 @@ public final class HttpGitHubClient implements GitHubClient {
     @Override
     public boolean isClosed(int issueNumber) {
         return send("GET", repositoryPath + "/issues/" + issueNumber, null).path("state").asText().equals("closed");
+    }
+
+    @Override
+    public IssueKind findIssueKind(int number) {
+        String path = repositoryPath + "/issues/" + number;
+        HttpResponse<String> response = sendRaw("GET", path, null);
+        if (response.statusCode() == 404 || response.statusCode() == 410) {
+            return IssueKind.MISSING;
+        }
+        requireSuccess("GET", path, response);
+        JsonNode issue = parse(response.body());
+        if (issue.has("pull_request")) {
+            return IssueKind.PULL_REQUEST;
+        }
+        return issue.path("state").asText().equals("closed") ? IssueKind.CLOSED_ISSUE : IssueKind.OPEN_ISSUE;
+    }
+
+    @Override
+    public void closeIssue(int issueNumber) {
+        Map<String, String> change = new LinkedHashMap<>();
+        change.put("state", "closed");
+        change.put("state_reason", "completed");
+        send("PATCH", repositoryPath + "/issues/" + issueNumber, change);
     }
 
     @Override
@@ -243,6 +268,29 @@ public final class HttpGitHubClient implements GitHubClient {
     }
 
     @Override
+    public boolean createBranch(String branch, String commit) {
+        String path = repositoryPath + "/git/refs";
+        Map<String, String> reference = new LinkedHashMap<>();
+        reference.put("ref", "refs/heads/" + branch);
+        reference.put("sha", commit);
+        HttpResponse<String> response = sendRaw("POST", path, reference);
+        if (response.statusCode() == 422) {
+            return false;
+        }
+        requireSuccess("POST", path, response);
+        return true;
+    }
+
+    @Override
+    public String pullRequestBase(int pullRequestNumber) {
+        JsonNode base = send("GET", repositoryPath + "/pulls/" + pullRequestNumber, null).path("base").path("ref");
+        if (!base.isTextual() || base.asText().isBlank()) {
+            throw new GitHubException("GitHub sent the pull request #" + pullRequestNumber + " without a base branch.");
+        }
+        return base.asText();
+    }
+
+    @Override
     public boolean isMerged(int pullRequestNumber) {
         return send("GET", repositoryPath + "/pulls/" + pullRequestNumber, null).path("merged").asBoolean(false);
     }
@@ -334,7 +382,16 @@ public final class HttpGitHubClient implements GitHubClient {
             assignees.add(assignee.path("login").asText());
         }
         return new Issue(item.path("number").asInt(), item.path("title").asText(), item.path("body").asText(""),
-                labels, assignees);
+                labels, assignees, findParentNumber(item));
+    }
+
+    /** GitHub does not send the letter case of the configured repository name, so the comparison ignores it. */
+    private Optional<Integer> findParentNumber(JsonNode item) {
+        Matcher matcher = PARENT_ISSUE_URL.matcher(item.path("parent_issue_url").asText(""));
+        if (!matcher.find() || !matcher.group(1).equalsIgnoreCase(repositoryPath)) {
+            return Optional.empty();
+        }
+        return Optional.of(Integer.parseInt(matcher.group(2)));
     }
 
     private PullRequest toPullRequest(JsonNode item) {

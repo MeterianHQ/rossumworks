@@ -28,6 +28,8 @@ To set the password yourself:
    `The web page is at http://127.0.0.1:8090/`. An address that is not a loopback address also gives a warning
    about plain HTTP.
 
+A [feature factory](feature-factory.md) does not use the port of `worker.yaml`. It gets a free port at each start.
+
 `worker.yaml` holds only the hash, never the password. When the port is in use, the worker stops with the exit
 code 1.
 
@@ -51,6 +53,9 @@ Without a terminal, `create` needs the password in `FACTORY_WEB_PASSWORD`, or `-
 With a password, the board asks for it once on each device. A correct password gives a session cookie for 30
 days. The board, its cards, and its updates all need the login.
 
+Each [feature factory](feature-factory.md) has its own cookie name. So a login to its board does not end the login of
+the board of the normal factory.
+
 After 5 wrong passwords, the worker refuses all logins for 15 minutes, also with the correct password.
 
 ## What the board shows
@@ -66,8 +71,13 @@ The header shows the health of the worker:
   A phone shows no tooltip.
 - With an API key, the cost of today against the daily budget. See [Providers](providers.md).
 - The two controls: the [collection](glossary.md) of new issues, and the state of the factory.
+- In a [feature factory](feature-factory.md), the feature issue and the feature branch, next to the name of the
+  repository. The title of the browser tab also shows the number of the feature issue.
 
 When `.factory` of your default branch does not load, a warning line at the top of the board gives the reason.
+
+In a feature factory, the warning line can also tell that the feature issue is closed, or that it does not have the
+label `factory:feature`.
 
 ### The columns
 
@@ -248,6 +258,8 @@ A pause stays after a restart of the worker. The marker file is `<work folder>/c
 - The board uses plain HTTP. On the LAN, another device can read the password and the cookie.
 - A restart of the worker asks for the password again. It also removes the cards in Done.
 - The lock after 5 wrong passwords is for the whole worker, not for one device.
+- A browser sends the cookies of one address to all its ports. Two normal factories at one address, or two feature
+  factories with the same feature number, use the same cookie name, so a login to one board ends the login of the other.
 - If GitHub does not show a new label at the early poll, a button has its effect after one poll interval at most.
 - A browser opens about 6 connections to one address. With many tabs of the board in one browser, the board can
   stop its updates, and the page and the buttons can fail.

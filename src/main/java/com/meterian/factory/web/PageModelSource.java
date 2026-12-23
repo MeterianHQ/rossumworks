@@ -47,7 +47,7 @@ public final class PageModelSource {
     private final FactoryConfiguration configuration;
     private final DefinitionLookup definitions;
     private final IssueDefinitionFacts facts;
-    private final Supplier<Optional<String>> definitionWarning;
+    private final Supplier<Optional<String>> warning;
     private final IntSupplier usedSlots;
     private final IntSupplier runningWork;
     private final Clock clock;
@@ -57,7 +57,7 @@ public final class PageModelSource {
             LiveContextReader liveContexts, LiveSessions liveSessions, boolean liveModeAvailable,
             PageRequests pageRequests,
             WorkspaceLayout layout, FactoryConfiguration configuration, DefinitionLookup definitions,
-            Supplier<Optional<String>> definitionWarning, IntSupplier usedSlots, IntSupplier runningWork,
+            Supplier<Optional<String>> warning, IntSupplier usedSlots, IntSupplier runningWork,
             Clock clock) {
         this.board = board;
         this.factorySwitch = factorySwitch;
@@ -73,7 +73,7 @@ public final class PageModelSource {
         this.configuration = configuration;
         this.definitions = definitions;
         this.facts = new IssueDefinitionFacts(definitions);
-        this.definitionWarning = definitionWarning;
+        this.warning = warning;
         this.usedSlots = usedSlots;
         this.runningWork = runningWork;
         this.clock = clock;
@@ -92,9 +92,9 @@ public final class PageModelSource {
                 configuration.isolationMode(), configuration.limits().pollInterval(), usage.windows(),
                 guard.resumesAt(), guard.findBudgetStatus(), readContexts(snapshot), readContinueRequests(snapshot),
                 readRememberedLabels(snapshot), readEnterPlaces(snapshot), configuration.repository().fullName(),
-                viewerOnThisMachine, liveModeAvailable, definitionWarning.get(),
+                viewerOnThisMachine, liveModeAvailable, warning.get(),
                 FactoryState.find(factorySwitch.isStopRequested(), runningWork.getAsInt()),
-                collectionSwitch.isPaused(), readColumns());
+                collectionSwitch.isPaused(), readColumns(), configuration.feature());
     }
 
     private List<String> readColumns() {

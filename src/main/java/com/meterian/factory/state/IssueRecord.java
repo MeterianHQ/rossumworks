@@ -1,5 +1,6 @@
 package com.meterian.factory.state;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -30,6 +31,8 @@ import java.util.function.Consumer;
  *                            in its work folder; empty after an approved round, or when the issue text changed
  * @param pausedEntry true when a live conversation paused the started action of the previous state, so the return
  *                    with continue continues this entry and does not count it again
+ * @param feature     the work of the feature factory that started the issue; empty for a normal factory.
+ *                    The status comment then has no key for it, so an older version can read the comment
  */
 public record IssueRecord(
         int issueNumber,
@@ -67,7 +70,8 @@ public record IssueRecord(
         Optional<CheckRunWait> checkRunWait,
         Optional<String> reviewsApprovedTree,
         Optional<String> earlierFindingsHash,
-        boolean pausedEntry) {
+        boolean pausedEntry,
+        @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<FeatureTarget> feature) {
 
     private static final String QUEUED_COLUMN = "queued";
 
@@ -91,6 +95,7 @@ public record IssueRecord(
         checkRunWait = checkRunWait == null ? Optional.empty() : checkRunWait;
         reviewsApprovedTree = reviewsApprovedTree == null ? Optional.empty() : reviewsApprovedTree;
         earlierFindingsHash = earlierFindingsHash == null ? Optional.empty() : earlierFindingsHash;
+        feature = feature == null ? Optional.empty() : feature;
     }
 
     /** A new issue in the start state, whose action is always prepare. previous is the start state. */
@@ -100,7 +105,7 @@ public record IssueRecord(
                 Optional.empty(), false, List.of(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), List.of(), false, 0, List.of(), Optional.empty(), Optional.empty(), 0,
                 Optional.empty(), Optional.empty(), false, Optional.empty(), Optional.empty(), Optional.empty(),
-                false, Optional.empty(), Optional.empty(), Optional.empty(), false);
+                false, Optional.empty(), Optional.empty(), Optional.empty(), false, Optional.empty());
     }
 
     /** The count of the entries into the state, 0 when the issue did not enter it yet. */
@@ -384,6 +389,10 @@ public record IssueRecord(
         return copy(fields -> fields.handOver = Optional.empty());
     }
 
+    public IssueRecord withFeature(Optional<FeatureTarget> newFeature) {
+        return copy(fields -> fields.feature = newFeature);
+    }
+
     private IssueRecord copy(Consumer<Fields> change) {
         Fields fields = new Fields(this);
         change.accept(fields);
@@ -429,6 +438,7 @@ public record IssueRecord(
         private Optional<String> reviewsApprovedTree;
         private Optional<String> earlierFindingsHash;
         private boolean pausedEntry;
+        private Optional<FeatureTarget> feature;
 
         private Fields(IssueRecord record) {
             issueNumber = record.issueNumber;
@@ -467,6 +477,7 @@ public record IssueRecord(
             reviewsApprovedTree = record.reviewsApprovedTree;
             earlierFindingsHash = record.earlierFindingsHash;
             pausedEntry = record.pausedEntry;
+            feature = record.feature;
         }
 
         private IssueRecord toRecord() {
@@ -475,7 +486,8 @@ public record IssueRecord(
                     builtTreeHash, pullRequestNumber, statusCommentId, notes, agentSessionStarted,
                     failedReviewRounds, conflictedPaths, issueTextHash, reviewedHeadCommit, failedForwardChecks,
                     failedForwardTree, live, afterConversation, definitionVersion, approvedTree, handOver,
-                    conflictEntry, checkRunWait, reviewsApprovedTree, earlierFindingsHash, pausedEntry);
+                    conflictEntry, checkRunWait, reviewsApprovedTree, earlierFindingsHash, pausedEntry,
+                    feature);
         }
     }
 }
