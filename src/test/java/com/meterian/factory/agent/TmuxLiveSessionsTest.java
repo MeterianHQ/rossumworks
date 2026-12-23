@@ -70,6 +70,14 @@ class TmuxLiveSessionsTest {
     }
 
     @Test
+    void openAnswersTheTrustPromptOfAnOlderClaudeCode() throws Exception {
+        String link = sessionsFor(Map.of("FAKE_CLAUDE_LIVE_TRUSTED_OBJECT", "folder"), System.getenv(), SUCCESS_TIMEOUT)
+                .open(ISSUE_NUMBER, UUID.randomUUID(), worktree, TestTools.ALLOWED_TOOLS);
+
+        assertThat(link).isEqualTo(FAKE_LINK);
+    }
+
+    @Test
     void openResumesTheSameSessionWithTheFactoryFiles() throws Exception {
         UUID sessionId = UUID.randomUUID();
 

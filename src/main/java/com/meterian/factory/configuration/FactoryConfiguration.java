@@ -1,5 +1,6 @@
 package com.meterian.factory.configuration;
 
+import com.meterian.factory.process.OperatingSystem;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -19,7 +20,8 @@ public record FactoryConfiguration(
         List<String> terminalCommand,
         boolean onlyAssignedIssues) {
 
-    public static final List<String> DEFAULT_TERMINAL_COMMAND = List.of("gnome-terminal", "--");
+    public static final List<String> DEFAULT_TERMINAL_COMMAND =
+            DefaultTerminalCommand.findFor(OperatingSystem.detect());
     public static final boolean DEFAULT_ONLY_ASSIGNED_ISSUES = true;
 
     private static final String CLONE_FOLDER = "repository";
