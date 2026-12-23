@@ -221,8 +221,8 @@ When an issue starts for one target branch and then moves, the new factory block
 > `factory/issue-<n>` on GitHub, and then add the label `factory:start-again`.
 
 The button Continue gives the same block. The label `factory:enter` opens no conversation: the worker removes the label.
-When no version of `.factory` loads and the issue does not have this note yet, the worker cannot write the note. The
-label `factory:enter` then stays until a version loads.
+When no version of `.factory` loads, the worker cannot write this note. If the newest note of the issue is not this
+note, the label `factory:enter` stays until a version loads.
 While the branch `factory/issue-<n>` exists on GitHub, the worker also refuses Start again. It removes the label
 `factory:start-again`, and the issue stays in Blocked with this note. Delete the branch, and then add the label again.
 
