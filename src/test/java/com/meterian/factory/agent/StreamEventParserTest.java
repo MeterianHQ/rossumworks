@@ -47,6 +47,25 @@ class StreamEventParserTest {
     }
 
     @Test
+    void readsTheVersionOfClaude() {
+        assertThat(reportOfSessionWithInitFields(",\"claude_code_version\":\"2.1.277\"").claudeVersion())
+                .contains(new ClaudeVersion(2, 1, 277));
+    }
+
+    @Test
+    void aSessionWithoutAReadableVersionHasNoVersion() {
+        assertThat(reportOfSessionWithInitFields("").claudeVersion()).isEmpty();
+        assertThat(reportOfSessionWithInitFields(",\"claude_code_version\":\"new\"").claudeVersion()).isEmpty();
+    }
+
+    private static SessionReport reportOfSessionWithInitFields(String initFields) {
+        StreamEventParser parser = new StreamEventParser(Clock.systemUTC());
+        parser.accept("{\"type\":\"system\",\"subtype\":\"init\",\"apiKeySource\":\"none\"" + initFields + "}");
+        parser.accept("{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"ok\"}");
+        return parser.report();
+    }
+
+    @Test
     void aSessionWithoutResultHasNoCost() {
         StreamEventParser parser = new StreamEventParser(Clock.systemUTC());
 

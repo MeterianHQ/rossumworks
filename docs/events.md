@@ -50,9 +50,10 @@ More about some fields:
   an exception. An action that waits, for example for the usage limit, writes no line.
 - **`action-end`, `duration_s`:** the time of the last run of the action, in seconds. An action that waits for
   you, for example an approval, runs at each poll, so its `duration_s` is near 0. It is not the time of the wait.
-- **`cost`, `cost_usd`:** the cost of one phase. `claude` reports the total cost of the session, also for its earlier
-  phases. The worker writes this total in `session_total_usd`, and the difference from the earlier total in
-  `cost_usd`. A phase that ends without a result writes no line. When the session continues, the next line can
+- **`cost`, `cost_usd`:** the cost of one phase. From version 2.1.277, `claude` reports the total cost of the session,
+  also for its earlier phases. The worker writes this total in `session_total_usd`, and the difference from the
+  earlier total in `cost_usd`. An older version reports only the cost of the phase. Then the line has no
+  `session_total_usd`. A phase that ends without a result writes no line. When the session continues, the next line can
   include the cost of that phase.
 - **`cost`, `paid`:** `true` with an API key. It is `false` with the subscription: then the cost is an estimate at the
   prices of the API, and you do not pay it.

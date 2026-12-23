@@ -2,6 +2,7 @@ package com.meterian.factory.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.meterian.factory.agent.ClaudeVersion;
 import com.meterian.factory.agent.PhaseRequest;
 import com.meterian.factory.agent.SessionReport;
 import com.meterian.factory.events.EventsFile;
@@ -22,6 +23,8 @@ import org.junit.jupiter.api.io.TempDir;
 class CostRecorderTest {
 
     private static final UUID SESSION = new UUID(0, 1);
+    private static final ClaudeVersion NEW_VERSION = new ClaudeVersion(2, 1, 277);
+    private static final ClaudeVersion OLD_VERSION = new ClaudeVersion(2, 1, 276);
 
     @TempDir
     Path directory;
@@ -39,15 +42,20 @@ class CostRecorderTest {
         return new CostRecorder(budget, events.workerEvents(), true, earlierTotals);
     }
 
-    private static void record(CostRecorder recorder, UUID sessionId, Optional<BigDecimal> sessionTotal) {
+    private static void record(CostRecorder recorder, UUID sessionId, Optional<BigDecimal> reportedCost,
+                               Optional<ClaudeVersion> version) {
         PhaseRequest request = new PhaseRequest(7, ActionType.CODING, sessionId, false, Path.of("."), "Fix it",
                 List.of());
         recorder.recordSession(request, new SessionReport(true, "ok", Optional.empty(), Optional.empty(), List.of(),
-                false, sessionTotal));
+                false, reportedCost, version));
     }
 
     private static void record(CostRecorder recorder, UUID sessionId, String sessionTotal) {
-        record(recorder, sessionId, Optional.of(new BigDecimal(sessionTotal)));
+        record(recorder, sessionId, Optional.of(new BigDecimal(sessionTotal)), Optional.of(NEW_VERSION));
+    }
+
+    private static void recordWithVersion(CostRecorder recorder, Optional<ClaudeVersion> version, String cost) {
+        record(recorder, SESSION, Optional.of(new BigDecimal(cost)), version);
     }
 
     private List<String> writtenCosts() {
@@ -81,8 +89,42 @@ class CostRecorderTest {
     }
 
     @Test
+    void eachCostOfAnOldVersionCountsInFull() {
+        CostRecorder recorder = createRecorder(Map.of());
+
+        recordWithVersion(recorder, Optional.of(OLD_VERSION), "1.00");
+        recordWithVersion(recorder, Optional.of(OLD_VERSION), "1.50");
+
+        assertThat(writtenCosts()).containsExactly("1.0", "1.5");
+        assertThat(recorder.findBudgetStatus().orElseThrow().costToday()).isEqualByComparingTo("2.50");
+        assertThat(events.ofType("cost")).noneMatch(line -> line.has("session_total_usd"));
+    }
+
+    @Test
+    void eachCostOfAnUnknownVersionCountsInFull() {
+        CostRecorder recorder = createRecorder(Map.of());
+
+        recordWithVersion(recorder, Optional.empty(), "1.00");
+        recordWithVersion(recorder, Optional.empty(), "1.50");
+
+        assertThat(writtenCosts()).containsExactly("1.0", "1.5");
+    }
+
+    /** After the upgrade, claude starts the total of the session from zero. */
+    @Test
+    void theFirstTotalAfterAnUpgradeOfClaudeCountsInFull() {
+        CostRecorder recorder = createRecorder(Map.of());
+
+        recordWithVersion(recorder, Optional.of(OLD_VERSION), "1.00");
+        recordWithVersion(recorder, Optional.of(NEW_VERSION), "1.25");
+        recordWithVersion(recorder, Optional.of(NEW_VERSION), "1.50");
+
+        assertThat(writtenCosts()).containsExactly("1.0", "1.25", "0.25");
+    }
+
+    @Test
     void aSessionWithoutACostWritesNoCostEvent() {
-        record(createRecorder(Map.of()), SESSION, Optional.empty());
+        record(createRecorder(Map.of()), SESSION, Optional.empty(), Optional.of(NEW_VERSION));
 
         assertThat(writtenCosts()).isEmpty();
     }

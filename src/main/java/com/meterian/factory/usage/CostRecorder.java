@@ -1,5 +1,6 @@
 package com.meterian.factory.usage;
 
+import com.meterian.factory.agent.ClaudeVersion;
 import com.meterian.factory.agent.PhaseRequest;
 import com.meterian.factory.agent.SessionReport;
 import com.meterian.factory.events.WorkerEvents;
@@ -12,7 +13,8 @@ import java.util.UUID;
 
 /**
  * Writes the cost of each phase to events.jsonl, and gives the phase to the guard of the provider. A resumed session
- * reports the total cost of all its phases, so the cost of one phase is the difference from the earlier total.
+ * reports the total cost of all its phases, so the cost of one phase is the difference from the earlier total. An old
+ * version of claude reports only the cost of the phase, so this cost counts in full.
  */
 public final class CostRecorder implements PhaseGuard {
 
@@ -34,15 +36,29 @@ public final class CostRecorder implements PhaseGuard {
 
     @Override
     public void recordSession(PhaseRequest request, SessionReport report) {
-        Optional<BigDecimal> phaseCost = report.costUsd().map(total -> writePhaseCost(request, total));
+        Optional<BigDecimal> phaseCost = report.costUsd()
+                .map(reportedCost -> writeCost(request, report, reportedCost));
         guard.recordSession(request, report.withCost(phaseCost));
     }
 
-    private BigDecimal writePhaseCost(PhaseRequest request, BigDecimal sessionTotal) {
-        BigDecimal phaseCost = replaceSessionTotal(request.sessionId(), sessionTotal);
+    private BigDecimal writeCost(PhaseRequest request, SessionReport report, BigDecimal reportedCost) {
+        if (reportsSessionTotal(report)) {
+            BigDecimal phaseCost = replaceSessionTotal(request.sessionId(), reportedCost);
+            writeCostEvent(request, phaseCost, Optional.of(reportedCost));
+            return phaseCost;
+        }
+        writeCostEvent(request, reportedCost, Optional.empty());
+        return reportedCost;
+    }
+
+    /** Without a known version, the reported cost counts in full: a cost that is too high is the safe error. */
+    private static boolean reportsSessionTotal(SessionReport report) {
+        return report.claudeVersion().map(ClaudeVersion::reportsSessionTotal).orElse(false);
+    }
+
+    private void writeCostEvent(PhaseRequest request, BigDecimal phaseCost, Optional<BigDecimal> sessionTotal) {
         events.writeCost(request.issueNumber(), request.action().yamlName(), phaseCost, request.sessionId(),
                 sessionTotal, paid);
-        return phaseCost;
     }
 
     /** A total below the earlier total means that claude started to count again from zero. */

@@ -39,7 +39,7 @@ class BudgetTrackerTest {
 
     private static SessionReport reportWithCost(String cost) {
         return new SessionReport(true, "ok", Optional.of("ANTHROPIC_API_KEY"), Optional.empty(), List.of(), false,
-                Optional.of(new BigDecimal(cost)));
+                Optional.of(new BigDecimal(cost)), Optional.empty());
     }
 
     @Test
@@ -79,7 +79,7 @@ class BudgetTrackerTest {
     void readsTheCostOfTodayAfterARestart() throws Exception {
         EventsFile eventsFile = new EventsFile(directory.resolve(EventsFile.FILE_NAME));
         new WorkerEvents(eventsFile, clock).writeCost(7, "coding", new BigDecimal("10"), UUID.randomUUID(),
-                new BigDecimal("10"), true);
+                Optional.of(new BigDecimal("10")), true);
 
         BudgetTracker restarted = new BudgetTracker(new BigDecimal("10"), createCostEvents(), clock);
 

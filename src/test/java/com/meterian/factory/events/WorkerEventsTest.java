@@ -120,11 +120,20 @@ class WorkerEventsTest {
 
     @Test
     void writesTheCostOfASession() {
-        events.writeCost(7, "coding", new BigDecimal("0.25"), new UUID(0, 1), new BigDecimal("1.50"), true);
+        events.writeCost(7, "coding", new BigDecimal("0.25"), new UUID(0, 1),
+                Optional.of(new BigDecimal("1.50")), true);
 
         assertThat(collected.lines()).containsExactly(
                 "{\"time\":\"2026-11-22T17:20:05Z\",\"type\":\"cost\",\"issue\":7,\"action\":\"coding\","
                         + "\"cost_usd\":0.25,\"session\":\"00000000-0000-0000-0000-000000000001\","
                         + "\"session_total_usd\":1.50,\"paid\":true}");
+    }
+
+    @Test
+    void aCostWithoutASessionTotalHasNoFieldForIt() {
+        events.writeCost(7, "coding", new BigDecimal("0.25"), new UUID(0, 1), Optional.empty(), true);
+
+        assertThat(collected.ofType("cost")).singleElement()
+                .satisfies(line -> assertThat(line.has("session_total_usd")).isFalse());
     }
 }

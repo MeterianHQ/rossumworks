@@ -115,16 +115,16 @@ public final class WorkerEvents {
      * The daily budget of API key mode adds up the paid lines.
      *
      * @param costUsd         the cost of one phase in US dollars
-     * @param sessionTotalUsd the cost of all the phases of the session, as claude reports it
+     * @param sessionTotalUsd the cost of all the phases of the session, empty when claude reports only the phase
      * @param paid            false for an estimate of the subscription
      */
     public void writeCost(int issueNumber, String action, BigDecimal costUsd, UUID sessionId,
-                          BigDecimal sessionTotalUsd, boolean paid) {
+                          Optional<BigDecimal> sessionTotalUsd, boolean paid) {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("action", action);
         fields.put("cost_usd", costUsd);
         fields.put("session", sessionId.toString());
-        fields.put("session_total_usd", sessionTotalUsd);
+        sessionTotalUsd.ifPresent(total -> fields.put("session_total_usd", total));
         fields.put("paid", paid);
         write("cost", Optional.of(issueNumber), fields);
     }

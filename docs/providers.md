@@ -64,6 +64,10 @@ When you change the provider back to `subscription`, the worker deletes the fold
 
 - After each phase of a session, the worker adds the cost of the phase to the cost of today. It writes the cost to
   `events.jsonl` as a line of the type `cost`. See [Events](events.md).
+- The first version of `claude` that reports the total cost of the session is 2.1.277. With this version or a later
+  version, the worker counts only the difference from the earlier total. An older version reports the cost of each
+  phase, so the worker counts each reported cost in full. When the worker cannot read the version, it also counts
+  each reported cost in full. Then the cost of today can be too high, but not too low.
 - With the subscription, the worker also writes these lines, but only as estimates. The budget does not include them.
 - When the cost of today reaches the budget, no new agent, review, or risk check starts until midnight. The time
   zone is the time zone of the machine. A session that runs continues to its end. Thus the cost of a day can go

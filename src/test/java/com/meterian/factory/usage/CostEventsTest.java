@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,7 +42,7 @@ class CostEventsTest {
 
     private void writeCost(String cost, String sessionTotal, boolean paid) {
         new WorkerEvents(new EventsFile(file), clock).writeCost(7, "coding", new BigDecimal(cost), SESSION,
-                new BigDecimal(sessionTotal), paid);
+                Optional.of(new BigDecimal(sessionTotal)), paid);
     }
 
     private void writePaidCost(String cost) {
