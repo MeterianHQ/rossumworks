@@ -865,6 +865,34 @@ class FeatureFactoryTest {
     }
 
     @Test
+    void theWaitingEnterIsRefusedWhenAVersionLoads() throws InterruptedException {
+        writeRecordOf(WORKER_LOGIN, createRecordWithoutAVersionThatLoads("implement"));
+        gitHub.addLabel(SUB_ISSUE, ENTER_LABEL);
+        createFactory(new FakeAgentRunner(), createNormalConfiguration().forFeature(FEATURE),
+                new DefinitionsWithoutAVersion()).pollAndFinishTheWork();
+        assertThat(gitHub.labelsOf(SUB_ISSUE)).contains(ENTER_LABEL);
+
+        createFeatureFactory(new FakeAgentRunner()).pollAndFinishTheWork();
+
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE);
+        assertThat(gitHub.labelsOf(SUB_ISSUE)).doesNotContain(ENTER_LABEL);
+    }
+
+    @Test
+    void anEnterOnARecordWithTheNoteOfTheBlockIsRefusedWithoutAVersion() throws InterruptedException {
+        startTheIssueInTheNormalFactory();
+        moveTheIssueIntoTheFeature();
+        createFeatureFactory(new FakeAgentRunner()).pollAndFinishTheWork();
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE);
+
+        gitHub.addLabel(SUB_ISSUE, ENTER_LABEL);
+        createFactory(new FakeAgentRunner(), createNormalConfiguration().forFeature(FEATURE),
+                new DefinitionsWithoutAVersion()).pollAndFinishTheWork();
+
+        assertThat(gitHub.labelsOf(SUB_ISSUE)).doesNotContain(ENTER_LABEL);
+    }
+
+    @Test
     void startAgainWaitsForTheDeletionOfTheOldBranch() throws InterruptedException {
         startTheIssueInTheNormalFactory();
         moveTheIssueIntoTheFeature();
