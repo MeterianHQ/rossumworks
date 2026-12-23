@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,6 +28,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** An in-memory GitHub for the workflow tests. All methods are thread safe. */
 public final class FakeGitHubClient implements GitHubClient {
@@ -87,6 +89,7 @@ public final class FakeGitHubClient implements GitHubClient {
     private RuntimeException nextRemoveLabelFailure;
     private boolean failsTheNextIssueList;
     private final Set<String> labelsWithAFailingList = new HashSet<>();
+    private final Map<String, Issue> outdatedIssueByLabel = new HashMap<>();
     private boolean failsTheNextPullRequestBodyEdit;
     private Runnable pullRequestBodyEditAction = () -> { };
     private Runnable squashMergeAction = () -> { };
@@ -390,6 +393,18 @@ public final class FakeGitHubClient implements GitHubClient {
         labelsWithAFailingList.add(label);
     }
 
+    /**
+     * The next openIssuesWithLabel of this label also gives this issue with the label, also when the issue is closed.
+     * GitHub gives such a list when the poll reads it before the end of the work.
+     */
+    public synchronized void showInTheNextListOf(String label, int issueNumber) {
+        Issue issue = issue(issueNumber);
+        Set<String> outdatedLabels = new HashSet<>(issue.labels());
+        outdatedLabels.add(label);
+        outdatedIssueByLabel.put(label, new Issue(issue.number(), issue.title(), issue.body(),
+                Set.copyOf(outdatedLabels), issue.assignees(), issue.parentNumber()));
+    }
+
     /** The comments of the issue throw an IllegalStateException, as an unexpected defect does. */
     public synchronized void failTheCommentsOf(int issueNumber) {
         issuesWithFailingComments.add(issueNumber);
@@ -409,8 +424,10 @@ public final class FakeGitHubClient implements GitHubClient {
         if (labelsWithAFailingList.remove(label)) {
             throw new GitHubException("GitHub answered 502 for GET /issues?labels=" + label);
         }
-        return issues.keySet().stream().filter(number -> !closedIssues.contains(number))
-                .filter(number -> labels.get(number).contains(label)).map(this::issue).toList();
+        Stream<Issue> outdatedIssues = Stream.ofNullable(outdatedIssueByLabel.remove(label));
+        Stream<Issue> openIssues = issues.keySet().stream().filter(number -> !closedIssues.contains(number))
+                .filter(number -> labels.get(number).contains(label)).map(this::issue);
+        return Stream.concat(openIssues, outdatedIssues).toList();
     }
 
     @Override

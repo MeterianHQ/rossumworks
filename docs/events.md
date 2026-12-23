@@ -37,7 +37,7 @@ The other fields depend on the type:
 | `pr` | The factory opens or merges a pull request. | `event` (`opened`, `merged`), `url`, `commit` (for `merged`, when the worker knows it) |
 | `blocked` | An issue goes to the [block state](glossary.md). | `reason` |
 | `question` | The agent asks you a question. | `first_line` |
-| `cost` | A session ends with a cost. Only with an API key. | `cost_usd` |
+| `cost` | A phase of a `claude` session ends with a cost. | `action`, `cost_usd`, `session`, `session_total_usd`, `paid` |
 | `wait` | The worker waits for a limit. | `reason` (`github rate limit`, `usage limit`, `daily budget`), `until` (UTC) |
 
 More about some fields:
@@ -50,6 +50,13 @@ More about some fields:
   an exception. An action that waits, for example for the usage limit, writes no line.
 - **`action-end`, `duration_s`:** the time of the last run of the action, in seconds. An action that waits for
   you, for example an approval, runs at each poll, so its `duration_s` is near 0. It is not the time of the wait.
+- **`cost`, `cost_usd`:** the cost of one phase. From version 2.1.277, `claude` reports the total cost of the session,
+  also for its earlier phases. The worker writes this total in `session_total_usd`, and the difference from the
+  earlier total in `cost_usd`. An older version reports only the cost of the phase. Then the line has no
+  `session_total_usd`. A phase that ends without a result writes no line. When the session continues, the next line can
+  include the cost of that phase.
+- **`cost`, `paid`:** `true` with an API key. It is `false` with the subscription: then the cost is an estimate at the
+  prices of the API, and you do not pay it.
 - **`blocked` and `question`:** the field has only the first line of the note or of the question.
 - **`worker`:** each `stop` line follows a `start` line. A worker that stops before its first poll writes no line.
   At the stop, the worker waits for the issues in work until a timeout. An issue that does not end in the timeout
@@ -64,6 +71,35 @@ More about some fields:
 | `reviews` | `reviews`: one object for each review, for example `{"correctness": {"verdict": "approve", "findings": 0}}` |
 | `risk` | `risk`, `small`, `reasons` (the first reason only) |
 | `merge-gate` | `reason`, for the events `needs-approval` and `factory-changed`. See [Factory definition](factory-definition.md). |
+
+## The statistics
+
+The command `stats` adds up the log events, and prints the time and the cost of each action of each issue:
+
+```
+rossumworks stats [--config <file> | --defaults]
+```
+
+With the jar, write `java -jar rossumworks-<version>.jar` in place of `rossumworks`. The command finds the work folder in the
+same way as `run`. It needs no token and no network, and you can use it while the worker runs. An example:
+
+```
+Issue   Action        Runs         Time       Cost        Elapsed
+#8      coding           2       6m 55s      $1.50              -
+#8      build            1          37s          -              -
+#8      total            3       7m 32s      $1.50     1h 00m 00s
+All     total            3       7m 32s      $1.50              -
+```
+
+- **Time** is the sum of `duration_s`. The actions `conversation` and `approval` wait for you, so the table does not
+  show them.
+- **Cost** is the sum of `cost_usd`. With the subscription, it is an estimate. The table adds the paid costs and the
+  estimates together.
+- **Elapsed** is the time from the first to the last log event of the issue. It includes the time that the issue
+  waits for you.
+- The table does not show the cost of a live conversation separately. The cost of the next `coding` phase can
+  include it.
+- An earlier version of the factory wrote no action in a `cost` line. The table shows this cost as `unknown`.
 
 ## Examples
 

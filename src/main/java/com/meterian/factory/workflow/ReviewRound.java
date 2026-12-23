@@ -13,6 +13,7 @@ import com.meterian.factory.prompt.ReviewResultReader;
 import com.meterian.factory.prompt.ReviewScope;
 import com.meterian.factory.reviews.RecordedReview;
 import com.meterian.factory.reviews.ReviewResultsStore;
+import com.meterian.factory.state.ActionType;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.Verdict;
 import java.nio.file.Path;
@@ -140,7 +141,7 @@ final class ReviewRound {
             throws AgentException, CredentialMismatchException {
         new FactoryFolder(worktree).deleteReviewResult(reviewName);
         String prompt = prompts.review(reviewName, issue, scope);
-        return phaseRunner.runInNewSession(issue.number(), worktree, prompt, allowedTools);
+        return phaseRunner.runInNewSession(issue.number(), ActionType.REVIEWS, worktree, prompt, allowedTools);
     }
 
     private static Verdict judge(ReviewResult result, String treeHash) {

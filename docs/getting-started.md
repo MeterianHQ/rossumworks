@@ -58,6 +58,8 @@ for example `rossumworks-$VERSION-linux-x64`. To use a native program, do these 
 4. On a Mac, run `xattr -d com.apple.quarantine <program>`. See the note below.
 5. Run `./<program> self-check`.
 
+For all the steps and settings of a Mac, see [The factory on macOS](macos.md).
+
 **The quarantine flag on macOS.** A browser puts the quarantine flag on each file that it downloads. The program
 has no Apple signature, so macOS blocks a program with this flag. The command of step 4 removes the flag. A
 file that you download with `curl` has no flag, and then `xattr` shows an error that you can ignore. `run.sh`
@@ -138,7 +140,7 @@ A parameter gives the answer to a question, so `create` does not ask it:
 | `--work-directory <path>` | The work folder. | `~/.rossumworks/<owner>-<name>` |
 | `--web <address:port>` | The address of the board. `create` then asks for the password two times, and writes only its hash. Push Enter at the first question for no password. | `127.0.0.1:8090` |
 | `--no-web` | No board. | |
-| `--terminal-command "<command>"` | The terminal command of the live mode. See [Live mode](live-mode.md). | `gnome-terminal --` when it is installed. Else, no command. |
+| `--terminal-command "<command>"` | The terminal command of the live mode. See [Live mode](live-mode.md). | `gnome-terminal --` when it is installed. Else, no command in the file, and the worker uses the default of the system. |
 | `--build-command "<command>"` | The build command of `.factory`. | `./mvnw verify` with `mvnw`, `./gradlew build` with `gradlew`, `mvn -B verify` with `pom.xml`, `npm test` with `package.json`. The first file in this order gives the default. Else, no default. |
 | `--provider <name>` | `subscription` or `anthropic-api-key`. See [Providers](providers.md). | `subscription` |
 | `--daily-budget-usd <amount>` | The daily budget in US dollars, from 0.01 to 1000000. Only for `anthropic-api-key`. | No default |

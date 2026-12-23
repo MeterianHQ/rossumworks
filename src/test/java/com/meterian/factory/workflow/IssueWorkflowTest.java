@@ -3315,7 +3315,7 @@ class IssueWorkflowTest {
     }
 
     @Test
-    void anEnterBeforeTheFirstCodingActionKeepsTheChosenPlace() throws CredentialMismatchException {
+    void anEnterBeforeTheFirstCodingActionDoesNotTakeTheChosenPlace() throws CredentialMismatchException {
         IssueWorkflow workflow = createWorkflow("true");
         IssueRecord inImplement = workflow.advance(queuedRecord());
         pageRequests.rememberEnterPlace(ISSUE, LivePlace.TERMINAL);

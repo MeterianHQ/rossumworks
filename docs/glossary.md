@@ -29,6 +29,7 @@ When a new document needs a new term, add the term to this page first.
 | enter state | The state where an issue goes when you open the live mode. In the default workflow, it is `live`. The error messages call it the enter target. |
 | event | The result of an action, for example `passed` or `failed`. The workflow uses the event to select the next state. |
 | factory | All the parts together: the worker, the board, the gatekeeper, the definition, and the `claude` sessions. |
+| factory skill | The skill `/factory:how-the-factory-works` that tells the agent the rules of the factory in a live conversation. See [Live mode](live-mode.md#the-factory-skill). |
 | feature branch | The long-lived branch that receives the changes of one feature. See [A factory for one feature](feature-factory.md). |
 | feature factory | A factory that works only on the sub-issues of one feature issue. See [A factory for one feature](feature-factory.md). |
 | feature issue | The GitHub issue that is the parent of the sub-issues of one feature. It has the label `factory:feature`. |
@@ -47,6 +48,7 @@ When a new document needs a new term, add the term to this page first.
 | normal target branch | The branch in `merge.target-branch` of the definition, for example `main`. |
 | note | A short text that the worker writes in the status comment. The card shows the newest note. |
 | paused entry | An entry into a state whose action started, and that a question of the agent or an Enter stops for a live conversation. The return with `continue` continues it, so the limit of the state does not count it again. See [Factory definition](factory-definition.md), section 8. |
+| phase | One run of `claude` in a session. The agent uses one session for all its phases. Each review and each risk check has its own session with one phase. |
 | previous | The last state with an action that does not wait for you. See [Factory definition](factory-definition.md). |
 | provider | The source of the access to Claude for the `claude` sessions, and of the payment: your Claude subscription, or an Anthropic API key. See [Providers](providers.md). |
 | quarantine flag | The mark `com.apple.quarantine` that a browser puts on a downloaded file on macOS. macOS blocks a program with this mark and no Apple signature. `xattr -d com.apple.quarantine <program>` removes the mark. See [Getting started](getting-started.md). |
@@ -63,6 +65,7 @@ When a new document needs a new term, add the term to this page first.
 | slot | A place for one card in work. A card in Queued, a card in Done, and a blocked card hold no slot. `limits.parallel-issues` gives the number of slots. See [Configuration](configuration.md). |
 | start state | The first state of the workflow. In the default workflow, it is `prepare`. |
 | state | One step of the workflow. An issue is always in one state. |
+| statistics | The time and the cost of each action of each issue. The command `stats` prints them. See [Events](events.md#the-statistics). |
 | status comment | The comment that the worker writes on each issue. It holds the state of the issue in the workflow. |
 | takeover | The moment when the factory of a new assignee starts its work on an issue. See [More than one factory](multiple-factories.md). |
 | target branch | The branch that the pull requests of the factory merge into: `merge.target-branch` in `.factory/factory.yaml`. In a feature factory, it is the feature branch. |

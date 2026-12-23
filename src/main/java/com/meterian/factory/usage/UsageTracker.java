@@ -1,5 +1,6 @@
 package com.meterian.factory.usage;
 
+import com.meterian.factory.agent.PhaseRequest;
 import com.meterian.factory.agent.SessionReport;
 import com.meterian.factory.agent.UsageWindow;
 import java.time.Clock;
@@ -33,7 +34,7 @@ public final class UsageTracker implements PhaseGuard {
     }
 
     @Override
-    public void recordSession(int issueNumber, SessionReport report) {
+    public void recordSession(PhaseRequest request, SessionReport report) {
         record(report.usageWindows());
     }
 

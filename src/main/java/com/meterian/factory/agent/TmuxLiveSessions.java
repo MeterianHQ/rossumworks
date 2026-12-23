@@ -22,7 +22,7 @@ public final class TmuxLiveSessions implements LiveSessions {
     private static final Duration POLL_INTERVAL = Duration.ofMillis(500);
     private static final Pattern LINK = Pattern.compile("https://claude\\.ai/code/session_[A-Za-z0-9]+");
     private static final String LINK_LINE = "/remote-control is active";
-    private static final String TRUST_PROMPT = "trust this folder";
+    private static final String TRUST_PROMPT = "Yes, I trust this";
     private static final String SELECTED_CHOICE_MARK = "\u276F";
     private static final int TRUST_PROMPT_LINES = 5;
     private static final Duration TRUST_PROMPT_SETTLE_TIME = Duration.ofSeconds(1);
@@ -199,7 +199,10 @@ public final class TmuxLiveSessions implements LiveSessions {
         return link;
     }
 
-    /** Only the last lines count: old text about the trust prompt does not. */
+    /**
+     * Only the last lines count: old text about the trust prompt does not.
+     * The last word of the choice is "folder" or "repository", so the worker does not look for it.
+     */
     private boolean showsTheTrustPrompt(String screen) {
         List<String> lines = screen.lines().filter(line -> !line.isBlank()).toList();
         List<String> lastLines = lines.subList(Math.max(0, lines.size() - TRUST_PROMPT_LINES), lines.size());
@@ -232,7 +235,7 @@ public final class TmuxLiveSessions implements LiveSessions {
         return promptSettled && answerLost;
     }
 
-    /** Claude Code 2.1.319 accepts the trust prompt with Down, then Enter. Down is not sent again on the yes. */
+    /** Claude Code 2.1.357 accepts the trust prompt with Down, then Enter. Down is not sent again on the yes. */
     private void answerTheTrustPrompt(int issueNumber, String screen) throws LiveSessionException {
         if (!isTheYesSelected(screen)) {
             tmux.run("send-keys", "-t", windowTarget(issueNumber), "Down");

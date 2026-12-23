@@ -160,7 +160,8 @@ public final class ClaudeAgentRunner implements AgentRunner {
         provider.verifyFinishedSession(report);
         if (run.isStopRequested() || (report.success() && exitCode != 0)) {
             return new SessionReport(false, report.resultText(), report.apiKeySource(),
-                    report.contextUsage(), report.usageWindows(), run.isStopRequested(), report.costUsd());
+                    report.contextUsage(), report.usageWindows(), run.isStopRequested(), report.costUsd(),
+                    report.claudeVersion());
         }
         return report;
     }

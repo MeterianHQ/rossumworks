@@ -57,8 +57,11 @@ import com.meterian.factory.setup.RunningProgram;
 import com.meterian.factory.setup.SystemSetupConsole;
 import com.meterian.factory.setup.WorkerFileFinder;
 import com.meterian.factory.state.FeatureTarget;
+import com.meterian.factory.statistics.StatisticsReader;
+import com.meterian.factory.statistics.StatisticsTable;
 import com.meterian.factory.usage.ContextTracker;
 import com.meterian.factory.usage.CostEvents;
+import com.meterian.factory.usage.CostRecorder;
 import com.meterian.factory.usage.PhaseGuard;
 import com.meterian.factory.usage.UsageProbe;
 import com.meterian.factory.usage.UsageTracker;
@@ -106,7 +109,7 @@ import java.util.function.Supplier;
 
 /**
  * The command line: run [--config <file> | --defaults] [--definition <folder>]
- * [--feature <issue> --feature-branch <branch>], hash-password, or create.
+ * [--feature <issue> --feature-branch <branch>], stats, hash-password, or create.
  */
 public final class Main {
 
@@ -114,7 +117,10 @@ public final class Main {
     public static final int EXIT_FAILURE = 1;
     static final int EXIT_CREDENTIAL_MISMATCH = 2;
 
+    private static final String STATS_COMMAND = "stats";
+    private static final String STATS_COMMAND_LINE = "rossumworks stats [--config <file> | --defaults]";
     private static final String USAGE = RunOptions.USAGE + "\n"
+            + "       " + STATS_COMMAND_LINE + "\n"
             + "       rossumworks hash-password\n"
             + "       " + CreateOptions.COMMAND_LINE + "\n"
             + "       rossumworks self-check\n"
@@ -159,17 +165,18 @@ public final class Main {
             EventLines destinations = new EventLinesFanOut(List.of(eventsFile, consoleLines,
                     line -> board.recordRequestChange()));
             WorkerEvents events = new WorkerEvents(destinations, Clock.systemUTC());
-            PhaseGuard guard = createGuard(provider, usage, new CostEvents(eventsFile.file(), events));
+            PhaseGuard guard = createGuard(provider, usage, new CostEvents(eventsFile.file()), events);
             return new SharedState(board, new ContextTracker(),
                     new PageRequests(Clock.systemUTC()), usage, guard,
                     new FactorySwitch(configuration.workDirectory()),
                     new CollectionSwitch(configuration.workDirectory()), new LostIssues(), events, consoleLines);
         }
 
-        private static PhaseGuard createGuard(Provider provider, UsageTracker usage, CostEvents costEvents)
-                throws StartupException {
+        private static PhaseGuard createGuard(Provider provider, UsageTracker usage, CostEvents costEvents,
+                                              WorkerEvents events) throws StartupException {
             try {
-                return provider.createPhaseGuard(usage, costEvents, Clock.systemDefaultZone());
+                PhaseGuard guard = provider.createPhaseGuard(usage, costEvents, Clock.systemDefaultZone());
+                return new CostRecorder(guard, events, provider.paysEachSession(), costEvents.readSessionTotals());
             } catch (IOException exception) {
                 throw new StartupException("The worker cannot read the cost of today from " + EventsFile.FILE_NAME
                         + ": " + exception.getMessage() + ". Make the file readable, and start the worker again.");
@@ -193,6 +200,11 @@ public final class Main {
         if (isCreateCommand(arguments)) {
             System.exit(create(Arrays.asList(arguments).subList(1, arguments.length), System.out, System.err));
         }
+        if (isStatsCommand(arguments)) {
+            WorkerFileFinder finder = WorkerFileFinder.ofCurrentFolder(Path.of(System.getProperty("user.home")),
+                    Path.of("").toAbsolutePath());
+            System.exit(showStatistics(arguments, finder, System.out, System.err));
+        }
         System.exit(run(arguments, System.getenv(), System.err));
     }
 
@@ -215,6 +227,44 @@ public final class Main {
 
     static boolean isCreateCommand(String[] arguments) {
         return arguments.length >= 1 && arguments[0].equals("create");
+    }
+
+    static boolean isStatsCommand(String[] arguments) {
+        return arguments.length >= 1 && arguments[0].equals(STATS_COMMAND);
+    }
+
+    /** Prints the time and the cost of each action of each issue. It needs no token and no network. */
+    static int showStatistics(String[] arguments, WorkerFileFinder finder, PrintStream output, PrintStream errors) {
+        try {
+            RunOptions options = readStatsOptions(arguments);
+            Path workDirectory = readConfiguration(options, finder, errors).configuration().workDirectory();
+            Path eventsFile = EventsFile.inWorkFolder(workDirectory).file();
+            if (!Files.exists(eventsFile)) {
+                throw new StartupException("The file " + eventsFile + " does not exist. The worker writes it when it "
+                        + "runs.");
+            }
+            StatisticsTable.format(StatisticsReader.read(eventsFile)).forEach(output::println);
+            return EXIT_SUCCESS;
+        } catch (StartupException | ConfigurationException exception) {
+            errors.println(exception.getMessage());
+            return EXIT_FAILURE;
+        } catch (IOException exception) {
+            errors.println("The file " + EventsFile.FILE_NAME + " cannot be read: " + exception.getMessage());
+            return EXIT_FAILURE;
+        }
+    }
+
+    /** The options of run without --definition, --feature, and --feature-branch. */
+    private static RunOptions readStatsOptions(String[] arguments) throws StartupException {
+        try {
+            RunOptions options = RunOptions.parse(STATS_COMMAND, arguments);
+            if (options.definitionFolder().isEmpty() && options.feature().isEmpty()) {
+                return options;
+            }
+        } catch (StartupException exception) {
+            throw new StartupException(USAGE);
+        }
+        throw new StartupException(USAGE);
     }
 
     /** Runs the command create with the console, the environment, and the folders of this process. */
