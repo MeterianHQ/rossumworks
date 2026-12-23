@@ -1,6 +1,7 @@
 package com.meterian.factory.reviews;
 
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,7 +29,8 @@ public final class ReviewResultsStore {
         Path file = resolveFileOf(issueNumber);
         try {
             Files.createDirectories(folder);
-            Files.writeString(file, RecordedReviewJson.write(review) + "\n", StandardCharsets.UTF_8,
+            String lineStart = endsWithCutLine(file) ? "\n" : "";
+            Files.writeString(file, lineStart + RecordedReviewJson.write(review) + "\n", StandardCharsets.UTF_8,
                     StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (IOException exception) {
             LOGGER.log(System.Logger.Level.WARNING, "The review result is not in " + file + ": " + exception);
@@ -44,6 +46,20 @@ public final class ReviewResultsStore {
         // This constructor accepts a character that a crash cut, and Files.readString does not.
         String content = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
         return content.lines().map(RecordedReviewJson::read).flatMap(Optional::stream).toList();
+    }
+
+    /** A worker that stops during a write leaves a line without a line end. */
+    private static boolean endsWithCutLine(Path file) throws IOException {
+        if (Files.notExists(file)) {
+            return false;
+        }
+        try (RandomAccessFile content = new RandomAccessFile(file.toFile(), "r")) {
+            if (content.length() == 0) {
+                return false;
+            }
+            content.seek(content.length() - 1);
+            return content.read() != '\n';
+        }
     }
 
     private Path resolveFileOf(int issueNumber) {

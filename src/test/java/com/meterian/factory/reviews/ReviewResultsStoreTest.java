@@ -69,6 +69,18 @@ class ReviewResultsStoreTest {
     }
 
     @Test
+    void keepsTheNextResultAfterACutLine() throws IOException {
+        store.append(12, rejectedReview(FIRST_ROUND));
+        Files.writeString(fileOf(12), "{\"time\":\"2026-12-23T12:10:00Z\",\"review\":\"secu",
+                StandardOpenOption.APPEND);
+
+        store.append(12, rejectedReview(SECOND_ROUND));
+
+        assertThat(store.read(12)).containsExactly(rejectedReview(FIRST_ROUND), rejectedReview(SECOND_ROUND));
+        assertThat(Files.readAllLines(fileOf(12))).hasSize(3);
+    }
+
+    @Test
     void readsAFileWithACutCharacter() throws IOException {
         store.append(12, rejectedReview(FIRST_ROUND));
         Files.write(fileOf(12), new byte[] {'{', '"', (byte) 0xC3}, StandardOpenOption.APPEND);
