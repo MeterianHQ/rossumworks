@@ -11,9 +11,13 @@ import com.meterian.factory.prompt.PromptLibrary;
 import com.meterian.factory.prompt.ReviewResult;
 import com.meterian.factory.prompt.ReviewResultReader;
 import com.meterian.factory.prompt.ReviewScope;
+import com.meterian.factory.reviews.RecordedReview;
+import com.meterian.factory.reviews.ReviewResultsStore;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.Verdict;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,7 +27,8 @@ import java.util.Map;
  * Runs the reviews of the definition on one tree, each in a new session. A result for another tree is a reject. The
  * record goes to GitHub at the start of the round and after each review except the last, so the card shows each
  * verdict at once. The workflow publishes the result of the action, and this result has the last verdict. A failed
- * write after a review does not stop the round, but a rate limit of GitHub does.
+ * write after a review does not stop the round, but a rate limit of GitHub does. Each result also goes to the
+ * review results of the issue, before its verdict goes to GitHub.
  */
 final class ReviewRound {
 
@@ -61,17 +66,22 @@ final class ReviewRound {
     private final StatusPublisher statusPublisher;
     private final PromptLibrary prompts;
     private final List<String> allowedTools;
+    private final ReviewResultsStore reviewResults;
+    private final Clock clock;
 
     ReviewRound(PhaseRunner phaseRunner, StatusPublisher statusPublisher, PromptLibrary prompts,
-                List<String> allowedTools) {
+                List<String> allowedTools, ReviewResultsStore reviewResults, Clock clock) {
         this.phaseRunner = phaseRunner;
         this.statusPublisher = statusPublisher;
         this.prompts = prompts;
         this.allowedTools = List.copyOf(allowedTools);
+        this.reviewResults = reviewResults;
+        this.clock = clock;
     }
 
     Outcome review(Issue issue, IssueRecord record, Path worktree, ReviewScope scope)
             throws AgentException, CredentialMismatchException {
+        Instant roundStart = clock.instant();
         IssueRecord reviewed = statusPublisher.publish(issue, record, record.withoutReviews());
         String treeHash = scope.tree();
         List<Finding> findings = new ArrayList<>();
@@ -91,14 +101,15 @@ final class ReviewRound {
             }
             ReviewResult result = ReviewResultReader.read(worktree, reviewName);
             Verdict verdict = judge(result, treeHash);
+            List<Finding> rejection = verdict == Verdict.REJECT ? describeRejection(result, treeHash) : List.of();
+            reviewResults.append(issue.number(), new RecordedReview(clock.instant(), roundStart, reviewName, verdict,
+                    treeHash, rejection, result.notes()));
             IssueRecord judged = reviewed.withReview(reviewName, verdict);
             reviewed = isLastReview(reviewNames, reviewName) ? judged : publishVerdict(issue, reviewed, judged);
             if (isForThisTree(result, treeHash)) {
                 result.notes().forEach(note -> notes.add(new ReviewNote(reviewName, note)));
             }
-            List<Finding> rejection = verdict == Verdict.REJECT ? describeRejection(reviewName, result, treeHash)
-                    : List.of();
-            findings.addAll(rejection);
+            rejection.forEach(finding -> findings.add(addReviewName(reviewName, finding)));
             findingCounts.put(reviewName, rejection.size());
         }
         return new Outcome(reviewed, findings, notes, reviewNames, findingCounts, false, false, false);
@@ -142,16 +153,19 @@ final class ReviewRound {
         return !result.treeHash().isEmpty() && result.treeHash().equals(treeHash);
     }
 
-    private static List<Finding> describeRejection(String reviewName, ReviewResult result, String treeHash) {
-        String prefix = "The review " + reviewName + ": ";
-        List<Finding> findings = new ArrayList<>();
-        result.findings().forEach(finding -> findings.add(new Finding(prefix + finding.title(), finding.detail())));
+    /** The agent gets the findings of all the reviews in one list, so each title tells its review. */
+    private static Finding addReviewName(String reviewName, Finding finding) {
+        return new Finding("The review " + reviewName + ": " + finding.title(), finding.detail());
+    }
+
+    private static List<Finding> describeRejection(ReviewResult result, String treeHash) {
+        List<Finding> findings = new ArrayList<>(result.findings());
         if (!result.treeHash().equals(treeHash)) {
-            findings.add(new Finding(prefix + "the result is for another tree",
+            findings.add(new Finding("the result is for another tree",
                     "The review must check the tree " + treeHash + "."));
         }
         if (findings.isEmpty()) {
-            findings.add(new Finding(prefix + "a reject with no finding", "The review gave no reason."));
+            findings.add(new Finding("a reject with no finding", "The review gave no reason."));
         }
         return findings;
     }

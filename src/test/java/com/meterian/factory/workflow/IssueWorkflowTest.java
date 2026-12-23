@@ -39,8 +39,11 @@ import com.meterian.factory.definition.FactoryDefinition;
 import com.meterian.factory.ownership.LostIssues;
 import com.meterian.factory.ownership.OwnershipGuard;
 import com.meterian.factory.ownership.OwnershipLostException;
+import com.meterian.factory.prompt.Finding;
 import com.meterian.factory.prompt.PromptLibrary;
 import com.meterian.factory.prompt.PromptTexts;
+import com.meterian.factory.reviews.RecordedReview;
+import com.meterian.factory.reviews.ReviewResultsStore;
 import com.meterian.factory.state.CheckRunWait;
 import com.meterian.factory.state.HandOver;
 import com.meterian.factory.state.ActionType;
@@ -3521,5 +3524,70 @@ class IssueWorkflowTest {
         assertThat(record.column()).isEqualTo("blocked");
         assertThat(record.notes()).contains("This machine has no worktree of the issue, and GitHub has no branch "
                 + "factory/issue-7. Add the label factory:start-again.");
+    }
+
+    private List<RecordedReview> readReviewResults() throws IOException {
+        return new ReviewResultsStore(temporaryDirectory.resolve("work")).read(ISSUE);
+    }
+
+    @Test
+    void keepsTheReviewResultsOfAllTheRoundsAfterTheFinish() throws Exception {
+        agent.thenChangeFile().thenApproveReviewWithNote("A note", "A detail.").thenRejectReview("Bad style")
+                .then(request -> {
+                    writeFile("work.txt", "fixed\n").perform(request);
+                    clock.advance(Duration.ofMinutes(5));
+                })
+                .thenApproveAllReviews(2).thenAssessRisk("low", true);
+        DefinitionLookup definitions = DefinitionLookup.builtInOnly(loadBuiltInWithSecurityAndStyleReviews());
+
+        IssueRecord record = advanceUntilWaiting(createWorkflow("true", definitions), queuedRecord());
+
+        assertThat(record.state()).isEqualTo("done");
+        List<RecordedReview> results = readReviewResults();
+        Instant roundStart = Instant.parse("2026-11-28T10:00:00Z");
+        assertThat(results).extracting(RecordedReview::reviewName)
+                .containsExactly("security", "style", "security", "style");
+        assertThat(results).extracting(RecordedReview::verdict)
+                .containsExactly(Verdict.APPROVE, Verdict.REJECT, Verdict.APPROVE, Verdict.APPROVE);
+        assertThat(results.get(0).notes()).containsExactly(new Finding("A note", "A detail."));
+        assertThat(results.get(1).findings()).containsExactly(new Finding("Bad style", "Fix it."));
+        assertThat(results).extracting(RecordedReview::roundStart)
+                .containsExactly(roundStart, roundStart, roundStart.plus(Duration.ofMinutes(5)), roundStart.plus(Duration.ofMinutes(5)));
+    }
+
+    @Test
+    void keepsTheReasonOfTheWorkerForAResultForAnotherTree() throws Exception {
+        agent.thenChangeFile().thenApproveReviewOfTreeWithNote("0000", "A note", "A detail.")
+                .thenApproveReview();
+        DefinitionLookup definitions = DefinitionLookup.builtInOnly(loadBuiltInWithSecurityAndStyleReviews());
+        IssueWorkflow workflow = createWorkflow("true", definitions);
+
+        workflow.advance(advanceUntilState(workflow, queuedRecord(), "review"));
+
+        RecordedReview result = readReviewResults().getFirst();
+        assertThat(result.verdict()).isEqualTo(Verdict.REJECT);
+        assertThat(result.findings()).extracting(Finding::title).containsExactly("the result is for another tree");
+        assertThat(result.notes()).containsExactly(new Finding("A note", "A detail."));
+    }
+
+    @Test
+    void aStoppedRoundKeepsTheResultsOfTheFinishedReviews() throws Exception {
+        agent.thenChangeFile().thenApproveReview().thenApproveReview().thatIsStopped();
+        DefinitionLookup definitions = DefinitionLookup.builtInOnly(loadBuiltInWithSecurityAndStyleReviews());
+        IssueWorkflow workflow = createWorkflow("true", definitions);
+
+        workflow.advance(advanceUntilState(workflow, queuedRecord(), "review"));
+
+        assertThat(readReviewResults()).extracting(RecordedReview::reviewName).containsExactly("security");
+    }
+
+    @Test
+    void aFailedWriteOfAReviewResultDoesNotStopTheRound() throws Exception {
+        agent.thenChangeFile().thenApproveAllReviews();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord beforeReview = advanceUntilState(workflow, queuedRecord(), "review");
+        Files.writeString(temporaryDirectory.resolve("work").resolve("review-results"), "a file, not a folder");
+
+        assertThat(workflow.advance(beforeReview).state()).isEqualTo("risk");
     }
 }

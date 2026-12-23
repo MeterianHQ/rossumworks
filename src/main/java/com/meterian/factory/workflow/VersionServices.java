@@ -7,6 +7,7 @@ import com.meterian.factory.merge.Merger;
 import com.meterian.factory.merge.ReviewedCommit;
 import com.meterian.factory.prompt.PromptLibrary;
 import com.meterian.factory.prompt.PromptTexts;
+import com.meterian.factory.reviews.ReviewResultsStore;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -37,7 +38,8 @@ record VersionServices(PromptLibrary prompts, BuildSettings build, List<String> 
                         services.ownershipGuard(), services.events()),
                 new ReviewedCommit(services.git(), clone, mergeTargetBranch),
                 new ReviewRound(services.phaseRunner(), services.statusPublisher(), prompts,
-                        definition.allowedTools()));
+                        definition.allowedTools(), new ReviewResultsStore(configuration.workDirectory()),
+                        services.clock()));
     }
 
     String mergeTargetReference() {
