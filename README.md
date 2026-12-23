@@ -165,6 +165,7 @@ Before you start it, upgrade all the factories of the repository. See [A factory
 | [Issues and labels](docs/issues-and-labels.md) | give work to the factory, and control an issue with the labels |
 | [Live mode](docs/live-mode.md) | talk to the agent of an issue |
 | [Web page](docs/web-page.md) | use the board, its buttons, and Stop and Start |
+| [The factory on macOS](docs/macos.md) | run the worker on a Mac, and open the live mode in Terminal or iTerm |
 | [A worker on a cloud VM](docs/cloud-worker.md) | run the worker on a Linux VM in the cloud, and use it from your computer |
 | [More than one factory](docs/multiple-factories.md) | run more than one factory on one repository |
 | [A factory for one feature](docs/feature-factory.md) | work on a large feature on its own branch |

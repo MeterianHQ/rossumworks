@@ -3,6 +3,7 @@ package com.meterian.factory.configuration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.meterian.factory.process.OperatingSystem;
 import com.meterian.factory.web.login.PasswordHash;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -207,10 +208,10 @@ class ConfigurationLoaderTest {
     }
 
     @Test
-    void theDefaultTerminalCommandIsGnomeTerminal() throws Exception {
+    void theDefaultTerminalCommandIsTheCommandOfTheOperatingSystem() throws Exception {
         FactoryConfiguration configuration = load(REQUIRED_KEYS);
 
-        assertThat(configuration.terminalCommand()).isEqualTo(List.of("gnome-terminal", "--"));
+        assertThat(configuration.terminalCommand()).isEqualTo(DefaultTerminalCommand.findFor(OperatingSystem.detect()));
     }
 
     @Test
