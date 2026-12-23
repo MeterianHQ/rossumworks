@@ -629,6 +629,50 @@ button {
     content: "\2717";
 }
 
+.review a {
+    color: inherit;
+}
+
+.review-results {
+    max-width: 60rem;
+    margin: 0 auto;
+    padding: 1rem;
+    overflow-wrap: anywhere;
+}
+
+.review-results h2 {
+    margin-top: 2rem;
+    font-size: 1.1rem;
+}
+
+.review-result {
+    margin: 0.75rem 0;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+.review-result:target {
+    border-color: var(--blue);
+}
+
+.review-result h3,
+.review-result h4 {
+    margin: 0.25rem 0;
+}
+
+.review-result ul {
+    margin: 0.25rem 0 0.75rem;
+    padding-left: 1.25rem;
+}
+
+.review-detail {
+    margin: 0.1rem 0 0.5rem;
+    white-space: pre-wrap;
+    color: var(--text-muted);
+}
+
 .entries {
     margin: 0.4rem 0;
     font-weight: 600;

@@ -82,7 +82,7 @@ final class CardRenderer {
         html.append("</h3>");
     }
 
-    /** A link to another site opens in a new tab, and that site gets no access to the page and no referrer. */
+    /** The link opens in a new tab. The other page gets no access to the board and no referrer. */
     private void appendExternalLink(StringBuilder html, String address, String text) {
         appendExternalLinkStart(html, address, "");
         html.append(Html.escape(text)).append("</a>");
@@ -184,14 +184,17 @@ final class CardRenderer {
         return group.toString();
     }
 
-    /** Each review is a chip. Its class gives the color, and its title gives the result in words. */
+    /** Each review is a chip with a link to its results. Its class gives the color, and its title the result. */
     private void appendReviews(StringBuilder html, IssueRecord record, List<String> reviewNames) {
         html.append("<ul class=\"reviews\">");
         for (String reviewName : reviewNames) {
             Optional<String> result = Optional.ofNullable(record.reviews().get(reviewName)).map(this::describeVerdict);
             String name = Html.escape(capitalize(reviewName));
             html.append("<li class=\"review ").append(result.orElse("none")).append("\" title=\"").append(name)
-                    .append(": ").append(result.orElse(NO_VALUE)).append("\">").append(name).append("</li>");
+                    .append(": ").append(result.orElse(NO_VALUE)).append("\">");
+            appendExternalLink(html, ReviewResultsPage.addressOf(record.issueNumber(), reviewName),
+                    capitalize(reviewName));
+            html.append("</li>");
         }
         html.append("</ul>");
     }

@@ -48,6 +48,7 @@ import com.meterian.factory.ownership.OwnershipGuard;
 import com.meterian.factory.provider.Provider;
 import com.meterian.factory.provider.Providers;
 import com.meterian.factory.provider.SubscriptionProvider;
+import com.meterian.factory.reviews.ReviewResultsStore;
 import com.meterian.factory.setup.CreateCommand;
 import com.meterian.factory.setup.CreateOptions;
 import com.meterian.factory.setup.DefaultConfiguration;
@@ -68,6 +69,7 @@ import com.meterian.factory.web.NoPasswordLogin;
 import com.meterian.factory.web.PageActions;
 import com.meterian.factory.web.PageLogin;
 import com.meterian.factory.web.PageModelSource;
+import com.meterian.factory.web.ReviewResultsPage;
 import com.meterian.factory.web.WebServer;
 import com.meterian.factory.web.login.PasswordHash;
 import com.meterian.factory.web.login.PasswordLogin;
@@ -556,7 +558,9 @@ public final class Main {
                 new BoardPage(ZoneId.systemDefault()), shared.board(),
                 new PageActions(labels, shared.pageRequests(), liveSessions, liveModeAvailable, shared.board(),
                         shared.factorySwitch(), shared.collectionSwitch(), earlyPollRequest, definitions),
-                new ConsoleRenderer(shared.consoleLines(), ZoneId.systemDefault(), Clock.systemUTC())));
+                new ConsoleRenderer(shared.consoleLines(), ZoneId.systemDefault(), Clock.systemUTC()),
+                new ReviewResultsStore(configuration.workDirectory()),
+                new ReviewResultsPage(configuration.repository().fullName(), ZoneId.systemDefault())));
     }
 
     /** Without a password hash, the page has no login. */
