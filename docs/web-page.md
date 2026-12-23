@@ -99,6 +99,7 @@ A card shows:
 - The issue and its state, and a link to the pull request.
 - The result of each review. At the start of a review round, all the results go gray. Each result gets its
   color when its review ends.
+  Each review name is a link to its [review results](#the-review-results).
 - How many times the issue entered each state with a limit, and the limit. For example, "implement 1/3".
 - The result of the risk check, in one line. The reasons are in the status comment.
 - How much of its context window the agent uses.
@@ -111,6 +112,20 @@ Remote Control link.
 
 The board changes when the state of an issue changes. You do not need to load the page again. The board has a
 dark theme.
+
+### The review results
+
+A click on a review name of a card opens the page `/reviews/<issue number>` in a new tab. The page shows the verdict,
+the findings, and the review notes of each review, with the newest review round first. It shows the 10 newest rounds.
+
+- You can read a result as soon as its review ends. Load the page again to see a new result.
+- A round that stopped early shows only the reviews that ended.
+- The file `<work folder>/review-results/issue-<N>.jsonl` has the results of all the rounds. The worker does not
+  delete it, also after the issue is done.
+- The page has no results of the reviews that ended before this function existed.
+
+> **Warning.** A finding can describe a security problem of your code. Without a password, each device that can reach
+> the address of the board can read it.
 
 ### The console
 
