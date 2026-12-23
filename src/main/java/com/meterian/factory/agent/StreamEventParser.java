@@ -20,6 +20,7 @@ public final class StreamEventParser {
     private final Clock clock;
     private final List<UsageWindow> usageWindows = new ArrayList<>();
     private Optional<String> apiKeySource = Optional.empty();
+    private Optional<ClaudeVersion> claudeVersion = Optional.empty();
     private Optional<Long> tokensInUse = Optional.empty();
     private Optional<JsonNode> result = Optional.empty();
 
@@ -59,9 +60,13 @@ public final class StreamEventParser {
     }
 
     private void handleSystemEvent(JsonNode event) {
-        if ("init".equals(event.path("subtype").asText()) && event.hasNonNull("apiKeySource")) {
+        if (!"init".equals(event.path("subtype").asText())) {
+            return;
+        }
+        if (event.hasNonNull("apiKeySource")) {
             apiKeySource = Optional.of(event.get("apiKeySource").asText());
         }
+        claudeVersion = ClaudeVersion.parse(event.path("claude_code_version").asText());
     }
 
     private void handleAssistantEvent(JsonNode event) {
@@ -107,7 +112,8 @@ public final class StreamEventParser {
                 findContextUsage(resultEvent),
                 List.copyOf(usageWindows),
                 false,
-                findCost(resultEvent));
+                findCost(resultEvent),
+                claudeVersion);
     }
 
     private static Optional<BigDecimal> findCost(JsonNode resultEvent) {

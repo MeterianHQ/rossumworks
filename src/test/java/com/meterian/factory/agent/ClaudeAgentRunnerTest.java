@@ -3,6 +3,7 @@ package com.meterian.factory.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.meterian.factory.state.ActionType;
 import com.meterian.factory.testing.TestTools;
 import com.meterian.factory.configuration.ClaudeSettings;
 import com.meterian.factory.provider.ApiKeyProvider;
@@ -309,7 +310,7 @@ class ClaudeAgentRunnerTest {
     }
 
     private PhaseRequest requestOf(int issueNumber) {
-        return new PhaseRequest(issueNumber, UUID.randomUUID(), true, directory, "Fix it",
+        return new PhaseRequest(issueNumber, ActionType.CODING, UUID.randomUUID(), true, directory, "Fix it",
                 TestTools.ALLOWED_TOOLS);
     }
 

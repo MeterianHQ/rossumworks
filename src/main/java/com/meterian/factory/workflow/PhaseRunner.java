@@ -6,6 +6,7 @@ import com.meterian.factory.agent.CredentialMismatchException;
 import com.meterian.factory.agent.PhaseRequest;
 import com.meterian.factory.agent.SessionReport;
 import com.meterian.factory.events.WorkerEvents;
+import com.meterian.factory.state.ActionType;
 import com.meterian.factory.usage.ContextTracker;
 import com.meterian.factory.usage.PhaseGuard;
 import java.nio.file.Path;
@@ -37,10 +38,10 @@ final class PhaseRunner {
     }
 
     /** Runs a phase in a new session that no other phase uses. The context bar does not show this session. */
-    SessionReport runInNewSession(int issueNumber, Path worktree, String prompt, List<String> allowedTools)
-            throws AgentException, CredentialMismatchException {
+    SessionReport runInNewSession(int issueNumber, ActionType action, Path worktree, String prompt,
+                                  List<String> allowedTools) throws AgentException, CredentialMismatchException {
         return runAndRecordInGuard(
-                new PhaseRequest(issueNumber, UUID.randomUUID(), true, worktree, prompt, allowedTools));
+                new PhaseRequest(issueNumber, action, UUID.randomUUID(), true, worktree, prompt, allowedTools));
     }
 
     boolean hasSavedSession(UUID sessionId, Path worktree) {
@@ -56,7 +57,7 @@ final class PhaseRunner {
 
     private SessionReport runAndRecordInGuard(PhaseRequest request) throws AgentException, CredentialMismatchException {
         SessionReport report = agentRunner.runPhase(request);
-        guard.recordSession(request.issueNumber(), report);
+        guard.recordSession(request, report);
         return report;
     }
 }

@@ -32,6 +32,9 @@ public interface Provider {
     /** True when the sessions send usage windows, so that the usage probe can read them. */
     boolean readsUsageWindows();
 
+    /** True when the owner pays the cost of each session. Else, the cost is only an estimate. */
+    boolean paysEachSession();
+
     PhaseGuard createPhaseGuard(UsageTracker usageTracker, CostEvents costEvents, Clock clock)
             throws IOException;
 }
