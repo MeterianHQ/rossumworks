@@ -559,8 +559,8 @@ class BoardPageTest {
 
         String html = page.renderBoard(withReviewNames(model, List.of("style", "code-quality")));
 
-        assertThat(html).contains("<li class=\"review positive\" title=\"Style: positive\">Style</li>",
-                "<li class=\"review none\" title=\"Code-quality: —\">Code-quality</li>");
+        assertThat(html).contains("<li class=\"review positive\" title=\"Style: positive\"><a href=\"/reviews/12#review-style" + NEW_TAB + "Style</a></li>",
+                "<li class=\"review none\" title=\"Code-quality: —\"><a href=\"/reviews/12#review-code-quality" + NEW_TAB + "Code-quality</a></li>");
         assertThat(html).doesNotContain(">Correctness</li>");
     }
 
@@ -580,10 +580,10 @@ class BoardPageTest {
         assertThat(html).contains(
                 "<a href=\"https://github.com/MeterianHQ/target/issues/12" + NEW_TAB + "#12 Fix the parser</a>");
         assertThat(html).contains("<span class=\"phase\">review</span>");
-        assertThat(html).contains("<li class=\"review positive\" title=\"Correctness: positive\">Correctness</li>",
-                "<li class=\"review negative\" title=\"Security: negative\">Security</li>",
-                "<li class=\"review none\" title=\"Architecture: —\">Architecture</li>",
-                "<li class=\"review none\" title=\"Quality: —\">Quality</li>");
+        assertThat(html).contains("<li class=\"review positive\" title=\"Correctness: positive\"><a href=\"/reviews/12#review-correctness" + NEW_TAB + "Correctness</a></li>",
+                "<li class=\"review negative\" title=\"Security: negative\"><a href=\"/reviews/12#review-security" + NEW_TAB + "Security</a></li>",
+                "<li class=\"review none\" title=\"Architecture: —\"><a href=\"/reviews/12#review-architecture" + NEW_TAB + "Architecture</a></li>",
+                "<li class=\"review none\" title=\"Quality: —\"><a href=\"/reviews/12#review-quality" + NEW_TAB + "Quality</a></li>");
         assertThat(html).contains("<p class=\"entries\" title=\"Entries into each state with a limit\">implement 1/3, review 0/10</p>")
                 .doesNotContain("<dt>Entries</dt>", "<dt>Risk</dt>");
         assertThat(html).contains(

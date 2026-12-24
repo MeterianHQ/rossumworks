@@ -56,6 +56,8 @@ When a new document needs a new term, add the term to this page first.
 | Remote Control | The function of Claude Code that opens a session on claude.ai. |
 | request label | A label that tells the factory what to do: `factory`, `factory:approve`, `factory:block`, `factory:enter`, or `factory:start-again`. See [Issues and labels](issues-and-labels.md). |
 | review | A `claude` session that checks the change of the agent. Each review is a new session. |
+| review note | Information of a review for the owner. It does not block the merge, and it is not a note of the status comment. |
+| review result | What one review gives at its end: the verdict, the findings, and the review notes. |
 | review round | One run of all the reviews of the workflow. |
 | reviews approved tree | The git tree hash of the last review round where all the reviews approved. The next review round reads only the difference after it. It is not the tree that you approve for the merge. See [Factory definition](factory-definition.md), section 7. |
 | risk check | A `claude` session that gives the risk of the change (low, medium, or high), and tells if the change is small. |

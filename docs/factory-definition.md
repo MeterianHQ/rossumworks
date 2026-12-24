@@ -235,6 +235,8 @@ pull request. A workflow with `merge-gate` needs a `build` state.
 - The event is `approved` when all the reviews approve. It is `rejected` when one review or more has
   findings. The findings of all the reviews go to `{{findings}}` of the next `coding` action.
 - The factory has no built-in review. The jar has four review prompts as an example.
+- The worker keeps each review result in `<work folder>/review-results/`, and the board shows it. See
+  [Web page](web-page.md#the-review-results).
 
 ### 6.5 `risk`
 

@@ -2,6 +2,7 @@ package com.meterian.factory.web;
 
 import com.meterian.factory.board.BoardState;
 import com.meterian.factory.configuration.WebSettings;
+import com.meterian.factory.reviews.ReviewResultsStore;
 import com.sun.net.httpserver.HttpContext;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
@@ -26,11 +27,13 @@ public final class WebServer {
     private final HttpHandler switchHandler;
     private final HttpHandler liveHandler;
     private final HttpHandler consoleHandler;
+    private final HttpHandler reviewResultsHandler;
     private HttpServer server;
     private ExecutorService executor;
 
     public WebServer(WebSettings settings, PageLogin login, PageModelSource models, BoardPage page,
-            BoardState board, PageActions actions, ConsoleRenderer console) {
+            BoardState board, PageActions actions, ConsoleRenderer console,
+            ReviewResultsStore reviewResults, ReviewResultsPage reviewResultsPage) {
         this.settings = settings;
         this.pageHandler = new PageHandler(login, models, page);
         this.loginHandler = new LoginHandler(login);
@@ -39,6 +42,7 @@ public final class WebServer {
         this.switchHandler = new SwitchHandler(login, actions);
         this.liveHandler = new LiveHandler(login, board);
         this.consoleHandler = new ConsoleHandler(login, console);
+        this.reviewResultsHandler = new ReviewResultsHandler(login, reviewResults, reviewResultsPage);
     }
 
     public synchronized void start() throws IOException {
@@ -52,6 +56,7 @@ public final class WebServer {
         addContext("/login", loginHandler);
         addContext("/events", eventsHandler);
         addContext("/console", consoleHandler);
+        addContext("/reviews/", reviewResultsHandler);
         addContext("/issues/", actionHandler);
         addContext("/factory/", switchHandler);
         addContext("/collection/", switchHandler);

@@ -18,9 +18,13 @@ import com.meterian.factory.configuration.WebSettings;
 import com.meterian.factory.events.ConsoleLines;
 import com.meterian.factory.github.GitHubException;
 import com.meterian.factory.github.Issue;
+import com.meterian.factory.prompt.Finding;
+import com.meterian.factory.reviews.RecordedReview;
+import com.meterian.factory.reviews.ReviewResultsStore;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.LivePlace;
 import com.meterian.factory.state.LiveSession;
+import com.meterian.factory.state.Verdict;
 import com.meterian.factory.testing.FakeLiveSessions;
 import com.meterian.factory.testing.MutableClock;
 import com.meterian.factory.testing.RecordStates;
@@ -101,13 +105,18 @@ class WebServerTest {
         WebSettings settings = new WebSettings("127.0.0.1", 0, Optional.of(PasswordHash.create(PASSWORD.toCharArray(),
                 FAST_ITERATIONS)));
         server = new WebServer(settings, login, createModelSource(), new BoardPage(ZoneOffset.UTC), board, actions,
-                new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock));
+                new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock),
+                createReviewResults(), new ReviewResultsPage("MeterianHQ/target", ZoneOffset.UTC));
         server.start();
     }
 
     @AfterEach
     void stopServer() {
         server.stop();
+    }
+
+    private ReviewResultsStore createReviewResults() {
+        return new ReviewResultsStore(temporaryDirectory.resolve("work"));
     }
 
     private LabelWriter createLabelWriter() {
@@ -299,7 +308,8 @@ class WebServerTest {
         server.stop();
         WebSettings settings = new WebSettings("127.0.0.1", 0, Optional.empty());
         server = new WebServer(settings, new NoPasswordLogin(), createModelSource(), new BoardPage(ZoneOffset.UTC),
-                board, createPageActions(), new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock));
+                board, createPageActions(), new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock),
+                createReviewResults(), new ReviewResultsPage("MeterianHQ/target", ZoneOffset.UTC));
         server.start();
     }
 
@@ -988,5 +998,46 @@ class WebServerTest {
 
         assertThat(post("/console", cookie, sameOrigin()).statusCode()).isEqualTo(405);
         assertThat(get("/console/other", cookie).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void theReviewsPageShowsTheResultsOfTheIssue() {
+        createReviewResults().append(12, new RecordedReview(NOW, NOW, "security", Verdict.REJECT, "eb74eac0",
+                List.of(new Finding("Missing input check", "Fix it.")), List.of()));
+
+        HttpResponse<String> reviews = get("/reviews/12", logIn());
+
+        assertThat(reviews.statusCode()).isEqualTo(200);
+        assertThat(reviews.body()).contains("Missing input check");
+        assertThat(reviews.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(reviews.headers().firstValue("Content-Security-Policy")).contains(EXPECTED_POLICY);
+    }
+
+    @Test
+    void theReviewsPageNeedsTheLogin() {
+        HttpResponse<String> answer = get("/reviews/12", Optional.empty());
+
+        assertThat(answer.statusCode()).isEqualTo(303);
+        assertThat(answer.headers().firstValue("Location")).contains("/login");
+    }
+
+    @Test
+    void theReviewsPageAcceptsOnlyGetWithAnIssueNumber() {
+        Optional<String> cookie = logIn();
+
+        assertThat(post("/reviews/12", cookie, sameOrigin()).statusCode()).isEqualTo(405);
+        assertThat(List.of("/reviews/", "/reviews/0", "/reviews/-1", "/reviews/12/other", "/reviews/..%2Fissue-12",
+                "/reviews/99999999999")).allSatisfy(path ->
+                assertThat(get(path, cookie).statusCode()).isEqualTo(404));
+    }
+
+    @Test
+    void theReviewsPageTellsThatTheFileCannotBeRead() throws IOException {
+        Files.createDirectories(temporaryDirectory.resolve("work/review-results/issue-12.jsonl"));
+
+        HttpResponse<String> answer = get("/reviews/12", logIn());
+
+        assertThat(answer.statusCode()).isEqualTo(500);
+        assertThat(answer.body()).contains(ReviewResultsHandler.READ_FAILURE);
     }
 }

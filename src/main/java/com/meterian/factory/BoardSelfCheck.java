@@ -29,7 +29,8 @@ final class BoardSelfCheck {
 
     private static final String LOOPBACK_ADDRESS = "127.0.0.1";
     private static final String CARD_TITLE = "The card of the self-check";
-    private static final List<String> OTHER_PATHS = List.of("/console", "/page.css", "/page.js", "/live.js");
+    private static final List<String> OTHER_PATHS = List.of("/console", "/reviews/1", "/page.css", "/page.js",
+            "/live.js");
     private static final int HTTP_OK = 200;
 
     private BoardSelfCheck() {
