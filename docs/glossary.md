@@ -55,6 +55,7 @@ When a new document needs a new term, add the term to this page first.
 | record | The data of an issue that the worker keeps in the status comment, for example the state. |
 | Remote Control | The function of Claude Code that opens a session on claude.ai. |
 | request label | A label that tells the factory what to do: `factory`, `factory:approve`, `factory:block`, `factory:enter`, or `factory:start-again`. See [Issues and labels](issues-and-labels.md). |
+| retrospective | The answers of the agent about its own work: what was difficult, and what the agent is the least sure of. The action `retrospective` asks for them in the session of the agent, and writes them in the pull request. See [Factory definition](factory-definition.md), section 6.6. |
 | review | A `claude` session that checks the change of the agent. Each review is a new session. |
 | review note | Information of a review for the owner. It does not block the merge, and it is not a note of the status comment. |
 | review result | What one review gives at its end: the verdict, the findings, and the review notes. |

@@ -101,8 +101,8 @@ from the source. See [Contributing](../CONTRIBUTING.md).
 The default folder `.factory` is a copy of
 [`src/main/resources/factory/`](../src/main/resources/factory/), with the build command and the target branch
 of your repository. It holds `factory.yaml`, the prompt files of the default workflow, and the script `run.sh`.
-`create` does not copy `prompts/resume.md`, because the default workflow does not use it. You can change the
-files later. See [Factory definition](factory-definition.md).
+`create` does not copy `prompts/resume.md` and `prompts/retrospective.md`, because the default workflow does not use
+them. You can change the files later. See [Factory definition](factory-definition.md).
 
 When `JAVA_HOME` is set and your repository has `mvnw`, `gradlew`, or `pom.xml`, `create` adds
 `build.environment.JAVA_HOME` to `worker.yaml`.

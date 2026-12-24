@@ -13,6 +13,7 @@ public enum ActionType {
     BUILD("build", Set.of("passed", "failed")),
     REVIEWS("reviews", Set.of("approved", "rejected")),
     RISK("risk", Set.of("assessed")),
+    RETROSPECTIVE("retrospective", Set.of("done")),
     MERGE_GATE("merge-gate", Set.of("merged", "needs-approval", "needs-new-reviews", "conflict",
             "factory-changed")),
     APPROVAL("approval", Set.of("approved")),
@@ -64,13 +65,13 @@ public enum ActionType {
             case REVIEWS -> event.equals("rejected");
             case MERGE_GATE -> event.equals("conflict");
             case CODING -> event.equals("conflict-left");
-            case PREPARE, RISK, APPROVAL, CONVERSATION, FINISH -> false;
+            case PREPARE, RISK, RETROSPECTIVE, APPROVAL, CONVERSATION, FINISH -> false;
         };
     }
 
     public boolean needsWorktree() {
         return switch (this) {
-            case CODING, BUILD, REVIEWS, RISK, MERGE_GATE, CONVERSATION -> true;
+            case CODING, BUILD, REVIEWS, RISK, RETROSPECTIVE, MERGE_GATE, CONVERSATION -> true;
             case PREPARE, APPROVAL, FINISH -> false;
         };
     }

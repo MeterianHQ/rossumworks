@@ -1,10 +1,5 @@
 package com.meterian.factory.workflow;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -12,13 +7,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-/** Builds the body of a pull request from the description that the agent wrote in the scratch folder. */
+/** Builds the body of a pull request from the texts of the agent and the notes of the reviews. */
 final class PullRequestDescription {
 
     static final int MAXIMUM_CHARACTERS = 20_000;
     static final int MAXIMUM_NOTE_CHARACTERS = 1_000;
+    /** GitHub accepts 65,536 characters in a body, so all the texts of a body together must stay below it. */
+    static final int MAXIMUM_RETROSPECTIVE_CHARACTERS = 5_000;
 
-    private static final long MAXIMUM_BYTES = 1_000_000;
     private static final String FALLBACK = "The agent wrote no description.";
     private static final String CUT_NOTE = "The description is too long; the factory cut it.";
     private static final Pattern CLOSING_KEYWORD = Pattern.compile(
@@ -27,8 +23,11 @@ final class PullRequestDescription {
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
     private static final String NOTES_HEADING = "\n\n## Notes of the reviews\n\n";
     private static final String NOTE_CUT = " (cut)";
-    private static final Pattern AGENT_NOTES_HEADING = Pattern.compile(
-            "^[ \\t]*#{1,6}[ \\t]*(Notes of the reviews)[ \\t]*$", Pattern.MULTILINE | Pattern.CASE_INSENSITIVE);
+    private static final String RETROSPECTIVE_HEADING = "\n\n## Retrospective\n\n";
+    private static final String RETROSPECTIVE_CUT_NOTE = "The retrospective is too long; the factory cut it.";
+    private static final Pattern FACTORY_HEADING = Pattern.compile(
+            "^[ \\t]*#{1,6}[ \\t]*(Notes of the reviews|Retrospective)[ \\t]*$",
+            Pattern.MULTILINE | Pattern.CASE_INSENSITIVE);
     private static final Pattern LINE_BREAKS = Pattern.compile("\\s*\\R\\s*");
     private static final Pattern TRAILING_NUMBER = Pattern.compile("\\d+$");
 
@@ -41,17 +40,29 @@ final class PullRequestDescription {
 
     /** The body, or empty when the agent wrote no usable description. */
     static Optional<String> bodyIfDescribed(int issueNumber, Path worktree) {
-        String text = readFile(worktree.resolve(ScratchFolder.NAME).resolve("description.md")).strip();
+        String text = AgentTextFile.read(worktree.resolve(ScratchFolder.NAME).resolve("description.md")).strip();
         if (text.isEmpty()) {
             return Optional.empty();
         }
-        String neutralized = neutralizeNotesHeading(neutralizeClosingKeywords(cutToMaximum(text)));
-        return Optional.of(buildBody(issueNumber, neutralized));
+        return Optional.of(buildBody(issueNumber, neutralizeAgentText(cutToMaximum(text))));
     }
 
-    /** Only the section of the factory may have the notes heading, so the heading of the agent loses its marks. */
-    private static String neutralizeNotesHeading(String text) {
-        return AGENT_NOTES_HEADING.matcher(text).replaceAll("$1");
+    /** Only the sections of the factory may have their headings, so such a heading of the agent loses its marks. */
+    private static String neutralizeAgentText(String text) {
+        return FACTORY_HEADING.matcher(neutralizeClosingKeywords(text)).replaceAll("$1");
+    }
+
+    /**
+     * Replaces the retrospective section of the body with the answers of the agent. Without answers, the body has no
+     * retrospective section. The section comes before the notes of the reviews.
+     */
+    static String withRetrospective(String body, Optional<String> answers) {
+        String withoutNotes = removeNotesSection(body);
+        String notesSection = body.substring(withoutNotes.length());
+        String retrospectiveSection = answers
+                .map(text -> RETROSPECTIVE_HEADING + neutralizeAgentText(cutRetrospectiveToMaximum(text)))
+                .orElse("");
+        return removeSection(withoutNotes, RETROSPECTIVE_HEADING) + retrospectiveSection + notesSection;
     }
 
     /**
@@ -68,7 +79,12 @@ final class PullRequestDescription {
     }
 
     private static String removeNotesSection(String body) {
-        int sectionStart = body.lastIndexOf(NOTES_HEADING);
+        return removeSection(body, NOTES_HEADING);
+    }
+
+    /** Removes the text from the last heading to the end. */
+    private static String removeSection(String body, String heading) {
+        int sectionStart = body.lastIndexOf(heading);
         return sectionStart < 0 ? body : body.substring(0, sectionStart);
     }
 
@@ -89,10 +105,16 @@ final class PullRequestDescription {
     }
 
     private static String cutToMaximum(String text) {
-        if (text.length() <= MAXIMUM_CHARACTERS) {
-            return text;
-        }
-        return text.substring(0, MAXIMUM_CHARACTERS) + "\n\n" + CUT_NOTE;
+        return cutText(text, MAXIMUM_CHARACTERS, CUT_NOTE);
+    }
+
+    private static String cutRetrospectiveToMaximum(String answers) {
+        return cutText(answers, MAXIMUM_RETROSPECTIVE_CHARACTERS, RETROSPECTIVE_CUT_NOTE);
+    }
+
+    private static String cutText(String text, int maximumCharacters, String cutNote) {
+        return text.length() <= maximumCharacters ? text
+                : text.substring(0, maximumCharacters) + "\n\n" + cutNote;
     }
 
     private static String neutralizeClosingKeywords(String text) {
@@ -104,19 +126,5 @@ final class PullRequestDescription {
         Matcher matcher = TRAILING_NUMBER.matcher(reference);
         matcher.find();
         return matcher.group();
-    }
-
-    private static String readFile(Path file) {
-        try {
-            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-                return "";
-            }
-            try (InputStream stream = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
-                byte[] content = stream.readNBytes((int) MAXIMUM_BYTES + 1);
-                return content.length > MAXIMUM_BYTES ? "" : new String(content, StandardCharsets.UTF_8);
-            }
-        } catch (IOException exception) {
-            return "";
-        }
     }
 }

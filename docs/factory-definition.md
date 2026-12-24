@@ -129,7 +129,7 @@ Three things can move an issue from any state. The YAML names their target state
 
 | Key | What moves the issue | Required |
 |-----|----------------------|----------|
-| `block` | The label `factory:block`, an unexpected failure (section 10.3), or a refused merge (section 6.6). | yes |
+| `block` | The label `factory:block`, an unexpected failure (section 10.3), or a refused merge (section 6.7). | yes |
 | `enter` | An Enter: the label `factory:enter`, or the button Terminal or Browser of the board. | yes |
 | `issue-text-changed` | The issue text changed after the label `factory` (section 10.5). | yes |
 
@@ -151,6 +151,7 @@ Three things can move an issue from any state. The YAML names their target state
 | `build` | Runs the build command in the worktree. | `passed`, `failed` | none |
 | `reviews` | Runs the reviews of the change. | `approved`, `rejected` | one for each review |
 | `risk` | Runs a `claude` session that gives the risk and the size of the change. | `assessed` | `risk` |
+| `retrospective` | Asks the agent about its own work, and writes the answers in the pull request. | `done` | `retrospective` |
 | `merge-gate` | Merges the change, or asks for your approval. | `merged`, `needs-approval`, `needs-new-reviews`, `conflict`, `factory-changed` | none |
 | `approval` | Waits for the label `factory:approve`. | `approved` | none |
 | `conversation` | Opens a live conversation with the agent, and waits for `/factory:continue`. | `continue`, `changed` | none |
@@ -252,7 +253,44 @@ risk: high, not small
 
 Each new risk result replaces the reasons.
 
-### 6.6 `merge-gate`
+### 6.6 `retrospective`
+
+```yaml
+    risk:
+      column: in-review
+      action: { type: risk, prompts: { risk: prompts/risk.md } }
+      on: { assessed: retrospective }
+    retrospective:
+      column: in-review
+      action: { type: retrospective, prompts: { retrospective: prompts/retrospective.md } }
+      on: { done: merge }
+```
+
+The action asks the agent about its own work: what was difficult, and what the agent is the least sure of. It
+continues the session of the agent, so the agent remembers the work. The first prompt of the agent does not contain
+these questions, so they do not change how the agent works.
+
+The worker writes the answers in the section "Retrospective" of the pull request. Each new retrospective replaces the
+earlier one. The action sends `done`.
+
+The default workflow does not have this action. To use it, put the state between the last check and the `merge-gate`
+state, as in the example. The jar has an example of the prompt, `prompts/retrospective.md`. You can write other
+questions in your prompt.
+
+- The answers are information for you. The merge gate does not read them. With an automatic merge, you read them after
+  the merge.
+- When the session fails, or when the agent writes no answers, the action also sends `done`. The pull request then
+  has no retrospective, and a note tells the reason.
+- When this factory has no session of the agent, the action asks nothing. This occurs when the factory continues the
+  pushed branch of an earlier assignee.
+- When the session changes the files, the issue goes to the block state, because the reviews did not read this change.
+- The worker cuts the answers after 5,000 characters.
+- When the action `build` writes a new description in the pull request, it removes the retrospective. The next
+  retrospective adds the section again.
+
+A workflow with `retrospective` needs a `build` state, because only the action `build` opens the pull request.
+
+### 6.7 `merge-gate`
 
 ```yaml
     merge:
@@ -331,7 +369,7 @@ The events:
 - `factory-changed`: the pull request changes `.factory`. This event comes in each mode, also with
   `auto-merge`.
 
-### 6.7 `approval`
+### 6.8 `approval`
 
 The action waits for the label `factory:approve`. It sends `approved`. The label does one of two things. The
 state decides which one:
@@ -348,7 +386,7 @@ state decides which one:
 The loader does not check the paths to the merge gate. So a workflow can go from `coding` directly to the
 merge gate.
 
-### 6.8 `conversation`
+### 6.9 `conversation`
 
 When the issue enters the state, the action opens the live conversation: a hidden tmux session with
 `claude --resume` and Remote Control, and a comment with the link on the issue. Each event that moves the issue
@@ -361,7 +399,7 @@ commits the change, and then it sends `changed`.
 The enter state of `on-any-state` must have this action. The action `conversation` is in one state at
 most.
 
-### 6.9 `finish`
+### 6.10 `finish`
 
 The action sets the column of its state, removes the worktree, and removes the label `factory`. It has no
 event and no `on`. The workflow must have one state with this action.
@@ -369,7 +407,7 @@ event and no `on`. The workflow must have one state with this action.
 The action also closes a sub-issue that a feature factory started. See
 [The merge of a sub-issue](feature-factory.md#the-merge-of-a-sub-issue).
 
-### 6.10 A state without an action
+### 6.11 A state without an action
 
 The issue waits in the state. The event `continue` comes from one of these:
 
@@ -388,6 +426,7 @@ The placeholders of each prompt:
 | `continue` | The session of the agent, after a live conversation with you. | none |
 | each review | The reviews. | `{{issue}}`, `{{tree}}`, `{{base}}`, `{{approved-tree}}`, `{{earlier-findings}}` |
 | `risk` | The risk check. | `{{issue}}`, `{{base}}` |
+| `retrospective` | The session of the agent, after the work (section 6.6). | none |
 
 The values of the placeholders:
 
@@ -443,6 +482,7 @@ the worktree:
 | `implement`, `fix`, `resume`, `continue` | `.factory-work/description.md`: the description of the change for the pull request. For a question: `.factory-work/question.md`, and then the agent stops. |
 | each review | `.factory-work/review-<name>.json`: `{"verdict": "approve\|reject", "tree": "{{tree}}", "findings": [...], "notes": [...]}` |
 | `risk` | `.factory-work/risk.json`: `{"risk": "low\|medium\|high", "small": true\|false, "reasons": [...]}` |
+| `retrospective` | `.factory-work/retrospective.md`: the answers to the questions of the prompt. |
 
 The prompts of the example folder show the full contract. Start from them.
 
@@ -672,7 +712,7 @@ pushes to the default branch or to a tag directly. It merges a pull request into
 A [feature factory](feature-factory.md) replaces this value with its feature branch.
 
 `required-checks` (optional) is a list of check run names, for example the name of a job of GitHub Actions.
-Before the merge, these check runs must pass on the head commit of the pull request (section 6.6, check 5). A
+Before the merge, these check runs must pass on the head commit of the pull request (section 6.7, check 5). A
 check run that is not in the list does not count. Without the key, the merge gate reads no check run.
 
 With `required-checks`, the token of the worker needs the permission "Checks: read". A fine-grained token
@@ -707,7 +747,7 @@ When the error is in a state or a key, the message names it.
 | Rule | Example message |
 |------|-----------------|
 | 1. `version` is `1`. No key is unknown, at each level. | `factory.yaml: version 2 is not supported`<br>`factory.yaml: the state build has the unknown key step` |
-| 2. `start` exists, and its action is `prepare`. A state with `finish` exists. When a state has `merge-gate`, a state with `build` exists. | `factory.yaml: the start state build has the action build; it needs the action prepare`<br>`factory.yaml: no state has the action finish`<br>`factory.yaml: the state merge has the action merge-gate, but no state has the action build; the action build pushes the branch and opens the pull request` |
+| 2. `start` exists, and its action is `prepare`. A state with `finish` exists. When a state has `merge-gate` or `retrospective`, a state with `build` exists. | `factory.yaml: the start state build has the action build; it needs the action prepare`<br>`factory.yaml: no state has the action finish`<br>`factory.yaml: the state merge has the action merge-gate, but no state has the action build; the action build pushes the branch and opens the pull request` |
 | 3. Each action type is in one state at most, except `approval`. | `factory.yaml: the states build and build-again both have the action build; an action other than approval is in one state at most` |
 | 4. Each state has `column`. No column is `queued`. | `factory.yaml: the state build has no column`<br>`factory.yaml: the state build has the column queued, which the factory keeps for new issues` |
 | 5. `on-any-state` has `block`, `enter`, and `issue-text-changed`. Each one names a state that exists. The target of `issue-text-changed` has the action `approval`. The target of `enter` has the action `conversation`. The target of `block` is a state with no action. | `factory.yaml: key workflow.on-any-state.enter is missing`<br>`factory.yaml: on-any-state block goes to the state stuck, which does not exist`<br>`factory.yaml: the enter target blocked needs the action conversation`<br>`factory.yaml: the block target build has the action build; the block target must have no action` |

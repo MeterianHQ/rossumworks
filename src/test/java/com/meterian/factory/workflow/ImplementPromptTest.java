@@ -29,7 +29,7 @@ class ImplementPromptTest {
     private static PromptTexts createTextsWithResume() {
         PromptTexts texts = PromptTexts.from(BuiltInDefinition.load());
         return new PromptTexts(texts.implement(), texts.fix(), texts.continueAfterConversation(),
-                Optional.of("Resume the work.\n\n{{findings}}"), texts.reviews(), texts.risk());
+                Optional.of("Resume the work.\n\n{{findings}}"), texts.reviews(), texts.risk(), texts.retrospective());
     }
 
     @BeforeEach

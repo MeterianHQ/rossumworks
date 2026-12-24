@@ -7,7 +7,8 @@ import java.util.Map;
 
 /**
  * The fields of an action for the event action-end: the prompt of a coding action, the exit code of a build, the
- * verdicts of the reviews, the risk result, and the reason of a merge gate that needs the owner.
+ * verdicts of the reviews, the risk result, if a retrospective has answers, and the reason of a merge gate that needs
+ * the owner.
  */
 final class ActionEndFields {
 
