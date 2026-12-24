@@ -37,7 +37,7 @@ final class FactoryFolder {
         return read(folder.resolve(QUESTION_FILE));
     }
 
-    /** The live conversation answers the question, so the merge gate does not see an open question. */
+    /** The live conversation or an owner comment answers the question, so the merge gate sees no open question. */
     void deleteQuestion() {
         delete(folder.resolve(QUESTION_FILE));
     }

@@ -167,11 +167,12 @@ public record IssueRecord(
         return copy(fields -> fields.actionStarted = true);
     }
 
-    /** A new session has not started yet, so the next agent run starts it. */
+    /** A new session did not start and did not read a comment, so the next agent run starts it. */
     public IssueRecord withSessionId(UUID newSessionId) {
         return copy(fields -> {
             fields.sessionId = newSessionId;
             fields.agentSessionStarted = false;
+            fields.lastReadCommentId = Optional.empty();
         });
     }
 

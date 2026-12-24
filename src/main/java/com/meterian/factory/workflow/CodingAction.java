@@ -49,9 +49,17 @@ final class CodingAction implements Action {
             return ActionResult.block(record.withPendingPrompt(PendingPrompt.IMPLEMENT), MISSING_FINDINGS_NOTE);
         }
         List<IssueComment> unreadComments = services.ownerComments().readUnread(record);
+        deleteAnsweredQuestion(factoryFolder, unreadComments);
         ActionResult result = runAgentSession(issue, record, worktree, factoryFolder, prompt.get().text(),
                 unreadComments);
         return addPromptName(result, prompt.get().name());
+    }
+
+    /** New owner comments answer the question of an earlier session. Without them, the question stays open. */
+    private static void deleteAnsweredQuestion(FactoryFolder factoryFolder, List<IssueComment> unreadComments) {
+        if (!unreadComments.isEmpty()) {
+            factoryFolder.deleteQuestion();
+        }
     }
 
     /** Only an action that runs an agent session gives the name of its prompt to the event action-end. */

@@ -46,7 +46,7 @@ label `factory:feature`.
 ### Upgrade first
 
 An older version does not know the label `factory:feature`, so it takes the sub-issues. It also cannot read the status
-comments of a feature factory. The status comments of a normal factory do not change. Thus upgrade all the
+comments of a feature factory. The work of a feature factory does not change the status comments of a normal factory. Thus upgrade all the
 factories of the repository first. Do not go back to an older version while sub-issues of a feature are in work.
 
 ### The command

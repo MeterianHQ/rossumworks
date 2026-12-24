@@ -73,6 +73,9 @@ Before you tell the owner to continue, do these steps:
 The next session of the agent gets the new comments of users with write access to the repository. The reviews and the
 risk check get all these comments. This conversation does not get them: ask the owner about them.
 
+The reviews do not see this conversation. When the owner changes the decision of a comment here, tell the owner to write
+the new decision as a comment on the issue.
+
 ## The limits and Start again
 
 - A state can have a limit of entries. The status comment shows the counts, for example `implement 2 of 3`. At the

@@ -2773,6 +2773,21 @@ class IssueWorkflowTest {
         assertThat(agent.requests().getLast().prompt()).contains("Use a formal greeting.");
     }
 
+    @Test
+    void aNewCommentAnswersTheQuestionOfAnEarlierSession() throws CredentialMismatchException, IOException {
+        agent.thenChangeFile();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord implement = advanceUntilState(workflow, queuedRecord(), "implement");
+        Files.createDirectories(worktree().resolve(".factory-work"));
+        Files.writeString(worktree().resolve(".factory-work/question.md"), "Which greeting do you want?");
+        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, "Use a formal greeting.");
+
+        IssueRecord next = workflow.advance(implement);
+
+        assertThat(next.state()).isEqualTo("build");
+        assertThat(worktree().resolve(".factory-work/question.md")).doesNotExist();
+    }
+
     private static final String LIVE_LINK = "https://claude.ai/code/session_test7";
     private static final String LIVE_COMMENT = "The live conversation is open: " + LIVE_LINK
             + "\n\nType /factory:continue in the conversation when you are done.";

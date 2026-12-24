@@ -463,9 +463,15 @@ These rules apply:
 
 - A comment does not start a session, and it does not move the issue. For a blocked issue, write the comment first.
   Then click Continue.
+- Continue sends a blocked issue back to the state before the block. When this state is the merge gate, no agent and
+  no review reads the comment, and the factory can merge the change without it. When you want a change there, open a
+  live conversation.
 - An issue that waits for a merge approval has no next session of the agent. To change its code, open a live
   conversation. See [Live mode](live-mode.md).
 - When two comments do not agree, the newer comment applies.
+- The reviews do not see a live conversation. When you change the decision of a comment in a live conversation, write
+  the new decision as a comment. If you do not, the reviews can reject the change because of the old comment.
+- A new comment also answers an open question of the agent.
 - An edit of a comment that the agent read does not give the comment to the agent again. Write a new comment.
 - The worker ignores the comments of users without write access, because such a comment can hold a prompt injection.
   GitHub gives the permission of each user.

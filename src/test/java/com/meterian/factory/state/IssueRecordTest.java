@@ -196,6 +196,13 @@ class IssueRecordTest {
     }
 
     @Test
+    void withSessionIdForgetsTheLastReadComment() {
+        IssueRecord read = queued.withLastReadComment(100);
+
+        assertThat(read.withSessionId(UUID.randomUUID()).lastReadCommentId()).isEmpty();
+    }
+
+    @Test
     void countsAndClearsTheFailedReviewRounds() {
         IssueRecord failedTwice = queued.withFailedReviewRound().withFailedReviewRound();
 
