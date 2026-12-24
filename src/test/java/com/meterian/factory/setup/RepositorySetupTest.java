@@ -336,6 +336,11 @@ class RepositorySetupTest {
         }
 
         @Override
+        public String messageOf(Path worktree, String commit) {
+            return delegate.messageOf(worktree, commit);
+        }
+
+        @Override
         public boolean isAncestor(Path worktree, String ancestor, String commit) {
             return delegate.isAncestor(worktree, ancestor, commit);
         }

@@ -225,6 +225,11 @@ public final class ProcessGit implements Git {
     }
 
     @Override
+    public String messageOf(Path worktree, String commit) {
+        return run(worktree, "log", "-1", "--format=%B", commit).trim();
+    }
+
+    @Override
     public boolean isAncestor(Path worktree, String ancestor, String commit) {
         return execute(worktree, "merge-base", "--is-ancestor", ancestor, commit).exitCode() == 0;
     }
