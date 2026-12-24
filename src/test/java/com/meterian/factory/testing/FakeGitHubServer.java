@@ -43,6 +43,7 @@ public final class FakeGitHubServer implements AutoCloseable {
     private static final Pattern ISSUE = Pattern.compile("/issues/(\\d+)");
     private static final Pattern ISSUE_COMMENTS = Pattern.compile("/issues/(\\d+)/comments");
     private static final Pattern ISSUE_EVENTS = Pattern.compile("/issues/(\\d+)/events");
+    private static final Pattern PERMISSION = Pattern.compile("/collaborators/([^/]+)/permission");
     private static final Pattern COMMENT = Pattern.compile("/issues/comments/(\\d+)");
     private static final Pattern ISSUE_LABELS = Pattern.compile("/issues/(\\d+)/labels");
     private static final Pattern ISSUE_ASSIGNEES = Pattern.compile("/issues/(\\d+)/assignees");
@@ -208,6 +209,10 @@ public final class FakeGitHubServer implements AutoCloseable {
         }
         if ((matcher = ISSUE_COMMENTS.matcher(route)).matches()) {
             return ok(toCommentArray(gitHub.comments(number(matcher))));
+        }
+        if ((matcher = PERMISSION.matcher(route)).matches()) {
+            String permission = gitHub.hasWriteAccess(matcher.group(1)) ? "write" : "read";
+            return ok(mapper.createObjectNode().put("permission", permission));
         }
         if ((matcher = ISSUE_EVENTS.matcher(route)).matches()) {
             return ok(toAssignmentEventArray(gitHub.assignmentEvents(number(matcher))));

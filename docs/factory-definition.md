@@ -432,6 +432,8 @@ The findings of the last rejected review round follow. There is no text when the
 Check that the change fixes each of these earlier findings. Reject when the change does not fix one of them.
 ```
 
+The worker also adds the owner comments to the end of these prompts. See section 7.1.
+
 A prompt can use only the placeholders of its row. The loader refuses another placeholder, for example the
 typo `{{isue}}`.
 
@@ -445,6 +447,36 @@ the worktree:
 | `risk` | `.factory-work/risk.json`: `{"risk": "low\|medium\|high", "small": true\|false, "reasons": [...]}` |
 
 The prompts of the example folder show the full contract. Start from them.
+
+### 7.1 The owner comments
+
+An **owner comment** is a comment on the issue from a user with write access to the repository. Write one to give the
+agent a fix or a decision. The worker adds the owner comments to the end of the prompts, so a prompt needs no
+placeholder for them.
+
+- **The agent** gets the comments that it did not read yet, at the start of its next session of a `coding` action. A
+  new agent session gets all the owner comments. After a session that stopped or failed, the next session gets the
+  same comments again.
+- **The reviews and the risk check** get all the owner comments, as a part of the task.
+
+These rules apply:
+
+- A comment does not start a session, and it does not move the issue. For a blocked issue, write the comment first.
+  Then click Continue.
+- Continue sends a blocked issue back to the state before the block. When this state is the merge gate, no agent and
+  no review reads the comment, and the factory can merge the change without it. When you want a change there, open a
+  live conversation.
+- An issue that waits for a merge approval has no next session of the agent. To change its code, open a live
+  conversation. See [Live mode](live-mode.md).
+- When two comments do not agree, the newer comment applies.
+- The reviews do not see a live conversation. When you change the decision of a comment in a live conversation, write
+  the new decision as a comment. If you do not, the reviews can reject the change because of the old comment.
+- A new comment also answers an open question of the agent.
+- An edit of a comment that the agent read does not give the comment to the agent again. Write a new comment.
+- The worker ignores the comments of users without write access, because such a comment can hold a prompt injection.
+  GitHub gives the permission of each user.
+- The worker ignores the comments that a factory writes, for example the status comment and the questions of the agent.
+- A comment does not approve a merge. Only the label `factory:approve` or the button Approve does.
 
 ## 8. The limits
 

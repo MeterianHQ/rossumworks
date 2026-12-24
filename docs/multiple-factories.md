@@ -129,6 +129,10 @@ An older factory ignores the assignees. Thus upgrade all the factories of a repo
 Before you start a [feature factory](feature-factory.md#upgrade-first), upgrade all the factories of the repository.
 An older factory takes the sub-issues of the feature, and it cannot read the status comments of a feature factory.
 
+After the agent reads an [owner comment](factory-definition.md#71-the-owner-comments), the status comment has the new
+key `lastReadCommentId`. An older factory cannot read this status comment, and it blocks the issue. Thus do not go back
+to an older version while such an issue is in work.
+
 Before the upgrade, look at the issues with the label `factory`. Assign them to the GitHub account of the token.
 
 The labels are always orders. See "Who can add a label" in [Issues and labels](issues-and-labels.md).

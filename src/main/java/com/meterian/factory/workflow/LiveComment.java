@@ -9,7 +9,7 @@ final class LiveComment {
     }
 
     static String render(String link) {
-        return "The live conversation is open: " + StatusComment.sanitizeLine(link)
+        return FactoryComment.LIVE_START + StatusComment.sanitizeLine(link)
                 + "\n\nType /factory:continue in the conversation when you are done.";
     }
 }

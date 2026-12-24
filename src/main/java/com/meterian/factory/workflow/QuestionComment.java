@@ -13,7 +13,7 @@ final class QuestionComment {
     }
 
     static String render(String question) {
-        return "The agent asks this question:\n\n" + StatusComment.neutralizeCommentMarkers(cut(question));
+        return FactoryComment.QUESTION_START + StatusComment.neutralizeCommentMarkers(cut(question));
     }
 
     private static String cut(String question) {

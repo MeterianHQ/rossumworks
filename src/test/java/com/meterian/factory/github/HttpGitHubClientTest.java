@@ -26,6 +26,8 @@ import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class HttpGitHubClientTest {
 
@@ -587,6 +589,31 @@ class HttpGitHubClientTest {
         assertThat(client.requestCounts()).containsExactlyInAnyOrderEntriesOf(Map.of(
                 "GET /repos/{o}/{r}/issues/{n}", 2,
                 "GET /repos/{o}/{r}/issues/{n}/comments", 2));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"admin, true", "write, true", "read, false", "none, false"})
+    void readsTheWriteAccessOfALogin(String permission, boolean expected) {
+        responder = request -> new Answer(200, "{\"permission\":\"" + permission + "\"}");
+
+        assertThat(client.hasWriteAccess("dependabot[bot]")).isEqualTo(expected);
+        assertThat(requests.getFirst().target()).endsWith("/collaborators/dependabot%5Bbot%5D/permission");
+        assertThat(client.requestCounts())
+                .containsExactlyEntriesOf(Map.of("GET /repos/{o}/{r}/collaborators/{login}/permission", 1));
+    }
+
+    @Test
+    void anUnknownLoginHasNoWriteAccess() {
+        responder = request -> new Answer(404, "{\"message\":\"Not Found\"}");
+
+        assertThat(client.hasWriteAccess("ghost")).isFalse();
+    }
+
+    @Test
+    void aFailedReadOfTheWriteAccessIsAnError() {
+        responder = request -> new Answer(502, "{}");
+
+        assertThatThrownBy(() -> client.hasWriteAccess("mona")).isInstanceOf(GitHubException.class);
     }
 
     @Test

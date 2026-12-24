@@ -42,7 +42,8 @@ final class ReviewsAction implements Action {
         String headCommit = services.git().headCommit(worktree);
         String treeHash = services.git().treeHashOf(worktree, headCommit);
         ReviewScope scope = new ReviewScope(treeHash, record.reviewsApprovedTree(), earlierFindings.get());
-        ReviewRound.Outcome outcome = version.reviewRound().review(issue, record, worktree, scope);
+        ReviewRound.Outcome outcome = version.reviewRound().review(issue, record, worktree, scope,
+                services.ownerComments().readAll(issue.number()));
         if (services.git().hasUncommittedChanges(worktree)
                 || !services.git().headCommit(worktree).equals(headCommit)) {
             return ActionResult.block(outcome.record(), "A review changed the files.");
