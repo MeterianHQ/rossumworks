@@ -21,6 +21,7 @@ import java.util.Map;
  * @param reviewNotesToPublish the notes of the review round of the current action, by issue number. Each issue
  *                             thread uses its own entry.
  * @param ownershipGuard       the check that this factory still owns the issue before a change on GitHub
+ * @param ownerComments        the comments on the issue that the agents, the reviews, and the risk check get
  * @param events               the lines of the file events.jsonl, for a monitoring agent
  * @param clock                the time of the actions, for example the start of a wait for check runs
  */
@@ -28,5 +29,6 @@ record ActionServices(FactoryConfiguration configuration, GitHubClient gitHub, G
                     Duration mergeRetryDelay, OwnerApproval ownerApproval, StatusPublisher statusPublisher,
                     ForwardCheckFailure forwardCheckFailure, PhaseRunner phaseRunner, LiveMode liveMode,
                     LiveSessions liveSessions, Map<Integer, List<ReviewNote>> reviewNotesToPublish,
-                    RetrySettings retrySettings, OwnershipGuard ownershipGuard, WorkerEvents events, Clock clock) {
+                    RetrySettings retrySettings, OwnershipGuard ownershipGuard, OwnerComments ownerComments,
+                    WorkerEvents events, Clock clock) {
 }

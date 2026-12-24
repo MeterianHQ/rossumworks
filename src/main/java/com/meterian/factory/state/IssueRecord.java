@@ -33,6 +33,8 @@ import java.util.function.Consumer;
  *                    with continue continues this entry and does not count it again
  * @param feature     the work of the feature factory that started the issue; empty for a normal factory.
  *                    The status comment then has no key for it, so an older version can read the comment
+ * @param lastReadCommentId the id of the newest owner comment that the agent session read; empty when it read none.
+ *                          The status comment then has no key for it, so an older version can read the comment
  */
 public record IssueRecord(
         int issueNumber,
@@ -71,7 +73,8 @@ public record IssueRecord(
         Optional<String> reviewsApprovedTree,
         Optional<String> earlierFindingsHash,
         boolean pausedEntry,
-        @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<FeatureTarget> feature) {
+        @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<FeatureTarget> feature,
+        @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Long> lastReadCommentId) {
 
     private static final String QUEUED_COLUMN = "queued";
 
@@ -96,6 +99,7 @@ public record IssueRecord(
         reviewsApprovedTree = reviewsApprovedTree == null ? Optional.empty() : reviewsApprovedTree;
         earlierFindingsHash = earlierFindingsHash == null ? Optional.empty() : earlierFindingsHash;
         feature = feature == null ? Optional.empty() : feature;
+        lastReadCommentId = lastReadCommentId == null ? Optional.empty() : lastReadCommentId;
     }
 
     /** A new issue in the start state, whose action is always prepare. previous is the start state. */
@@ -105,7 +109,8 @@ public record IssueRecord(
                 Optional.empty(), false, List.of(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), List.of(), false, 0, List.of(), Optional.empty(), Optional.empty(), 0,
                 Optional.empty(), Optional.empty(), false, Optional.empty(), Optional.empty(), Optional.empty(),
-                false, Optional.empty(), Optional.empty(), Optional.empty(), false, Optional.empty());
+                false, Optional.empty(), Optional.empty(), Optional.empty(), false, Optional.empty(),
+                Optional.empty());
     }
 
     /** The count of the entries into the state, 0 when the issue did not enter it yet. */
@@ -393,6 +398,11 @@ public record IssueRecord(
         return copy(fields -> fields.feature = newFeature);
     }
 
+    /** The next coding action gives the agent only the comments after this comment. */
+    public IssueRecord withLastReadComment(long commentId) {
+        return copy(fields -> fields.lastReadCommentId = Optional.of(commentId));
+    }
+
     private IssueRecord copy(Consumer<Fields> change) {
         Fields fields = new Fields(this);
         change.accept(fields);
@@ -439,6 +449,7 @@ public record IssueRecord(
         private Optional<String> earlierFindingsHash;
         private boolean pausedEntry;
         private Optional<FeatureTarget> feature;
+        private Optional<Long> lastReadCommentId;
 
         private Fields(IssueRecord record) {
             issueNumber = record.issueNumber;
@@ -478,6 +489,7 @@ public record IssueRecord(
             earlierFindingsHash = record.earlierFindingsHash;
             pausedEntry = record.pausedEntry;
             feature = record.feature;
+            lastReadCommentId = record.lastReadCommentId;
         }
 
         private IssueRecord toRecord() {
@@ -487,7 +499,7 @@ public record IssueRecord(
                     failedReviewRounds, conflictedPaths, issueTextHash, reviewedHeadCommit, failedForwardChecks,
                     failedForwardTree, live, afterConversation, definitionVersion, approvedTree, handOver,
                     conflictEntry, checkRunWait, reviewsApprovedTree, earlierFindingsHash, pausedEntry,
-                    feature);
+                    feature, lastReadCommentId);
         }
     }
 }

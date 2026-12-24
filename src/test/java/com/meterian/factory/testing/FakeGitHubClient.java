@@ -67,6 +67,7 @@ public final class FakeGitHubClient implements GitHubClient {
     private boolean answersAnOldPullRequestHead;
     private String authenticatedLogin = "factory-bot";
     private long nextCommentId = 1000;
+    private final Set<String> loginsWithWriteAccess = new HashSet<>();
     private long nextAssignmentEventId = 1;
     private int assignmentEventReads;
     private final Map<Integer, Integer> commentReadsByIssue = new TreeMap<>();
@@ -193,6 +194,15 @@ public final class FakeGitHubClient implements GitHubClient {
     /** The action runs once, after the next addAssignee. */
     public synchronized void whenAssigning(Runnable action) {
         assigningAction = action;
+    }
+
+    public synchronized void giveWriteAccess(String login) {
+        loginsWithWriteAccess.add(login);
+    }
+
+    @Override
+    public synchronized boolean hasWriteAccess(String login) {
+        return loginsWithWriteAccess.contains(login);
     }
 
     public synchronized long addCommentBy(int issueNumber, String author, String body) {

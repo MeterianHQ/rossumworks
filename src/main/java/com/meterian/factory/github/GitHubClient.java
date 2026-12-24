@@ -24,6 +24,9 @@ public interface GitHubClient {
 
     List<IssueComment> comments(int issueNumber);
 
+    /** True when the login can push to the repository. False for a login that GitHub does not know. */
+    boolean hasWriteAccess(String login);
+
     long createComment(int issueNumber, String body);
 
     void editComment(long commentId, String body);

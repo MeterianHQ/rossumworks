@@ -5,6 +5,7 @@ import com.meterian.factory.agent.CredentialMismatchException;
 import com.meterian.factory.agent.SessionReport;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.prompt.Finding;
+import com.meterian.factory.prompt.OwnerCommentsFence;
 import com.meterian.factory.prompt.RiskResult;
 import com.meterian.factory.prompt.RiskResultReader;
 import com.meterian.factory.state.ActionType;
@@ -31,10 +32,11 @@ final class RiskAction implements Action {
             return ActionResult.stay(record);
         }
         new FactoryFolder(worktree).deleteRiskResult();
+        String prompt = OwnerCommentsFence.appendForCheck(version.prompts().risk(issue),
+                services.ownerComments().readAll(issue.number()));
         String headCommit = services.git().headCommit(worktree);
         SessionReport report = services.phaseRunner()
-                .runInNewSession(record.issueNumber(), ActionType.RISK, worktree, version.prompts().risk(issue),
-                        version.allowedTools());
+                .runInNewSession(record.issueNumber(), ActionType.RISK, worktree, prompt, version.allowedTools());
         if (services.git().hasUncommittedChanges(worktree)
                 || !services.git().headCommit(worktree).equals(headCommit)) {
             return ActionResult.block(record, "The risk session changed the files.");

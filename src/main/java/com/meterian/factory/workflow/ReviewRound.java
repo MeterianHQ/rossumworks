@@ -6,7 +6,9 @@ import com.meterian.factory.agent.SessionReport;
 import com.meterian.factory.github.GitHubException;
 import com.meterian.factory.github.GitHubRateLimitException;
 import com.meterian.factory.github.Issue;
+import com.meterian.factory.github.IssueComment;
 import com.meterian.factory.prompt.Finding;
+import com.meterian.factory.prompt.OwnerCommentsFence;
 import com.meterian.factory.prompt.PromptLibrary;
 import com.meterian.factory.prompt.ReviewResult;
 import com.meterian.factory.prompt.ReviewResultReader;
@@ -80,7 +82,8 @@ final class ReviewRound {
         this.clock = clock;
     }
 
-    Outcome review(Issue issue, IssueRecord record, Path worktree, ReviewScope scope)
+    /** @param ownerComments the comments that each review reads as a part of the task */
+    Outcome review(Issue issue, IssueRecord record, Path worktree, ReviewScope scope, List<IssueComment> ownerComments)
             throws AgentException, CredentialMismatchException {
         Instant roundStart = clock.instant();
         IssueRecord reviewed = statusPublisher.publish(issue, record, record.withoutReviews());
@@ -93,7 +96,7 @@ final class ReviewRound {
             if (!phaseRunner.mayStartPhase()) {
                 return Outcome.guardStoppedReview(reviewed);
             }
-            SessionReport report = runReview(issue, reviewName, worktree, scope);
+            SessionReport report = runReview(issue, reviewName, worktree, scope, ownerComments);
             if (report.stopped()) {
                 return Outcome.stoppedSession(reviewed);
             }
@@ -137,10 +140,11 @@ final class ReviewRound {
         return reviewNames.getLast().equals(reviewName);
     }
 
-    private SessionReport runReview(Issue issue, String reviewName, Path worktree, ReviewScope scope)
+    private SessionReport runReview(Issue issue, String reviewName, Path worktree, ReviewScope scope,
+                                    List<IssueComment> ownerComments)
             throws AgentException, CredentialMismatchException {
         new FactoryFolder(worktree).deleteReviewResult(reviewName);
-        String prompt = prompts.review(reviewName, issue, scope);
+        String prompt = OwnerCommentsFence.appendForCheck(prompts.review(reviewName, issue, scope), ownerComments);
         return phaseRunner.runInNewSession(issue.number(), ActionType.REVIEWS, worktree, prompt, allowedTools);
     }
 

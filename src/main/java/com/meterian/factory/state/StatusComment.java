@@ -88,7 +88,12 @@ public final class StatusComment {
     }
 
     private static boolean isStatusComment(IssueComment comment) {
-        return comment.body().startsWith(HEADLINE_START) && comment.body().contains(RECORD_START);
+        return isStatusComment(comment.body());
+    }
+
+    /** True when the text is the status comment of a factory, of any account. */
+    public static boolean isStatusComment(String body) {
+        return body.startsWith(HEADLINE_START) && body.contains(RECORD_START);
     }
 
     /** Makes one line of a text that cannot open or close a hidden block. */

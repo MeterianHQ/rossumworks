@@ -5,7 +5,9 @@ import com.meterian.factory.agent.CredentialMismatchException;
 import com.meterian.factory.agent.PhaseRequest;
 import com.meterian.factory.agent.SessionReport;
 import com.meterian.factory.github.Issue;
+import com.meterian.factory.github.IssueComment;
 import com.meterian.factory.prompt.Finding;
+import com.meterian.factory.prompt.OwnerCommentsFence;
 import com.meterian.factory.state.ActionType;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.PendingPrompt;
@@ -46,7 +48,9 @@ final class CodingAction implements Action {
         if (prompt.isEmpty()) {
             return ActionResult.block(record.withPendingPrompt(PendingPrompt.IMPLEMENT), MISSING_FINDINGS_NOTE);
         }
-        ActionResult result = runAgentSession(issue, record, worktree, factoryFolder, prompt.get().text());
+        List<IssueComment> unreadComments = services.ownerComments().readUnread(record);
+        ActionResult result = runAgentSession(issue, record, worktree, factoryFolder, prompt.get().text(),
+                unreadComments);
         return addPromptName(result, prompt.get().name());
     }
 
@@ -61,12 +65,13 @@ final class CodingAction implements Action {
     }
 
     private ActionResult runAgentSession(Issue issue, IssueRecord record, Path worktree, FactoryFolder factoryFolder,
-            String prompt) throws AgentException, CredentialMismatchException {
+            String prompt, List<IssueComment> unreadComments) throws AgentException, CredentialMismatchException {
         IssueRecord started = markSessionStarted(issue, record);
         SessionReport report = services.phaseRunner().runPhase(new PhaseRequest(record.issueNumber(),
-                ActionType.CODING, started.sessionId(), !record.agentSessionStarted(), worktree, prompt,
-                version.allowedTools()));
-        IssueRecord ran = started.withoutAfterConversation();
+                ActionType.CODING, started.sessionId(), !record.agentSessionStarted(), worktree,
+                OwnerCommentsFence.appendForCoding(prompt, unreadComments), version.allowedTools()));
+        IssueRecord afterTheSession = started.withoutAfterConversation();
+        IssueRecord ran = markCommentsRead(afterTheSession, unreadComments);
         if (factoryFolder.hasQuestion()) {
             return askTheOwner(issue, ran, factoryFolder.readQuestion());
         }
@@ -74,7 +79,7 @@ final class CodingAction implements Action {
             return ActionResult.stay(keepSessionThatCanResume(issue, record, started, worktree));
         }
         if (!report.success()) {
-            return ActionResult.endWithReason(ran, "failed", "The agent session failed: " + report.resultText());
+            return ActionResult.endWithReason(afterTheSession, "failed", "The agent session failed: " + report.resultText());
         }
         if (services.git().hasOpenMerge(worktree)) {
             return commitSolvedConflict(issue, ran, worktree);
@@ -85,6 +90,11 @@ final class CodingAction implements Action {
         }
         services.git().commitAll(worktree, ChangeTitle.describe(issue));
         return sendChanged(ran);
+    }
+
+    /** A session that stopped or failed did not apply its comments, so the next session gets them again. */
+    private static IssueRecord markCommentsRead(IssueRecord record, List<IssueComment> readComments) {
+        return readComments.isEmpty() ? record : record.withLastReadComment(readComments.getLast().id());
     }
 
     /** The owner answers in the live conversation. The question is also a comment on the issue. */

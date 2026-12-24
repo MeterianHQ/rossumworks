@@ -10,6 +10,8 @@ final class GitHubRequestCounter {
 
     private static final Pattern NUMBER_SEGMENT = Pattern.compile("/\\d+(?=/|$)");
 
+    private static final Pattern COLLABORATOR_SEGMENT = Pattern.compile("(?<=/collaborators/)[^/]+");
+
     private final String repositoryPath;
     private final Map<String, Integer> counts = new TreeMap<>();
 
@@ -42,6 +44,7 @@ final class GitHubRequestCounter {
     private String toPathTemplate(String path) {
         String withoutRepository = path.startsWith(repositoryPath + "/") || path.equals(repositoryPath)
                 ? "/repos/{o}/{r}" + path.substring(repositoryPath.length()) : path;
-        return NUMBER_SEGMENT.matcher(withoutRepository).replaceAll("/{n}");
+        String withoutLogin = COLLABORATOR_SEGMENT.matcher(withoutRepository).replaceAll("{login}");
+        return NUMBER_SEGMENT.matcher(withoutLogin).replaceAll("/{n}");
     }
 }

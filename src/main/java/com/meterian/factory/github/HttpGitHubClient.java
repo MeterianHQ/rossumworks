@@ -34,6 +34,7 @@ public final class HttpGitHubClient implements GitHubClient {
     /** The page size of each list request, the maximum of GitHub. */
     private static final int PAGE_SIZE = 100;
     private static final String API_VERSION = "2022-11-28";
+    private static final Set<String> WRITE_PERMISSIONS = Set.of("admin", "write");
     private static final Pattern NEXT_LINK = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
     private static final Pattern PARENT_ISSUE_URL = Pattern.compile("(/repos/[^/]+/[^/]+)/issues/(\\d+)$");
 
@@ -153,6 +154,18 @@ public final class HttpGitHubClient implements GitHubClient {
                     item.path("body").asText("")));
         }
         return comments;
+    }
+
+    /** GitHub gives the permission "write" for the role maintain, and "read" for the role triage. */
+    @Override
+    public boolean hasWriteAccess(String login) {
+        String path = repositoryPath + "/collaborators/" + encode(login) + "/permission";
+        HttpResponse<String> response = sendRaw("GET", path, null);
+        if (response.statusCode() == 404) {
+            return false;
+        }
+        requireSuccess("GET", path, response);
+        return WRITE_PERMISSIONS.contains(parse(response.body()).path("permission").asText());
     }
 
     @Override

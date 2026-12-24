@@ -163,8 +163,8 @@ The default workflow has no separate step for a discussion before the work start
 and the label `factory` are the gate. You have three ways to discuss the issue:
 
 - **Before the label.** Discuss the issue on GitHub. Then write the decisions in the text of the issue. Assign
-  the issue to the GitHub account of the token, and add the label `factory`. The agent reads only the title
-  and the text of the issue. It does not read the comments.
+  the issue to the GitHub account of the token, and add the label `factory`. The agent reads the title
+  and the text of the issue, and the owner comments. See [Factory definition](factory-definition.md#71-the-owner-comments).
 - **When the agent has a question.** The agent writes a short plan first. When a question changes what it
   builds, the agent stops and asks you. In the default workflow, the issue then goes to the live mode, and you
   answer in a live conversation.

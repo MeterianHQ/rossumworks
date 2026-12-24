@@ -121,7 +121,7 @@ public final class IssueWorkflow {
                 new ForwardCheckFailure(statusPublisher, retrySettings.forwardChecks(), ownershipGuard);
         this.services = new ActionServices(configuration, gitHub, git, buildRunner, mergeRetryDelay, ownerApproval,
                 statusPublisher, forwardCheckFailure, phaseRunner, liveMode, liveSessions, reviewNotesToPublish,
-                retrySettings, ownershipGuard, events, clock);
+                retrySettings, ownershipGuard, new OwnerComments(gitHub, workerLogin), events, clock);
     }
 
     /** The review notes go to the pull request only after the record of their round is on GitHub. */
