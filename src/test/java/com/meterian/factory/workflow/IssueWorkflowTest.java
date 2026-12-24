@@ -3675,6 +3675,35 @@ class IssueWorkflowTest {
     }
 
     @Test
+    void aFailedWriteOfTheRetrospectiveDoesNotAskTheAgentAgain() throws Exception {
+        agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true)
+                .thenAnswer("The cache was difficult.");
+        gitHub.failTheNextPullRequestBodyEdit();
+
+        IssueRecord record = advanceUntilWaiting(createWorkflow("true", createLookupWithRetrospective()),
+                queuedRecord());
+
+        assertThat(record.state()).isEqualTo("done");
+        assertThat(record.notes()).contains(RetrospectiveAction.FAILED_WRITE_NOTE);
+        assertThat(agent.requests()).filteredOn(PhaseRequest::readOnly).hasSize(1);
+        assertThat(pullRequestBody()).doesNotContain("The cache was difficult.");
+        assertThat(findActionEnd("retrospective").path("answers").asBoolean()).isTrue();
+    }
+
+    @Test
+    void theRateLimitStopsTheWriteOfTheRetrospective() throws Exception {
+        agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true)
+                .thenAnswer("The cache was difficult.");
+        IssueWorkflow workflow = createWorkflow("true", createLookupWithRetrospective());
+        IssueRecord ready = advanceUntilState(workflow, queuedRecord(), "retrospective");
+        gitHub.runOnPullRequestBodyEdit(() -> {
+            throw new GitHubRateLimitException("The GitHub rate limit is reached.", Instant.EPOCH);
+        });
+
+        assertThatThrownBy(() -> workflow.advance(ready)).isInstanceOf(GitHubRateLimitException.class);
+    }
+
+    @Test
     void blocksWhenTheRetrospectiveChangesAFile() throws Exception {
         agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true)
                 .then(writeFile("a.txt", "retrospective\n"));

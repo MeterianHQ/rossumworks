@@ -4,6 +4,8 @@ import com.meterian.factory.agent.AgentException;
 import com.meterian.factory.agent.CredentialMismatchException;
 import com.meterian.factory.agent.PhaseRequest;
 import com.meterian.factory.agent.SessionReport;
+import com.meterian.factory.github.GitHubException;
+import com.meterian.factory.github.GitHubRateLimitException;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.state.ActionType;
 import com.meterian.factory.state.IssueRecord;
@@ -23,6 +25,10 @@ final class RetrospectiveAction implements Action {
             "The retrospective session failed, so the pull request has no retrospective.";
     static final String NO_ANSWERS_NOTE = "The agent wrote no answers for the retrospective.";
     static final String CHANGED_FILES_NOTE = "The retrospective session changed the files.";
+    static final String FAILED_WRITE_NOTE =
+            "The worker could not write the retrospective in the pull request, because GitHub gave an error.";
+
+    private static final System.Logger LOGGER = System.getLogger(RetrospectiveAction.class.getName());
 
     private final ActionServices services;
     private final VersionServices version;
@@ -50,11 +56,27 @@ final class RetrospectiveAction implements Action {
             return ActionResult.stay(record);
         }
         Optional<String> answers = findAnswers(report);
-        version.pullRequestPublisher().publishRetrospective(issue, answers);
+        boolean isPublished = publishAnswers(issue, answers);
         if (answers.isEmpty()) {
             return endWithoutAnswers(record, report.success() ? NO_ANSWERS_NOTE : FAILED_SESSION_NOTE);
         }
-        return ActionResult.endWith(record, "done").withActionFields(describeAnswers(true));
+        ActionResult.Event result = isPublished ? ActionResult.endWith(record, "done")
+                : ActionResult.endWithReason(record, "done", FAILED_WRITE_NOTE);
+        return result.withActionFields(describeAnswers(true));
+    }
+
+    /** False after a GitHub error. The error loses only the answers, so the worker does not ask the agent again. */
+    private boolean publishAnswers(Issue issue, Optional<String> answers) {
+        try {
+            version.pullRequestPublisher().publishRetrospective(issue, answers);
+            return true;
+        } catch (GitHubRateLimitException exception) {
+            throw exception;
+        } catch (GitHubException exception) {
+            LOGGER.log(System.Logger.Level.WARNING, "The retrospective of the issue #{0} is not in the pull "
+                    + "request: {1}", issue.number(), exception.getMessage());
+            return false;
+        }
     }
 
     /** The last message of the session, or empty when the session failed or the message has no text. */

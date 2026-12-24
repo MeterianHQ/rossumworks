@@ -293,6 +293,8 @@ questions in your prompt.
   the merge.
 - When the retrospective fails, or gives no answers, the action also sends `done`. The pull request then has no
   retrospective, and a note tells the reason.
+- When GitHub gives an error during the write of the answers, the action also sends `done`, and a note tells the
+  reason. The worker does not ask the agent again. After a rate limit of GitHub, the worker asks the agent again.
 - The retrospective needs the `claude` session that wrote the change. When that session is not on this machine, the
   worker skips the retrospective. This occurs when the issue had an earlier assignee, and your factory continues the
   pushed branch.
