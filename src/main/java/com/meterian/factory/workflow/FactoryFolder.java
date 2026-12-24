@@ -22,7 +22,6 @@ final class FactoryFolder {
     private static final TypeReference<List<Finding>> FINDINGS_TYPE = new TypeReference<>() {
     };
     private static final String RISK_FILE = "risk.json";
-    private static final String RETROSPECTIVE_FILE = "retrospective.md";
 
     private final Path folder;
 
@@ -73,16 +72,6 @@ final class FactoryFolder {
 
     void deleteRiskResult() {
         delete(folder.resolve(RISK_FILE));
-    }
-
-    void deleteRetrospective() {
-        delete(folder.resolve(RETROSPECTIVE_FILE));
-    }
-
-    /** The answers of the agent, or empty when the agent wrote no usable answers. */
-    Optional<String> readRetrospective() {
-        return Optional.of(AgentTextFile.read(folder.resolve(RETROSPECTIVE_FILE)).strip())
-                .filter(answers -> !answers.isEmpty());
     }
 
     private static String read(Path file) {

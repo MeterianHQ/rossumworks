@@ -5,6 +5,7 @@ import com.meterian.factory.agent.CredentialMismatchException;
 import com.meterian.factory.agent.PhaseRequest;
 import com.meterian.factory.agent.SessionReport;
 import com.meterian.factory.github.Issue;
+import com.meterian.factory.state.ActionType;
 import com.meterian.factory.state.IssueRecord;
 import java.nio.file.Path;
 import java.util.Map;
@@ -40,8 +41,6 @@ final class RetrospectiveAction implements Action {
         if (!services.phaseRunner().mayStartPhase()) {
             return ActionResult.stay(record);
         }
-        FactoryFolder factoryFolder = new FactoryFolder(worktree);
-        factoryFolder.deleteRetrospective();
         String headCommit = services.git().headCommit(worktree);
         SessionReport report = askTheAgent(record, worktree);
         if (hasChangedFiles(worktree, headCommit)) {
@@ -50,7 +49,7 @@ final class RetrospectiveAction implements Action {
         if (report.stopped()) {
             return ActionResult.stay(record);
         }
-        Optional<String> answers = report.success() ? factoryFolder.readRetrospective() : Optional.empty();
+        Optional<String> answers = findAnswers(report);
         version.pullRequestPublisher().publishRetrospective(issue, answers);
         if (answers.isEmpty()) {
             return endWithoutAnswers(record, report.success() ? NO_ANSWERS_NOTE : FAILED_SESSION_NOTE);
@@ -58,13 +57,20 @@ final class RetrospectiveAction implements Action {
         return ActionResult.endWith(record, "done").withActionFields(describeAnswers(true));
     }
 
-    private SessionReport askTheAgent(IssueRecord record, Path worktree)
-            throws AgentException, CredentialMismatchException {
-        return services.phaseRunner().runPhase(new PhaseRequest(record.issueNumber(), record.sessionId(), false,
-                worktree, version.prompts().retrospective(), version.allowedTools()));
+    /** The last message of the session, or empty when the session failed or the message has no text. */
+    private static Optional<String> findAnswers(SessionReport report) {
+        return Optional.of(report.resultText().strip())
+                .filter(answers -> report.success() && !answers.isEmpty());
     }
 
-    /** The reviews approved the files before this action, so the answers must not change them. */
+    private SessionReport askTheAgent(IssueRecord record, Path worktree)
+            throws AgentException, CredentialMismatchException {
+        return services.phaseRunner().runPhase(new PhaseRequest(record.issueNumber(),
+                ActionType.RETROSPECTIVE, record.sessionId(), false, worktree, version.prompts().retrospective(),
+                version.allowedTools()).asReadOnly());
+    }
+
+    /** The session has no tool that writes, but a hook of the repository can still change the reviewed files. */
     private boolean hasChangedFiles(Path worktree, String headCommit) {
         return services.git().hasUncommittedChanges(worktree)
                 || !services.git().headCommit(worktree).equals(headCommit);

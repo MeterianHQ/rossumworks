@@ -266,9 +266,21 @@ Each new risk result replaces the reasons.
       on: { done: merge }
 ```
 
-The action asks the agent about its own work: what was difficult, and what the agent is the least sure of. It
-continues the session of the agent, so the agent remembers the work. The first prompt of the agent does not contain
-these questions, so they do not change how the agent works.
+The action asks the agent about its own work. The prompt of the jar has three questions:
+
+1. What was the hardest decision you made here?
+2. What alternatives did you reject, and why?
+3. What are you least confident about?
+
+These questions come from the [Compound Engineering Guide](https://every.to/guides/compound-engineering) by Kieran
+Klaassen.
+
+The action continues the session of the agent, so the agent remembers the work. The first prompt of the agent does
+not contain these questions, so they do not change how the agent works.
+
+The agent has only the tools that read files: `Read`, `Glob`, and `Grep`. So it cannot change the code, and it cannot
+run a command. This rule applies also when `claude.allowed-tools` contains other tools. The answers are the last
+message of the agent.
 
 The worker writes the answers in the section "Retrospective" of the pull request. Each new retrospective replaces the
 earlier one. The action sends `done`.
@@ -279,11 +291,13 @@ questions in your prompt.
 
 - The answers are information for you. The merge gate does not read them. With an automatic merge, you read them after
   the merge.
-- When the session fails, or when the agent writes no answers, the action also sends `done`. The pull request then
-  has no retrospective, and a note tells the reason.
-- When this factory has no session of the agent, the action asks nothing. This occurs when the factory continues the
-  pushed branch of an earlier assignee.
-- When the session changes the files, the issue goes to the block state, because the reviews did not read this change.
+- When the retrospective fails, or gives no answers, the action also sends `done`. The pull request then has no
+  retrospective, and a note tells the reason.
+- The retrospective needs the `claude` session that wrote the change. When that session is not on this machine, the
+  worker skips the retrospective. This occurs when the issue had an earlier assignee, and your factory continues the
+  pushed branch.
+- The retrospective never starts a new review round. A hook of Claude Code in your repository can still change a file
+  during the retrospective. The issue then goes to the block state, because the reviews did not read this change.
 - The worker cuts the answers after 5,000 characters.
 - When the action `build` writes a new description in the pull request, it removes the retrospective. The next
   retrospective adds the section again.
@@ -474,15 +488,15 @@ Check that the change fixes each of these earlier findings. Reject when the chan
 A prompt can use only the placeholders of its row. The loader refuses another placeholder, for example the
 typo `{{isue}}`.
 
-A prompt must keep the contract of its action. The worker reads these files in the folder `.factory-work` of
-the worktree:
+A prompt must keep the contract of its action. For the prompt `retrospective`, the worker reads the last message of
+the agent, and no file. For the other prompts, the worker reads these files in the folder `.factory-work` of the
+worktree:
 
 | Prompt | The file that the agent must write |
 |--------|------------------------------------|
 | `implement`, `fix`, `resume`, `continue` | `.factory-work/description.md`: the description of the change for the pull request. For a question: `.factory-work/question.md`, and then the agent stops. |
 | each review | `.factory-work/review-<name>.json`: `{"verdict": "approve\|reject", "tree": "{{tree}}", "findings": [...], "notes": [...]}` |
 | `risk` | `.factory-work/risk.json`: `{"risk": "low\|medium\|high", "small": true\|false, "reasons": [...]}` |
-| `retrospective` | `.factory-work/retrospective.md`: the answers to the questions of the prompt. |
 
 The prompts of the example folder show the full contract. Start from them.
 
