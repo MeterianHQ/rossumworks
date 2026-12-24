@@ -2641,10 +2641,11 @@ class IssueWorkflowTest {
         IssueRecord inFixLoop = workflow.advance(beforeMerge);
         // The worker made the merge commit and stopped before the reset.
         Files.writeString(worktree().resolve("a.txt"), "agent and main\n");
-        git.commitAll(worktree(), "Fix #7: Change the greeting");
+        git.commitAll(worktree(), ConflictResolution.markAsUnfinishedMerge("Fix #7: Change the greeting"));
 
         IssueRecord record = workflow.advance(inFixLoop);
 
+        assertThat(run(worktree(), "log", "-1", "--format=%B")).isEqualTo("Fix #7: Change the greeting");
         assertThat(record.state()).isEqualTo("build");
         assertThat(record.conflictedPaths()).isEmpty();
         assertThat(agent.requests()).hasSize(6);
@@ -2655,6 +2656,49 @@ class IssueWorkflowTest {
         assertThat(finishedMerge.path("action").asText()).isEqualTo("coding");
         assertThat(finishedMerge.path("result").asText()).isEqualTo("changed");
         assertThat(finishedMerge.has("prompt")).isFalse();
+    }
+
+    @Test
+    void theAgentReadsTheFindingsAfterItsOwnMergeCommit() throws CredentialMismatchException {
+        agent.then(this::changeTheFileAndMergeTheBase)
+                .thenApproveReview().thenRejectReview("Missing input check").thenApproveReview().thenApproveReview()
+                .then(writeFile("a.txt", "agent with check\n"));
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord built = advanceUntilState(workflow, queuedRecord(), "build");
+        IssueRecord rejected = advanceUntilState(workflow, built, "implement");
+        String agentMergeCommit = run(worktree(), "rev-parse", "HEAD");
+
+        IssueRecord fixed = workflow.advance(rejected);
+
+        assertThat(fixed.state()).isEqualTo("build");
+        assertThat(agent.requests()).hasSize(6);
+        assertThat(agent.requests().getLast().prompt()).contains("Missing input check");
+        assertThat(run(worktree(), "rev-parse", "HEAD^")).isEqualTo(agentMergeCommit);
+    }
+
+    @Test
+    void theAgentSolvesAnOpenMergeOnTopOfItsOwnMergeCommit() throws CredentialMismatchException {
+        agent.then(this::changeTheFileAndMergeTheBase).thenApproveAllReviews().thenAssessRisk("low", true)
+                .then(writeFile("a.txt", "agent and main\n"));
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord beforeMerge = advanceUntilState(workflow, queuedRecord(), "merge");
+        moveTheBase("a.txt", "main\n");
+        String mergedUpstream = run(clone, "rev-parse", "main");
+        IssueRecord withOpenMerge = workflow.advance(beforeMerge);
+
+        IssueRecord fixed = workflow.advance(withOpenMerge);
+
+        assertThat(withOpenMerge.state()).isEqualTo("implement");
+        assertThat(fixed.state()).isEqualTo("build");
+        assertThat(agent.requests().getLast().prompt()).contains("The branch has a conflict with main");
+        assertThat(run(worktree(), "rev-parse", "HEAD^")).isEqualTo(mergedUpstream);
+        assertThat(run(worktree(), "show", "HEAD:a.txt")).isEqualTo("agent and main");
+    }
+
+    private void changeTheFileAndMergeTheBase(PhaseRequest request) {
+        commitFile(request.workingDirectory(), "a.txt", "agent\n", "Change of the agent");
+        moveTheBase("other.txt", "other\n");
+        run(request.workingDirectory(), "merge", "-q", "--no-ff", "-m", "Merge main", "origin/main");
     }
 
     private static final String LIVE_LINK = "https://claude.ai/code/session_test7";

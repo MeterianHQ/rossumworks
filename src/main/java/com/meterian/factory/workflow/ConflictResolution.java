@@ -17,6 +17,8 @@ final class ConflictResolution {
 
     /** The second parent of a merge commit is the upstream commit that the merge used. */
     private static final String MERGED_UPSTREAM = "HEAD^2";
+    /** Only the factory writes this line, so a merge commit of an agent or of a person does not have it. */
+    private static final String UNFINISHED_MERGE_MARK = "Factory-Merge: unfinished";
 
     /** The finding for the agent, and the paths that have a conflict. */
     record OpenedMerge(Finding finding, List<String> conflictedPaths) {
@@ -52,16 +54,22 @@ final class ConflictResolution {
 
     /** Commits the merge, then makes it one commit on the upstream commit that the merge used. */
     void commitAsOneCommit(Path worktree, String message) {
-        git.commitAll(worktree, message);
+        git.commitAll(worktree, markAsUnfinishedMerge(message));
         finishMergeCommit(worktree, message);
     }
 
-    /** True when HEAD is a merge commit of the factory that is not one commit yet, for example after a crash. */
+    static String markAsUnfinishedMerge(String message) {
+        return message + "\n\n" + UNFINISHED_MERGE_MARK;
+    }
+
+    /**
+     * True when HEAD is a merge commit of the factory that is not one commit yet, for example after a crash. It is
+     * false during an open merge, because git refuses the soft reset then.
+     */
     boolean hasUnfinishedMergeCommit(Path worktree) {
-        List<String> parents = git.parentsOf(worktree, "HEAD");
-        return parents.size() == 2
-                && !git.isAncestor(worktree, parents.get(1), parents.get(0))
-                && !git.isAncestor(worktree, "HEAD", mergeTargetReference);
+        return !git.hasOpenMerge(worktree)
+                && git.parentsOf(worktree, "HEAD").size() == 2
+                && git.messageOf(worktree, "HEAD").lines().anyMatch(UNFINISHED_MERGE_MARK::equals);
     }
 
     /** Replaces the merge commit at HEAD with one commit on its second parent. Never uses the moving merge target. */
