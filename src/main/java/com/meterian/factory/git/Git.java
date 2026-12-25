@@ -105,4 +105,7 @@ public interface Git {
 
     /** Sets the URL of the remote. It adds the remote or replaces the URL. */
     void setRemote(Path repository, String name, String url);
+
+    /** Returns a Git that makes each commit with the identity, and signs it when the identity has a signing key. */
+    Git withCommitIdentity(CommitIdentity identity);
 }

@@ -1,5 +1,6 @@
 package com.meterian.factory.setup;
 
+import com.meterian.factory.git.CommitIdentity;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
@@ -27,6 +28,7 @@ public final class WorkerConfigurationWriter {
         appendProvider(text, settings);
         appendTerminalCommand(text, settings);
         appendWebPage(text, settings);
+        appendCommitIdentity(text, settings);
         return text.toString();
     }
 
@@ -70,6 +72,24 @@ public final class WorkerConfigurationWriter {
         } else {
             text.append("# web:\n#   address: 127.0.0.1\n#   port: 8090\n#   password-hash: \"...\"\n");
         }
+    }
+
+    private static void appendCommitIdentity(StringBuilder text, WorkerSettings settings) {
+        if (settings.commitIdentity().isEmpty()) {
+            text.append("# commits:\n#   name: \"Your Name\"\n#   email: \"you@example.com\"\n")
+                    .append("#   signing-format: ssh\n#   signing-key: \"/path/of/the/key.pub\"\n");
+            return;
+        }
+        CommitIdentity identity = settings.commitIdentity().get();
+        text.append("commits:\n");
+        text.append("  name: ").append(YamlText.quote(identity.name())).append('\n');
+        text.append("  email: ").append(YamlText.quote(identity.email())).append('\n');
+        identity.signing().ifPresent(signing -> {
+            text.append("  signing-format: ").append(signing.format().gitValue()).append('\n');
+            text.append("  signing-key: ").append(YamlText.quote(signing.key())).append('\n');
+            signing.program().ifPresent(program ->
+                    text.append("  signing-program: ").append(YamlText.quote(program)).append('\n'));
+        });
     }
 
     private static void appendPasswordHash(StringBuilder text, Optional<String> passwordHash) {

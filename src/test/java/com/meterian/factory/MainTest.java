@@ -76,7 +76,7 @@ class MainTest {
             + "       [--work-directory <path>] [--web <address:port> | --no-web]\n"
             + "       [--terminal-command \"<command>\"] [--build-command \"<command>\"]\n"
             + "       [--provider subscription|anthropic-api-key] [--daily-budget-usd <amount>]\n"
-            + "       [--definition <folder>] [--yes]\n"
+            + "       [--definition <folder>] [--sign-commits] [--yes]\n"
             + "       rossumworks self-check\n"
             + "       rossumworks --version\n"
             + "With the jar, write java -jar rossumworks-<version>.jar in place of rossumworks.";

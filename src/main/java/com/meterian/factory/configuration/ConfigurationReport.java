@@ -53,6 +53,7 @@ public final class ConfigurationReport {
         addLine("claude.command", configuration.claude().command());
         addLine("build.environment", describeEnvironmentNames());
         addLine("web", describeWeb(configuration.web()));
+        addLine("commits", configuration.commitIdentity().describe());
         return List.copyOf(lines);
     }
 

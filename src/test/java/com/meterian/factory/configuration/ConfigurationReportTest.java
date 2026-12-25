@@ -2,6 +2,9 @@ package com.meterian.factory.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.meterian.factory.git.CommitIdentity;
+import com.meterian.factory.git.CommitSigning;
+import com.meterian.factory.git.SigningFormat;
 import com.meterian.factory.setup.DefaultConfiguration;
 import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.web.login.PasswordHash;
@@ -74,6 +77,33 @@ class ConfigurationReportTest {
     }
 
     @Test
+    void showsTheIdentityOfTheFactoryWithoutASignature() {
+        assertThat(ConfigurationReport.describe(DEFAULTS, Set.of()))
+                .contains("  commits: rossumworks <rossumworks@users.noreply.github.com>, not signed (default)");
+    }
+
+    @Test
+    void showsTheIdentityAndTheSigningKeyOfTheFile() {
+        FactoryConfiguration configuration = withCommitIdentity(DEFAULTS, new CommitIdentity("Ada Lovelace",
+                "ada@example.com", Optional.of(new CommitSigning(SigningFormat.SSH, "/home/ada/.ssh/id_ed25519.pub"))));
+
+        assertThat(ConfigurationReport.describe(configuration, Set.of("commits")))
+                .contains("  commits: Ada Lovelace <ada@example.com>, signed with the ssh key "
+                        + "/home/ada/.ssh/id_ed25519.pub (worker.yaml)");
+    }
+
+    @Test
+    void showsTheSigningProgramOfTheFile() {
+        FactoryConfiguration configuration = withCommitIdentity(DEFAULTS, new CommitIdentity("Ada Lovelace",
+                "ada@example.com", Optional.of(new CommitSigning(SigningFormat.SSH, "/home/ada/.ssh/id_ed25519.pub",
+                        Optional.of("/opt/1Password/op-ssh-sign")))));
+
+        assertThat(ConfigurationReport.describe(configuration, Set.of("commits")))
+                .contains("  commits: Ada Lovelace <ada@example.com>, signed with the ssh key "
+                        + "/home/ada/.ssh/id_ed25519.pub and the program /opt/1Password/op-ssh-sign (worker.yaml)");
+    }
+
+    @Test
     void showsTheFeatureAndTheSourceOfTheChangedValues() {
         FactoryConfiguration configuration = DEFAULTS.forFeature(new FeatureTarget(170, "feature/isolation"));
 
@@ -107,5 +137,14 @@ class ConfigurationReportTest {
     @Test
     void showsNoFeatureWithoutAFeature() {
         assertThat(ConfigurationReport.describe(DEFAULTS, Set.of())).noneMatch(line -> line.contains("feature"));
+    }
+
+    private static FactoryConfiguration withCommitIdentity(FactoryConfiguration configuration,
+                                                           CommitIdentity identity) {
+        return new FactoryConfiguration(configuration.repository(), configuration.workDirectory(),
+                configuration.gatekeeperDirectory(), configuration.liveDirectory(), configuration.limits(),
+                configuration.buildEnvironment(), configuration.isolationMode(), configuration.claude(),
+                configuration.web(), configuration.terminalCommand(), configuration.onlyAssignedIssues(),
+                configuration.feature(), identity);
     }
 }

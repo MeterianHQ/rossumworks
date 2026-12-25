@@ -4,6 +4,7 @@ import com.meterian.factory.Main;
 import com.meterian.factory.Main.StartupException;
 import com.meterian.factory.StartChecks;
 import com.meterian.factory.configuration.RepositoryName;
+import com.meterian.factory.git.CommitIdentity;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.GitException;
 import com.meterian.factory.github.GitHubClient;
@@ -49,6 +50,7 @@ public final class CreateCommand {
     private final Path currentFolder;
     private final Path home;
     private final Optional<RunningProgram> runningProgram;
+    private final UserCommitIdentity.GitSettingReader gitSettings;
 
     /**
      * @param ghToken         the token of gh, when the environment has no FACTORY_GITHUB_TOKEN
@@ -56,11 +58,13 @@ public final class CreateCommand {
      * @param currentFolder   the folder whose remote origin gives the default repository
      * @param home            the folder of the default work folder and of the program caches
      * @param runningProgram  the program of this process, that create copies into its cache
+     * @param gitSettings     the git settings of the user, that propose the author and the signing key
      */
     public CreateCommand(SetupConsole console, Map<String, String> environment, PrintStream output,
                          PrintStream errors, StartChecks.TokenSource ghToken, Git git,
                          GitHubConnector gitHubConnector, Path currentFolder, Path home,
-                         Optional<RunningProgram> runningProgram) {
+                         Optional<RunningProgram> runningProgram,
+                         UserCommitIdentity.GitSettingReader gitSettings) {
         this.console = console;
         this.environment = environment;
         this.output = output;
@@ -71,6 +75,7 @@ public final class CreateCommand {
         this.currentFolder = currentFolder;
         this.home = home;
         this.runningProgram = runningProgram;
+        this.gitSettings = gitSettings;
     }
 
     public int run(List<String> arguments) {
@@ -93,12 +98,14 @@ public final class CreateCommand {
         Optional<WebPage> web = questions.askWeb(options);
         Optional<List<String>> terminalCommand = questions.askTerminalCommand(options);
         ProviderChoice provider = questions.askProvider(options);
+        Optional<CommitIdentity> commitIdentity = questions.askCommitIdentity(options, gitSettings);
         StartChecks.verifyCredential(environment, provider.name());
         GitHubClient gitHub = gitHubConnector.connect(repository, token);
-        RepositorySetup setup = new RepositorySetup(git, gitHub, gitHubConnector.cloneUrl(repository));
+        Git setupGit = commitIdentity.map(git::withCommitIdentity).orElse(git);
+        RepositorySetup setup = new RepositorySetup(setupGit, gitHub, gitHubConnector.cloneUrl(repository));
         RepositoryFacts facts = setup.read(findClone(workDirectory));
         WorkerSettings settings = new WorkerSettings(repository, workDirectory, web, terminalCommand,
-                findJavaHome(facts), provider);
+                findJavaHome(facts), provider, commitIdentity);
         if (definitionFolder.isPresent()) {
             return createWithDefinitionFolder(options, questions, settings, facts, definitionFolder.get());
         }

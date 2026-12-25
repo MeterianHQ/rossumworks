@@ -373,6 +373,11 @@ commit again. Each rebase of the worker sets the committer date to the author da
 same target branch give the same commit hash. The new push does not change the branch, and the check runs of
 GitHub continue on that commit.
 
+This is not true when the factory signs its commits with an `openpgp` or an `x509` key. These signatures contain
+their time, so each rebase gives a new commit hash. The new push then changes the branch, and the check runs of
+GitHub start again on the new commit. An `ssh` signature has no time, so the commit hash stays the same. See
+[Configuration](configuration.md), "The signed commits".
+
 Each move of the target branch starts a new rebase, a new local build, and a new wait for the check runs. When
 the target branch moves more often than the build of GitHub takes, the merge can wait for a long time.
 

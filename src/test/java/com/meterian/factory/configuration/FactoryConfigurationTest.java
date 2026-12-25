@@ -2,6 +2,9 @@ package com.meterian.factory.configuration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.meterian.factory.git.CommitIdentity;
+import com.meterian.factory.git.CommitSigning;
+import com.meterian.factory.git.SigningFormat;
 import com.meterian.factory.setup.DefaultConfiguration;
 import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.web.login.PasswordHash;
@@ -38,6 +41,18 @@ class FactoryConfigurationTest {
         assertThat(forFeature.web().orElseThrow().passwordHash())
                 .isEqualTo(configuration.web().orElseThrow().passwordHash());
         assertThat(forFeature.limits()).isEqualTo(configuration.limits());
+    }
+
+    @Test
+    void aFeatureKeepsTheIdentityAndTheSigningKeyOfTheCommits() {
+        CommitIdentity identity = new CommitIdentity("Ada Lovelace", "ada@example.com",
+                Optional.of(new CommitSigning(SigningFormat.SSH, "/home/ada/.ssh/id_ed25519.pub")));
+        FactoryConfiguration configuration = new FactoryConfiguration(DEFAULTS.repository(), DEFAULTS.workDirectory(),
+                DEFAULTS.gatekeeperDirectory(), DEFAULTS.liveDirectory(), DEFAULTS.limits(),
+                DEFAULTS.buildEnvironment(), DEFAULTS.isolationMode(), DEFAULTS.claude(), DEFAULTS.web(),
+                DEFAULTS.terminalCommand(), DEFAULTS.onlyAssignedIssues(), Optional.empty(), identity);
+
+        assertThat(configuration.forFeature(FEATURE).commitIdentity()).isEqualTo(identity);
     }
 
     @Test
