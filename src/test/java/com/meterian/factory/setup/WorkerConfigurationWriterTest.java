@@ -31,7 +31,8 @@ class WorkerConfigurationWriterTest {
     @Test
     void theIdentityAndTheSigningKeyLoadWithTheConfigurationLoader() throws IOException, ConfigurationException {
         CommitIdentity identity = new CommitIdentity("Ada \"The Countess\" Lovelace", "ada@example.com",
-                Optional.of(new CommitSigning(SigningFormat.SSH, "/home/ada/.ssh/id #1.pub")));
+                Optional.of(new CommitSigning(SigningFormat.SSH, "/home/ada/.ssh/id #1.pub",
+                        Optional.of("/opt/1Password/op-ssh-sign"))));
         WorkerSettings settings = new WorkerSettings(new RepositoryName("octocat", "hello-world"), workDirectory,
                 Optional.empty(), Optional.empty(), Optional.empty(), ProviderChoice.subscription(),
                 Optional.of(identity));

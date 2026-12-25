@@ -330,6 +330,23 @@ class ProcessGitTest {
     }
 
     @Test
+    void signsWithTheSigningProgramOfTheIdentity() throws IOException {
+        Path key = createSigningKey(temporaryDirectory.resolve("signing-key"));
+        Path marker = temporaryDirectory.resolve("program-ran");
+        Path program = Files.writeString(temporaryDirectory.resolve("my-ssh-keygen"),
+                "#!/bin/sh\ntouch '" + marker + "'\nexec ssh-keygen \"$@\"\n");
+        assertThat(program.toFile().setExecutable(true)).isTrue();
+        Git signingGit = new ProcessGit(new CommitIdentity("Ada Lovelace", "ada@example.com",
+                Optional.of(new CommitSigning(SigningFormat.SSH, key.toString(), Optional.of(program.toString())))));
+        Files.writeString(clone.resolve("fix.txt"), "fix\n");
+
+        signingGit.commitAll(clone, "Fix the issue");
+
+        assertThat(marker).exists();
+        assertThat(run(clone, "cat-file", "commit", "HEAD")).contains(SSH_SIGNATURE_START);
+    }
+
+    @Test
     void signsNoCommitWithoutASigningKey() throws IOException {
         Files.writeString(clone.resolve("fix.txt"), "fix\n");
 

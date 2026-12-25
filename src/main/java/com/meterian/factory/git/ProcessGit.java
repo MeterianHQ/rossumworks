@@ -200,7 +200,7 @@ public final class ProcessGit implements Git {
             return RebaseOutcome.UP_TO_DATE;
         }
         String headBefore = run(worktree, "rev-parse", "HEAD").trim();
-        // The same commits on the same upstream then give the same commit hash at each rebase.
+        // The same commits on the same upstream give the same hash, but not with a signature that holds a time.
         GitProcess.Result result = execute(worktree, withIdentity("rebase", "--committer-date-is-author-date",
                 upstream));
         if (result.exitCode() == 0) {

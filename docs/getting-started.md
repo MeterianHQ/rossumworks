@@ -160,14 +160,17 @@ parameters:
 ### The signed commits
 
 `create` reads the git settings `user.name`, `user.email`, `user.signingkey`, and `gpg.format`, as `git config`
-gives them in the current folder. When all of `user.name`, `user.email`, and `user.signingkey` exist, `create`
-shows them, and asks "Sign the commits of the factory with this author and key? [y/n]".
+gives them in the current folder. It also reads the program that signs: `gpg.ssh.program` for an SSH key,
+`gpg.x509.program` for an X.509 key, and `gpg.openpgp.program` or `gpg.program` for a GPG key. When all of
+`user.name`, `user.email`, and `user.signingkey` exist, `create` shows them, and asks "Sign the commits of the
+factory with this author and key? [y/n]".
 
 - With `y`, the commit `factory/setup` has your name and your signature. `create` also writes the section
   `commits` in `worker.yaml`, so that the worker signs each later commit.
 - With `n`, or without a signing key in your git settings, the author is `rossumworks`, and the commits have no
   signature.
 - With `--sign-commits` and without a signing key in your git settings, `create` stops.
+- Without a terminal and without `--sign-commits`, `create` does not read your git settings.
 
 See [Configuration](configuration.md), "The signed commits".
 

@@ -19,6 +19,11 @@ public enum SigningFormat {
         return gitValue;
     }
 
+    /** The git setting of the program that signs in this format, for example gpg.ssh.program. */
+    public String programSetting() {
+        return "gpg." + gitValue + ".program";
+    }
+
     public static Optional<SigningFormat> findByGitValue(String value) {
         return Arrays.stream(values()).filter(format -> format.gitValue.equals(value)).findFirst();
     }

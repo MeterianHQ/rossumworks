@@ -130,6 +130,7 @@ commits:
 | `commits.email` | Necessary in the section. The email of the author and of the committer. |
 | `commits.signing-key` | The key, as in the git setting `user.signingkey`: the path of an SSH key, or the identifier of a GPG key. Without it, the commits have no signature. |
 | `commits.signing-format` | `openpgp` (the default, as in git), `ssh`, or `x509`, as in the git setting `gpg.format`. It needs `commits.signing-key`. |
+| `commits.signing-program` | The program that signs, as in the git setting `gpg.openpgp.program`, `gpg.ssh.program`, or `gpg.x509.program`. Examples are `op-ssh-sign` of 1Password, and `smimesign` for an X.509 key. Without it, git uses `gpg`, `ssh-keygen`, or `gpgsm` from the `PATH`. It needs `commits.signing-key`. |
 
 `create` proposes these values from your git settings. See [Getting started](getting-started.md).
 
@@ -137,6 +138,12 @@ commits:
 - The worker gives these values to git with `-c` options. It does not read the other settings of your git.
 - A key with a passphrase needs an agent: `ssh-agent` for an SSH key, and `gpg-agent` for a GPG key. The agent
   must run before the worker starts, because the worker cannot ask for the passphrase.
+- `gpg-agent` forgets a passphrase after a time: by default, 10 minutes after the last use, and 2 hours at most.
+  The next commit then needs the passphrase again. It can wait with no limit, or it can fail and block the issue.
+  For a worker that runs for a long time, use an SSH key with `ssh-agent`. Alternatively, set long values of
+  `default-cache-ttl` and `max-cache-ttl` in `gpg-agent.conf`.
+- An `openpgp` or an `x509` signature contains its time, so each rebase of the same commit gives a new commit
+  hash. An `ssh` signature has no time. See [Factory definition](factory-definition.md), section 6.7.
 - The worker writes the path or the identifier of the key in the printed configuration. The worker itself never
   reads the secret key.
 

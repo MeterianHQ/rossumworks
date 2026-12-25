@@ -98,8 +98,7 @@ public final class CreateCommand {
         Optional<WebPage> web = questions.askWeb(options);
         Optional<List<String>> terminalCommand = questions.askTerminalCommand(options);
         ProviderChoice provider = questions.askProvider(options);
-        Optional<CommitIdentity> commitIdentity =
-                questions.askCommitIdentity(options, UserCommitIdentity.find(gitSettings));
+        Optional<CommitIdentity> commitIdentity = questions.askCommitIdentity(options, gitSettings);
         StartChecks.verifyCredential(environment, provider.name());
         GitHubClient gitHub = gitHubConnector.connect(repository, token);
         Git setupGit = commitIdentity.map(git::withCommitIdentity).orElse(git);

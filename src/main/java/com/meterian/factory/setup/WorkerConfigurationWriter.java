@@ -87,6 +87,8 @@ public final class WorkerConfigurationWriter {
         identity.signing().ifPresent(signing -> {
             text.append("  signing-format: ").append(signing.format().gitValue()).append('\n');
             text.append("  signing-key: ").append(YamlText.quote(signing.key())).append('\n');
+            signing.program().ifPresent(program ->
+                    text.append("  signing-program: ").append(YamlText.quote(program)).append('\n'));
         });
     }
 

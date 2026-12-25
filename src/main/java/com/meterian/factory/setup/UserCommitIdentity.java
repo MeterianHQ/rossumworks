@@ -27,7 +27,16 @@ public final class UserCommitIdentity {
         }
         SigningFormat format = readSigningFormat(reader);
         return Optional.of(new CommitIdentity(name.get(), email.get(),
-                Optional.of(new CommitSigning(format, signingKey.get()))));
+                Optional.of(new CommitSigning(format, signingKey.get(), readSigningProgram(reader, format)))));
+    }
+
+    /** For openpgp, git reads gpg.openpgp.program first, and then the older gpg.program. */
+    private static Optional<String> readSigningProgram(GitSettingReader reader, SigningFormat format) {
+        Optional<String> program = reader.read(format.programSetting());
+        if (program.isEmpty() && format == SigningFormat.OPENPGP) {
+            return reader.read("gpg.program");
+        }
+        return program;
     }
 
     /** Without gpg.format, the format is openpgp, the default of git. */

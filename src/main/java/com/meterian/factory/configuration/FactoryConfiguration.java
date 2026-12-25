@@ -47,7 +47,7 @@ public record FactoryConfiguration(
                 claude, web, terminalCommand, onlyAssignedIssues, Optional.empty(), CommitIdentity.FACTORY);
     }
 
-    /** The configuration of a factory that commits with its own identity. */
+    /** The configuration of a factory that commits with the identity rossumworks, without a signature. */
     public FactoryConfiguration(RepositoryName repository, Path workDirectory, Path gatekeeperDirectory,
                                 Path liveDirectory, WorkerLimits limits, Map<String, String> buildEnvironment,
                                 IsolationMode isolationMode, ClaudeSettings claude, Optional<WebSettings> web,

@@ -33,6 +33,41 @@ class UserCommitIdentityTest {
     }
 
     @Test
+    void proposesTheSshProgramOfTheUser() throws SetupException {
+        Map<String, String> settings = Map.of("user.name", "Ada Lovelace", "user.email", "ada@example.com",
+                "user.signingkey", "/home/ada/.ssh/id_ed25519.pub", "gpg.format", "ssh",
+                "gpg.ssh.program", "/opt/1Password/op-ssh-sign", "gpg.program", "/usr/bin/gpg2");
+
+        assertThat(UserCommitIdentity.find(key -> Optional.ofNullable(settings.get(key))))
+                .flatMap(CommitIdentity::signing)
+                .flatMap(CommitSigning::program)
+                .contains("/opt/1Password/op-ssh-sign");
+    }
+
+    @Test
+    void theOpenpgpProgramComesFromGpgOpenpgpProgramBeforeGpgProgram() throws SetupException {
+        Map<String, String> settings = Map.of("user.name", "Ada Lovelace", "user.email", "ada@example.com",
+                "user.signingkey", "3AA5C34371567BD2", "gpg.program", "/usr/bin/gpg2",
+                "gpg.openpgp.program", "/usr/local/bin/gpg");
+
+        assertThat(UserCommitIdentity.find(key -> Optional.ofNullable(settings.get(key))))
+                .flatMap(CommitIdentity::signing)
+                .flatMap(CommitSigning::program)
+                .contains("/usr/local/bin/gpg");
+    }
+
+    @Test
+    void theOpenpgpProgramCanComeFromGpgProgram() throws SetupException {
+        Map<String, String> settings = Map.of("user.name", "Ada Lovelace", "user.email", "ada@example.com",
+                "user.signingkey", "3AA5C34371567BD2", "gpg.program", "/usr/bin/gpg2");
+
+        assertThat(UserCommitIdentity.find(key -> Optional.ofNullable(settings.get(key))))
+                .flatMap(CommitIdentity::signing)
+                .flatMap(CommitSigning::program)
+                .contains("/usr/bin/gpg2");
+    }
+
+    @Test
     void proposesNothingWithoutASigningKey() throws SetupException {
         Map<String, String> settings = Map.of("user.name", "Ada Lovelace", "user.email", "ada@example.com");
 

@@ -189,16 +189,25 @@ public final class ConfigurationLoader {
             throws ConfigurationException {
         Optional<String> formatText = section.findText("signing-format");
         Optional<String> key = section.findText("signing-key");
+        Optional<String> program = section.findText("signing-program");
         if (key.isEmpty()) {
-            if (formatText.isPresent()) {
-                throw section.createInvalidKeyException("signing-format", "needs the key commits.signing-key");
-            }
+            verifyNothingNeedsTheSigningKey(section, formatText, program);
             return Optional.empty();
         }
         SigningFormat format = formatText.isEmpty()
                 ? SigningFormat.OPENPGP
                 : readSigningFormat(section, formatText.get());
-        return Optional.of(new CommitSigning(format, key.get()));
+        return Optional.of(new CommitSigning(format, key.get(), program));
+    }
+
+    private static void verifyNothingNeedsTheSigningKey(ConfigurationSection section, Optional<String> formatText,
+                                                      Optional<String> program) throws ConfigurationException {
+        if (formatText.isPresent()) {
+            throw section.createInvalidKeyException("signing-format", "needs the key commits.signing-key");
+        }
+        if (program.isPresent()) {
+            throw section.createInvalidKeyException("signing-program", "needs the key commits.signing-key");
+        }
     }
 
     private static SigningFormat readSigningFormat(ConfigurationSection section, String text)

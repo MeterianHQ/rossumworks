@@ -250,17 +250,22 @@ public final class SetupQuestions {
 
     /**
      * The author and the signing key of the commits. Without a console and without --sign-commits, the factory
-     * keeps its own identity and does not sign.
+     * keeps its own identity and does not sign, so the command does not read the git settings.
      *
-     * @param proposal the identity and the signing key from the git settings of the user
+     * @param gitSettings the git settings of the user, that propose the identity and the signing key
      */
-    public Optional<CommitIdentity> askCommitIdentity(CreateOptions options, Optional<CommitIdentity> proposal)
+    public Optional<CommitIdentity> askCommitIdentity(CreateOptions options,
+                                                      UserCommitIdentity.GitSettingReader gitSettings)
             throws SetupException {
+        if (!options.signCommits() && !console.isInteractive()) {
+            return Optional.empty();
+        }
+        Optional<CommitIdentity> proposal = UserCommitIdentity.find(gitSettings);
         if (options.signCommits()) {
             return Optional.of(proposal.orElseThrow(() -> new SetupException(
                     "--sign-commits needs the git settings user.name, user.email, and user.signingkey.")));
         }
-        if (proposal.isEmpty() || !console.isInteractive()) {
+        if (proposal.isEmpty()) {
             return Optional.empty();
         }
         console.show(describeProposal(proposal.get()));
@@ -273,7 +278,8 @@ public final class SetupQuestions {
     }
 
     private static String describeKey(CommitSigning signing) {
-        return "the " + signing.format().gitValue() + " key " + signing.key();
+        return "the " + signing.format().gitValue() + " key " + signing.key()
+                + signing.program().map(program -> ", with the program " + program).orElse("");
     }
 
     public boolean confirm(CreateOptions options, String summary) throws SetupException {

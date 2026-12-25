@@ -29,3 +29,4 @@ claude:                 # optional
 #   email: "ada@example.com"
 #   signing-format: ssh # optional: openpgp (the default), ssh, or x509
 #   signing-key: "/home/ada/.ssh/id_ed25519.pub"   # optional; without it the commits have no signature
+#   signing-program: "/opt/1Password/op-ssh-sign"  # optional; without it git uses gpg, ssh-keygen, or gpgsm

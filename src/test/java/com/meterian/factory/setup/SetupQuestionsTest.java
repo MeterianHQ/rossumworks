@@ -24,6 +24,10 @@ class SetupQuestionsTest {
     private static final Path HOME = Path.of("/home/owner");
     private static final CommitIdentity USER_IDENTITY = new CommitIdentity("Ada Lovelace", "ada@example.com",
             Optional.of(new CommitSigning(SigningFormat.SSH, "/home/ada/.ssh/id_ed25519.pub")));
+    private static final UserCommitIdentity.GitSettingReader USER_SETTINGS = key -> Optional.ofNullable(Map.of(
+            "user.name", "Ada Lovelace", "user.email", "ada@example.com",
+            "user.signingkey", "/home/ada/.ssh/id_ed25519.pub", "gpg.format", "ssh").get(key));
+    private static final UserCommitIdentity.GitSettingReader NO_SETTINGS = key -> Optional.empty();
 
     private static CreateOptions options(String... arguments) throws SetupException {
         return CreateOptions.parse(List.of(arguments));
@@ -273,7 +277,7 @@ class SetupQuestionsTest {
         FakeSetupConsole console = FakeSetupConsole.answering("y");
 
         assertEquals(Optional.of(USER_IDENTITY),
-                questions(console, Map.of(), false).askCommitIdentity(options(), Optional.of(USER_IDENTITY)));
+                questions(console, Map.of(), false).askCommitIdentity(options(), USER_SETTINGS));
         assertEquals(List.of("The git settings give the author Ada Lovelace <ada@example.com> and the ssh key "
                 + "/home/ada/.ssh/id_ed25519.pub."), console.lines);
         assertEquals(List.of("Sign the commits of the factory with this author and key? [y/n]"), console.questions);
@@ -284,7 +288,7 @@ class SetupQuestionsTest {
         FakeSetupConsole console = FakeSetupConsole.answering("n");
 
         assertEquals(Optional.empty(),
-                questions(console, Map.of(), false).askCommitIdentity(options(), Optional.of(USER_IDENTITY)));
+                questions(console, Map.of(), false).askCommitIdentity(options(), USER_SETTINGS));
     }
 
     @Test
@@ -292,7 +296,7 @@ class SetupQuestionsTest {
         FakeSetupConsole console = FakeSetupConsole.answering();
 
         assertEquals(Optional.empty(),
-                questions(console, Map.of(), false).askCommitIdentity(options(), Optional.empty()));
+                questions(console, Map.of(), false).askCommitIdentity(options(), NO_SETTINGS));
         assertEquals(List.of(), console.questions);
     }
 
@@ -301,7 +305,7 @@ class SetupQuestionsTest {
         SetupQuestions questions = questions(FakeSetupConsole.withoutTerminal(), Map.of(), false);
 
         assertEquals(Optional.of(USER_IDENTITY),
-                questions.askCommitIdentity(options("--sign-commits"), Optional.of(USER_IDENTITY)));
+                questions.askCommitIdentity(options("--sign-commits"), USER_SETTINGS));
     }
 
     @Test
@@ -309,7 +313,7 @@ class SetupQuestionsTest {
         SetupQuestions questions = questions(FakeSetupConsole.withoutTerminal(), Map.of(), false);
 
         SetupException exception = assertThrows(SetupException.class,
-                () -> questions.askCommitIdentity(options("--sign-commits"), Optional.empty()));
+                () -> questions.askCommitIdentity(options("--sign-commits"), NO_SETTINGS));
 
         assertEquals("--sign-commits needs the git settings user.name, user.email, and user.signingkey.",
                 exception.getMessage());
@@ -319,7 +323,31 @@ class SetupQuestionsTest {
     void withoutAConsoleTheFactoryDoesNotSign() throws SetupException {
         SetupQuestions questions = questions(FakeSetupConsole.withoutTerminal(), Map.of(), false);
 
-        assertEquals(Optional.empty(), questions.askCommitIdentity(options(), Optional.of(USER_IDENTITY)));
+        assertEquals(Optional.empty(), questions.askCommitIdentity(options(), USER_SETTINGS));
+    }
+
+    @Test
+    void theQuestionShowsTheSigningProgramOfTheGitSettings() throws SetupException {
+        FakeSetupConsole console = FakeSetupConsole.answering("y");
+        UserCommitIdentity.GitSettingReader settings = key -> Optional.ofNullable(Map.of(
+                "user.name", "Ada Lovelace", "user.email", "ada@example.com",
+                "user.signingkey", "/home/ada/.ssh/id_ed25519.pub", "gpg.format", "ssh",
+                "gpg.ssh.program", "/opt/1Password/op-ssh-sign").get(key));
+
+        questions(console, Map.of(), false).askCommitIdentity(options(), settings);
+
+        assertEquals(List.of("The git settings give the author Ada Lovelace <ada@example.com> and the ssh key "
+                + "/home/ada/.ssh/id_ed25519.pub, with the program /opt/1Password/op-ssh-sign."), console.lines);
+    }
+
+    @Test
+    void withoutAConsoleAndWithoutSignCommitsTheCommandReadsNoGitSetting() throws SetupException {
+        SetupQuestions questions = questions(FakeSetupConsole.withoutTerminal(), Map.of(), false);
+        UserCommitIdentity.GitSettingReader failingSettings = key -> {
+            throw new AssertionError("The command read the git setting " + key + ".");
+        };
+
+        assertEquals(Optional.empty(), questions.askCommitIdentity(options(), failingSettings));
     }
 
     @Test

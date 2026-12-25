@@ -273,6 +273,24 @@ class ConfigurationLoaderTest {
     }
 
     @Test
+    void readsTheSigningProgram() throws Exception {
+        FactoryConfiguration configuration = load(REQUIRED_KEYS + "commits:\n  name: Ada Lovelace\n"
+                + "  email: ada@example.com\n  signing-format: ssh\n  signing-key: /home/ada/.ssh/id.pub\n"
+                + "  signing-program: /opt/1Password/op-ssh-sign\n");
+
+        assertThat(configuration.commitIdentity().signing()).contains(new CommitSigning(SigningFormat.SSH,
+                "/home/ada/.ssh/id.pub", Optional.of("/opt/1Password/op-ssh-sign")));
+    }
+
+    @Test
+    void aSigningProgramWithoutASigningKeyStopsTheStart() {
+        assertThatThrownBy(() -> load(REQUIRED_KEYS + "commits:\n  name: Ada Lovelace\n  email: ada@example.com\n"
+                + "  signing-program: /opt/1Password/op-ssh-sign\n"))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessage("Configuration key commits.signing-program needs the key commits.signing-key.");
+    }
+
+    @Test
     void theSectionCommitsNeedsAnEmail() {
         assertThatThrownBy(() -> load(REQUIRED_KEYS + "commits:\n  name: Ada Lovelace\n"))
                 .isInstanceOf(ConfigurationException.class)
