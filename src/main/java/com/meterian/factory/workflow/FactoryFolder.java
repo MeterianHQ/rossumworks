@@ -49,6 +49,10 @@ final class FactoryFolder {
                 .filter(decisions -> !decisions.isEmpty());
     }
 
+    boolean hasDecisionsFile() {
+        return Files.exists(folder.resolve(DECISIONS_FILE), LinkOption.NOFOLLOW_LINKS);
+    }
+
     void deleteDecisions() {
         delete(folder.resolve(DECISIONS_FILE));
     }

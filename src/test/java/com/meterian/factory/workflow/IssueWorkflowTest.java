@@ -2698,6 +2698,22 @@ class IssueWorkflowTest {
         assertThat(run(worktree(), "show", "HEAD:a.txt")).isEqualTo("agent and main");
     }
 
+    @Test
+    void aMergeOfTheAgentWithConflictMarkersIsNotCommitted() throws CredentialMismatchException {
+        agent.then(request -> {
+            commitFile(request.workingDirectory(), "a.txt", "agent\n", "Change of the agent");
+            moveTheBase("a.txt", "main\n");
+            new ProcessGit().mergeWithoutCommit(request.workingDirectory(), "origin/main");
+        });
+
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord implement = advanceUntilState(workflow, queuedRecord(), "implement");
+        IssueRecord next = workflow.advance(implement);
+
+        assertThat(next.state()).isEqualTo("implement");
+        assertThat(run(worktree(), "show", "HEAD:a.txt")).isEqualTo("agent");
+    }
+
     private void changeTheFileAndMergeTheBase(PhaseRequest request) {
         commitFile(request.workingDirectory(), "a.txt", "agent\n", "Change of the agent");
         moveTheBase("other.txt", "other\n");

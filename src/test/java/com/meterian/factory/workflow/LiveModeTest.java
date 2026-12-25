@@ -307,6 +307,25 @@ class LiveModeTest {
     }
 
     @Test
+    void aLongTextOfDecisionsKeepsTheNewestDecisions() {
+        String comment = DecisionsComment.render("old " + "a".repeat(DecisionsComment.MAXIMUM_DECISIONS_LENGTH) + " new");
+
+        assertThat(comment).contains("the factory cut the oldest part.").doesNotContain("old ").endsWith(" new");
+    }
+
+    @Test
+    void aFileOfDecisionsThatTheWorkerCannotReadStays() throws Exception {
+        LiveMode liveMode = createLiveMode();
+        IssueRecord live = open(liveMode, recordInState("live"));
+        Path decisions = writeDecisions("a".repeat(1_000_001));
+
+        liveMode.close(live, worktree);
+
+        assertThat(gitHub.commentsOf(ISSUE)).hasSize(1);
+        assertThat(decisions).exists();
+    }
+
+    @Test
     void closeWithoutDecisionsPostsNoComment() throws Exception {
         LiveMode liveMode = createLiveMode();
         IssueRecord live = open(liveMode, recordInState("live"));

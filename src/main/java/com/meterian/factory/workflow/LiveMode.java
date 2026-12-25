@@ -23,12 +23,14 @@ final class LiveMode {
     private final GitHubClient gitHub;
     private final LiveSessions liveSessions;
     private final PageRequests pageRequests;
+    private final LiveDecisions liveDecisions;
 
     LiveMode(Git git, GitHubClient gitHub, LiveSessions liveSessions, PageRequests pageRequests) {
         this.git = git;
         this.gitHub = gitHub;
         this.liveSessions = liveSessions;
         this.pageRequests = pageRequests;
+        this.liveDecisions = new LiveDecisions(gitHub);
     }
 
     /**
@@ -67,16 +69,8 @@ final class LiveMode {
      */
     void close(IssueRecord record, Path worktree) {
         liveSessions.close(record.issueNumber());
-        FactoryFolder factoryFolder = new FactoryFolder(worktree);
-        postDecisions(record.issueNumber(), factoryFolder);
-        factoryFolder.deleteQuestion();
-    }
-
-    /** The comment keeps the decisions for the later sessions. The file goes away only after the comment. */
-    private void postDecisions(int issueNumber, FactoryFolder factoryFolder) {
-        factoryFolder.readDecisions()
-                .ifPresent(decisions -> gitHub.createComment(issueNumber, DecisionsComment.render(decisions)));
-        factoryFolder.deleteDecisions();
+        liveDecisions.post(record.issueNumber(), worktree);
+        new FactoryFolder(worktree).deleteQuestion();
     }
 
     /**

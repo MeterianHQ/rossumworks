@@ -1697,6 +1697,22 @@ class WorkerTest {
     }
 
     @Test
+    void aBlockOfALiveConversationPostsTheDecisionsOfTheOwner() throws Exception {
+        Worker worker = enterTheWaitingIssue();
+        Path decisions = worktree().resolve(".factory-work/decisions.md");
+        Files.createDirectories(decisions.getParent());
+        Files.writeString(decisions, "Use a formal greeting.");
+        gitHub.addLabel(ISSUE, BLOCK_LABEL);
+
+        worker.pollOnce();
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("blocked");
+        assertThat(gitHub.commentsOf(ISSUE)).anySatisfy(comment -> assertThat(comment.body())
+                .startsWith("The owner decided this in the live conversation:").contains("Use a formal greeting."));
+        assertThat(decisions).doesNotExist();
+    }
+
+    @Test
     void aClosedIssueClosesItsLiveSessionAndHoldsNoSlot() throws InterruptedException {
         Worker worker = enterTheWaitingIssue();
         gitHub.closeIssueByAPerson(ISSUE);

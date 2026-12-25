@@ -12,7 +12,7 @@ final class DecisionsComment {
     static final int MAXIMUM_DECISIONS_LENGTH = 20_000;
 
     private static final String START = "The owner decided this in the live conversation:\n\n";
-    private static final String CUT_NOTE = "The decisions are too long; the factory cut them.";
+    private static final String CUT_NOTE = "The decisions are too long; the factory cut the oldest part.";
 
     private DecisionsComment() {
     }
@@ -25,10 +25,11 @@ final class DecisionsComment {
         return comment.body().replace("\r\n", "\n").startsWith(START);
     }
 
+    /** A newer decision can replace an older one, so the end of the text stays. */
     private static String cut(String decisions) {
         if (decisions.length() <= MAXIMUM_DECISIONS_LENGTH) {
             return decisions;
         }
-        return decisions.substring(0, MAXIMUM_DECISIONS_LENGTH) + "\n\n" + CUT_NOTE;
+        return CUT_NOTE + "\n\n" + decisions.substring(decisions.length() - MAXIMUM_DECISIONS_LENGTH);
     }
 }

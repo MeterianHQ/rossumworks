@@ -61,6 +61,7 @@ public final class IssueWorkflow {
     private final OwnerApproval ownerApproval;
     private final IssueTextCheck issueTextCheck;
     private final LiveMode liveMode;
+    private final LiveDecisions liveDecisions;
     private final LiveRecordPublisher livePublisher;
     private final UnknownSessionCloser unknownSessionCloser;
     private final OnAnyStateMoves onAnyStateMoves;
@@ -113,6 +114,7 @@ public final class IssueWorkflow {
         StatusPublisher statusPublisher = new StatusPublisher(gitHub, workerLogin, definitions, board, lostIssues);
         this.issueTextCheck = new IssueTextCheck(ownerApproval);
         PhaseRunner phaseRunner = new PhaseRunner(agentRunner, guard, contexts, events);
+        this.liveDecisions = new LiveDecisions(gitHub);
         this.liveMode = new LiveMode(git, gitHub, liveSessions, pageRequests);
         this.livePublisher = new LiveRecordPublisher(statusPublisher, liveSessions);
         this.unknownSessionCloser = new UnknownSessionCloser(liveSessions);
@@ -441,6 +443,7 @@ public final class IssueWorkflow {
             return record;
         }
         liveSessions.close(record.issueNumber());
+        liveDecisions.post(record.issueNumber(), layout.worktree(record.issueNumber()));
         return record.withoutLive();
     }
 

@@ -514,7 +514,7 @@ placeholder for them.
   new agent session gets all the owner comments. After a session that stopped or failed, the next session gets the
   same comments again.
 - **The decisions comment** keeps your decisions from a live conversation. The live agent writes them to the file
-  `.factory-work/decisions.md`. When you give the issue back with Continue, the worker posts the file as a comment.
+  `.factory-work/decisions.md`. At the end of the conversation, the worker posts the file as a comment.
   Each later session of the agent gets this comment again, and also all the newer owner comments.
 - **The reviews and the risk check** get all the owner comments, as a part of the task.
 
@@ -530,7 +530,6 @@ These rules apply:
 - When two comments do not agree, the newer comment applies.
 - The reviews do not see a live conversation. They see only the decisions comment. When it does not contain a decision,
   or when a decision in it is wrong, write a comment with the correct decision.
-- A block ends a live conversation without a decisions comment. Write the decisions as a comment.
 - A comment can permit the agent to merge the target branch into the branch of the issue. `claude.allowed-tools` must
   also permit the commands, for example `Bash(git merge *)`, `Bash(git add *)`, and `Bash(git commit *)`.
 - A new comment also answers an open question of the agent.

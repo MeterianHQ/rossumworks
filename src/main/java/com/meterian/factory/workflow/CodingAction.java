@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 final class CodingAction implements Action {
 
@@ -133,12 +134,18 @@ final class CodingAction implements Action {
 
     private ActionResult commitSolvedConflict(Issue issue, IssueRecord record, Path worktree) {
         Optional<Finding> remainingMarkers =
-                version.conflictResolution().findRemainingMarkers(worktree, record.conflictedPaths());
+                version.conflictResolution().findRemainingMarkers(worktree, findConflictedPaths(record, worktree));
         if (remainingMarkers.isPresent()) {
             return ActionResult.endWithFindings(record, "conflict-left", List.of(remainingMarkers.get()));
         }
         version.conflictResolution().commitAsOneCommit(worktree, ChangeTitle.describe(issue));
         return sendChanged(record.withoutConflictedPaths());
+    }
+
+    /** The record has only the conflicts of the merge gate. An agent can also open a merge that the owner permits. */
+    private List<String> findConflictedPaths(IssueRecord record, Path worktree) {
+        return Stream.concat(record.conflictedPaths().stream(), services.git().conflictedPaths(worktree).stream())
+                .distinct().toList();
     }
 
     /** The lost session never started, so the record on GitHub must not say that it started. */

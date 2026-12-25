@@ -131,6 +131,8 @@ example the actions `coding` and `reviews`, do not have the skill.
 
 At the start of the conversation, a hook of the factory tells the agent to write your decisions to
 `.factory-work/decisions.md`. The agent writes them in its own words, so read the comment that the worker posts.
+Wait for the end of the answer of the agent before you click Continue or Block on the board. The click ends the session
+immediately, so the agent cannot write your last decision.
 
 ## Give the issue back to the factory
 
