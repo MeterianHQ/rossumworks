@@ -79,7 +79,8 @@ class PromptLibraryTest {
     void anUnreplacedPlaceholderIsAnError() {
         PromptTexts texts = PromptTexts.from(BuiltInDefinition.load());
         PromptLibrary library = new PromptLibrary(new PromptTexts(texts.implement(), texts.fix(),
-                texts.continueAfterConversation(), texts.resume(), texts.reviews(), "{{unknown}}"), "main");
+                texts.continueAfterConversation(), texts.resume(), texts.reviews(), "{{unknown}}",
+                texts.retrospective()), "main");
 
         assertThatThrownBy(() -> library.risk(ISSUE)).isInstanceOf(IllegalStateException.class);
     }
@@ -97,6 +98,16 @@ class PromptLibraryTest {
         PromptLibrary library = builtInLibrary("main");
 
         assertThat(library.fix(List.of(new Finding("Bad name", "Rename x")))).contains("- Bad name: Rename x");
+    }
+
+    @Test
+    void rendersThePromptOfTheRetrospective() {
+        PromptTexts texts = PromptTexts.from(BuiltInDefinition.load());
+        PromptLibrary library = new PromptLibrary(new PromptTexts(texts.implement(), texts.fix(),
+                texts.continueAfterConversation(), texts.resume(), texts.reviews(), texts.risk(),
+                "What was difficult?"), "main");
+
+        assertThat(library.retrospective()).isEqualTo("What was difficult?");
     }
 
     @Test
@@ -194,7 +205,8 @@ class PromptLibraryTest {
     void reviewRefusesAKindWithoutAPrompt() {
         PromptTexts texts = PromptTexts.from(BuiltInDefinition.load());
         PromptTexts withoutQuality = new PromptTexts(texts.implement(), texts.fix(),
-                texts.continueAfterConversation(), texts.resume(), Map.of("security", "text"), texts.risk());
+                texts.continueAfterConversation(), texts.resume(), Map.of("security", "text"), texts.risk(),
+                texts.retrospective());
         PromptLibrary library = new PromptLibrary(withoutQuality, "main");
 
         assertThatThrownBy(() -> library.review("quality", ISSUE, ReviewScope.createFullChangeScope("abc")))

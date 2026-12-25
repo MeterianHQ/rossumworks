@@ -70,6 +70,7 @@ More about some fields:
 | `build` | `exit_code`, when the build command ends by itself |
 | `reviews` | `reviews`: one object for each review, for example `{"correctness": {"verdict": "approve", "findings": 0}}` |
 | `risk` | `risk`, `small`, `reasons` (the first reason only) |
+| `retrospective` | `answers`: `true` when the agent gave answers, else `false` |
 | `merge-gate` | `reason`, for the events `needs-approval` and `factory-changed`. See [Factory definition](factory-definition.md). |
 
 ## The statistics

@@ -10,6 +10,7 @@ import com.meterian.factory.ownership.OwnershipGuard;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 
 /** Pushes the built commit through the gatekeeper, opens or finds the pull request, and checks GitHub. */
 final class PullRequestPublisher {
@@ -52,8 +53,17 @@ final class PullRequestPublisher {
 
     /** Writes the notes of the last review round into the body of the open pull request, when the body changes. */
     void publishReviewNotes(Issue issue, List<ReviewNote> notes) {
+        editOpenPullRequest(issue, body -> PullRequestDescription.withReviewNotes(body, notes));
+    }
+
+    /** Writes the answers of the agent into the body of the open pull request. No answers remove the old answers. */
+    void publishRetrospective(Issue issue, Optional<String> answers) {
+        editOpenPullRequest(issue, body -> PullRequestDescription.withRetrospective(body, answers));
+    }
+
+    private void editOpenPullRequest(Issue issue, UnaryOperator<String> editBody) {
         gitHub.openPullRequest(WorkspaceLayout.branch(issue.number())).ifPresent(pullRequest -> {
-            String body = PullRequestDescription.withReviewNotes(pullRequest.body(), notes);
+            String body = editBody.apply(pullRequest.body());
             if (!body.equals(pullRequest.body())) {
                 ownershipGuard.verifyStillOwner(issue.number());
                 gitHub.editPullRequestBody(pullRequest.number(), body);

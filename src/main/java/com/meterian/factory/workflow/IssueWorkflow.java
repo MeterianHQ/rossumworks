@@ -160,7 +160,7 @@ public final class IssueWorkflow {
         return switch (action.get()) {
             case FINISH, APPROVAL -> true;
             case CONVERSATION -> record.live().isPresent();
-            case PREPARE, CODING, BUILD, REVIEWS, RISK, MERGE_GATE -> false;
+            case PREPARE, CODING, BUILD, REVIEWS, RISK, RETROSPECTIVE, MERGE_GATE -> false;
         };
     }
 
@@ -186,7 +186,7 @@ public final class IssueWorkflow {
         return switch (action.get()) {
             case APPROVAL -> !record.actionStarted() || ownerApproval.isGiven(issue);
             case CONVERSATION -> record.live().isEmpty() || isContinueRequested(record);
-            case PREPARE, CODING, BUILD, REVIEWS, RISK, MERGE_GATE, FINISH -> true;
+            case PREPARE, CODING, BUILD, REVIEWS, RISK, RETROSPECTIVE, MERGE_GATE, FINISH -> true;
         };
     }
 

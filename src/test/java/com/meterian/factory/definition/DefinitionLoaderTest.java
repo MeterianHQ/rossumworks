@@ -14,7 +14,7 @@ class DefinitionLoaderTest {
 
     private static final String DEFAULT_YAML = readDefaultFile("factory.yaml");
     private static final List<String> PROMPT_FILES = List.of("implement", "fix", "continue", "resume",
-            "review-correctness", "review-security", "review-architecture", "review-quality", "risk");
+            "review-correctness", "review-security", "review-architecture", "review-quality", "risk", "retrospective");
 
     private static final String BUILD_ACTION = "      action: { type: build }\n";
     private static final String BUILD_EVENTS = "on: { passed: review, failed: implement }";
@@ -146,6 +146,61 @@ class DefinitionLoaderTest {
 
         assertRefused(withoutBuild, "factory.yaml: the state merge has the action merge-gate, but no state has "
                 + "the action build; the action build pushes the branch and opens the pull request");
+    }
+
+    @Test
+    void loadsAWorkflowWithARetrospective() throws Exception {
+        FactoryDefinition definition = DefinitionLoader.load(
+                filesWith(withRetrospective("{ retrospective: prompts/retrospective.md }")));
+
+        assertThat(definition.workflow().state("retrospective").actionType()).contains(ActionType.RETROSPECTIVE);
+        assertThat(definition.promptText("prompts/retrospective.md")).isEqualTo("prompt retrospective");
+    }
+
+    @Test
+    void refusesARetrospectiveWithoutItsPrompt() {
+        assertRefused(withRetrospective("{}"),
+                "factory.yaml: the state retrospective needs the prompt retrospective");
+    }
+
+    @Test
+    void refusesAnUnknownPromptOfARetrospective() {
+        assertRefused(withRetrospective("{ retrospective: prompts/retrospective.md, fix: prompts/fix.md }"),
+                "factory.yaml: the state retrospective has the unknown prompt fix");
+    }
+
+    @Test
+    void refusesARetrospectiveWithoutBuild() {
+        String withoutBuild = """
+                version: 1
+                workflow:
+                  start: prepare
+                  on-any-state: { block: blocked, enter: live, issue-text-changed: text-changed }
+                  states:
+                    prepare: { column: doing, action: { type: prepare }, on: { done: retrospective } }
+                    retrospective:
+                      column: doing
+                      action: { type: retrospective, prompts: { retrospective: prompts/retrospective.md } }
+                      on: { done: done }
+                    text-changed: { column: waits, action: { type: approval }, on: { approved: previous } }
+                    live: { column: waits, action: { type: conversation }, on: { continue: previous, changed: done } }
+                    blocked: { column: blocked, on: { continue: previous } }
+                    done: { column: done, action: { type: finish } }
+                build: { command: make }
+                claude: { allowed-tools: [Read] }
+                merge: { target-branch: main }
+                """;
+
+        assertRefused(withoutBuild, "factory.yaml: the state retrospective has the action retrospective, but no state "
+                + "has the action build; the action build pushes the branch and opens the pull request");
+    }
+
+    /** The default workflow with a retrospective between the risk check and the merge. */
+    private static String withRetrospective(String prompts) {
+        return DEFAULT_YAML.replace("on: { assessed: merge }", "on: { assessed: retrospective }")
+                .replace("    merge:\n      column: in-review\n", "    retrospective:\n      column: in-review\n"
+                        + "      action: { type: retrospective, prompts: " + prompts + " }\n"
+                        + "      on: { done: merge }\n    merge:\n      column: in-review\n");
     }
 
     @Test

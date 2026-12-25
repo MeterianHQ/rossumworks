@@ -102,6 +102,21 @@ class ClaudeCommandTest {
     }
 
     @Test
+    void aReadOnlySessionHasOnlyTheToolsThatReadFiles() {
+        List<String> arguments = ClaudeCommand.arguments(settings, requestOf(false).asReadOnly());
+
+        assertThat(arguments).containsSequence("--tools", "Read,Glob,Grep", "--strict-mcp-config");
+        assertThat(arguments).containsSequence("--resume", sessionId.toString());
+    }
+
+    @Test
+    void aUsualSessionHasNoLimitOfItsTools() {
+        List<String> arguments = ClaudeCommand.arguments(settings, requestOf(false));
+
+        assertThat(arguments).doesNotContain("--tools", "--strict-mcp-config");
+    }
+
+    @Test
     void theProviderArgumentsComeBeforeTheToolLists() {
         List<String> arguments = ClaudeCommand.arguments(settings, requestOf(true),
                 List.of("--settings", "/work/credentials/api-key-settings.json"));

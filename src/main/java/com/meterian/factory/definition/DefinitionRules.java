@@ -17,7 +17,8 @@ final class DefinitionRules {
     static void verify(WorkflowDefinition workflow) throws DefinitionException {
         verifyStart(workflow);
         verifyFinish(workflow);
-        verifyBuildForMergeGate(workflow);
+        verifyBuildForAction(workflow, ActionType.MERGE_GATE);
+        verifyBuildForAction(workflow, ActionType.RETROSPECTIVE);
         verifySingleActions(workflow);
         verifyOnAnyState(workflow);
         for (StateDefinition state : workflow.states().values()) {
@@ -51,12 +52,13 @@ final class DefinitionRules {
         }
     }
 
-    /** Only the action build pushes the branch and opens the pull request, so the merge gate needs it. */
-    private static void verifyBuildForMergeGate(WorkflowDefinition workflow) throws DefinitionException {
-        Optional<StateDefinition> mergeGate = workflow.findStateWithAction(ActionType.MERGE_GATE);
-        if (mergeGate.isPresent() && workflow.findStateWithAction(ActionType.BUILD).isEmpty()) {
-            throw DefinitionNode.createFailure("the state " + mergeGate.get().name()
-                    + " has the action merge-gate, but no state has the action build; "
+    /** Only the action build opens the pull request, so an action that uses the pull request needs it. */
+    private static void verifyBuildForAction(WorkflowDefinition workflow, ActionType type)
+            throws DefinitionException {
+        Optional<StateDefinition> state = workflow.findStateWithAction(type);
+        if (state.isPresent() && workflow.findStateWithAction(ActionType.BUILD).isEmpty()) {
+            throw DefinitionNode.createFailure("the state " + state.get().name()
+                    + " has the action " + type.yamlName() + ", but no state has the action build; "
                     + "the action build pushes the branch and opens the pull request");
         }
     }

@@ -3718,4 +3718,157 @@ class IssueWorkflowTest {
 
         assertThat(workflow.advance(beforeReview).state()).isEqualTo("risk");
     }
+
+    private static DefinitionLookup createLookupWithRetrospective() throws DefinitionException {
+        DefinitionFiles builtIn = new ClasspathDefinitionFiles();
+        String mainFile = builtIn.read("factory.yaml").orElseThrow()
+                .replace("on: { assessed: merge }", "on: { assessed: retrospective }")
+                .replace("    merge:\n      column: in-review\n", """
+                            retrospective:
+                              column: in-review
+                              action: { type: retrospective, prompts: { retrospective: prompts/retrospective.md } }
+                              on: { done: merge }
+                            merge:
+                              column: in-review
+                        """);
+        return DefinitionLookup.builtInOnly(DefinitionLoader.load(
+                path -> path.equals("factory.yaml") ? Optional.of(mainFile) : builtIn.read(path)));
+    }
+
+    private String pullRequestBody() {
+        return gitHub.pullRequests().getFirst().body();
+    }
+
+    @Test
+    void asksTheSessionOfTheAgentForTheRetrospectiveBeforeTheMerge() throws Exception {
+        agent.then(changeFileAndDescribe("The greeting says hello.")).thenApproveAllReviews()
+                .thenAssessRisk("low", true).thenAnswer("The cache was difficult.");
+
+        IssueRecord record = advanceUntilWaiting(createWorkflow("true", createLookupWithRetrospective()),
+                queuedRecord());
+
+        PhaseRequest implementation = agent.requests().getFirst();
+        PhaseRequest retrospective = agent.requests().getLast();
+        assertThat(record.state()).isEqualTo("done");
+        assertThat(retrospective.sessionId()).isEqualTo(implementation.sessionId());
+        assertThat(retrospective.newSession()).isFalse();
+        assertThat(retrospective.readOnly()).isTrue();
+        assertThat(implementation.readOnly()).isFalse();
+        assertThat(retrospective.prompt()).contains("What was the hardest decision you made here?",
+                "What alternatives did you reject, and why?", "What are you least confident about?");
+        assertThat(implementation.prompt()).doesNotContain("What was the hardest decision");
+        assertThat(pullRequestBody()).contains("The greeting says hello.")
+                .endsWith("\n\n## Retrospective\n\nThe cache was difficult.");
+        assertThat(findActionEnd("retrospective").path("answers").asBoolean()).isTrue();
+    }
+
+    @Test
+    void asksForTheRetrospectiveOnlyAfterTheReviewsApprove() throws Exception {
+        agent.thenChangeFile().thenRejectReview("Missing input check").thenApproveReview().thenApproveReview()
+                .thenApproveReview().thenChangeFile().thenApproveAllReviews().thenAssessRisk("medium", true)
+                .thenAnswer("The input check was difficult.");
+
+        IssueRecord record = advanceUntilWaiting(createWorkflow("true", createLookupWithRetrospective()),
+                queuedRecord());
+
+        assertThat(record.state()).isEqualTo("waits-for-approval");
+        assertThat(record.entriesOf("implement")).isEqualTo(2);
+        assertThat(agent.requests()).hasSize(12);
+        assertThat(pullRequestBody()).contains("The input check was difficult.");
+    }
+
+    @Test
+    void continuesWithoutTheAnswersOfAFailedRetrospective() throws Exception {
+        agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true)
+                .thenAnswer("Half of the answers").thatFails();
+
+        IssueRecord record = advanceUntilWaiting(createWorkflow("true", createLookupWithRetrospective()),
+                queuedRecord());
+
+        assertThat(record.state()).isEqualTo("done");
+        assertThat(record.notes()).contains(RetrospectiveAction.FAILED_SESSION_NOTE);
+        assertThat(pullRequestBody()).doesNotContain("Retrospective");
+    }
+
+    @Test
+    void continuesWhenTheAgentWritesNoAnswers() throws Exception {
+        agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true).thenAnswer(" \n");
+
+        IssueRecord record = advanceUntilWaiting(createWorkflow("true", createLookupWithRetrospective()),
+                queuedRecord());
+
+        assertThat(record.state()).isEqualTo("done");
+        assertThat(record.notes()).contains(RetrospectiveAction.NO_ANSWERS_NOTE);
+        assertThat(findActionEnd("retrospective").path("answers").asBoolean(true)).isFalse();
+    }
+
+    @Test
+    void aFailedWriteOfTheRetrospectiveDoesNotAskTheAgentAgain() throws Exception {
+        agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true)
+                .thenAnswer("The cache was difficult.");
+        gitHub.failTheNextPullRequestBodyEdit();
+
+        IssueRecord record = advanceUntilWaiting(createWorkflow("true", createLookupWithRetrospective()),
+                queuedRecord());
+
+        assertThat(record.state()).isEqualTo("done");
+        assertThat(record.notes()).contains(RetrospectiveAction.FAILED_WRITE_NOTE);
+        assertThat(agent.requests()).filteredOn(PhaseRequest::readOnly).hasSize(1);
+        assertThat(pullRequestBody()).doesNotContain("The cache was difficult.");
+        assertThat(findActionEnd("retrospective").path("answers").asBoolean()).isTrue();
+    }
+
+    @Test
+    void theRateLimitStopsTheWriteOfTheRetrospective() throws Exception {
+        agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true)
+                .thenAnswer("The cache was difficult.");
+        IssueWorkflow workflow = createWorkflow("true", createLookupWithRetrospective());
+        IssueRecord ready = advanceUntilState(workflow, queuedRecord(), "retrospective");
+        gitHub.runOnPullRequestBodyEdit(() -> {
+            throw new GitHubRateLimitException("The GitHub rate limit is reached.", Instant.EPOCH);
+        });
+
+        assertThatThrownBy(() -> workflow.advance(ready)).isInstanceOf(GitHubRateLimitException.class);
+    }
+
+    @Test
+    void blocksWhenTheRetrospectiveChangesAFile() throws Exception {
+        agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true)
+                .then(writeFile("a.txt", "retrospective\n"));
+
+        IssueRecord record = advanceUntilWaiting(createWorkflow("true", createLookupWithRetrospective()),
+                queuedRecord());
+
+        assertThat(record.state()).isEqualTo("blocked");
+        assertThat(record.notes()).contains(RetrospectiveAction.CHANGED_FILES_NOTE);
+        assertThat(gitHub.squashMergeCalls()).isEmpty();
+    }
+
+    @Test
+    void aStoppedRetrospectiveRunsAgain() throws Exception {
+        agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true).thenChangeNothing().thatIsStopped()
+                .thenAnswer("The cache was difficult.");
+        IssueWorkflow workflow = createWorkflow("true", createLookupWithRetrospective());
+        IssueRecord ready = advanceUntilState(workflow, queuedRecord(), "retrospective");
+
+        IssueRecord stopped = workflow.advance(ready);
+        IssueRecord record = advanceUntilWaiting(workflow, stopped);
+
+        assertThat(stopped.state()).isEqualTo("retrospective");
+        assertThat(record.state()).isEqualTo("done");
+        assertThat(pullRequestBody()).contains("The cache was difficult.");
+    }
+
+    @Test
+    void skipsTheRetrospectiveOfAContinuedBranchWithoutAnAgentSession() throws Exception {
+        pushABranchOfAnEarlierOwnerToOrigin();
+        agent.thenApproveAllReviews().thenAssessRisk("medium", true);
+
+        IssueRecord record = advanceUntilWaiting(createWorkflow("true", createLookupWithRetrospective()),
+                queuedRecord().withHandOver(HandOver.CONTINUES_PUSHED_BRANCH));
+
+        assertThat(record.state()).isEqualTo("waits-for-approval");
+        assertThat(record.notes()).contains(RetrospectiveAction.NO_SESSION_NOTE);
+        assertThat(agent.requests()).hasSize(5);
+    }
 }

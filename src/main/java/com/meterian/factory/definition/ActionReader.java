@@ -15,6 +15,7 @@ final class ActionReader {
     private static final Set<String> MERGE_GATE_KEYS = Set.of("type", "prompts", "mode");
     private static final List<String> REQUIRED_CODING_PROMPTS = List.of("implement", "fix", "continue");
     private static final List<String> REQUIRED_RISK_PROMPTS = List.of("risk");
+    private static final List<String> REQUIRED_RETROSPECTIVE_PROMPTS = List.of("retrospective");
     private static final Pattern REVIEW_NAME = Pattern.compile("[a-z0-9]+(-[a-z0-9]+)*");
 
     private final DefinitionFiles files;
@@ -48,6 +49,7 @@ final class ActionReader {
         switch (type) {
             case CODING -> verifyFixedPrompts(stateName, names, REQUIRED_CODING_PROMPTS, Set.of(RESUME_PROMPT));
             case RISK -> verifyFixedPrompts(stateName, names, REQUIRED_RISK_PROMPTS, Set.of());
+            case RETROSPECTIVE -> verifyFixedPrompts(stateName, names, REQUIRED_RETROSPECTIVE_PROMPTS, Set.of());
             case REVIEWS -> verifyReviewNames(stateName, names);
             default -> verifyFixedPrompts(stateName, names, List.of(), Set.of());
         }

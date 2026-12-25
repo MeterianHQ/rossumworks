@@ -30,6 +30,7 @@ final class ActionSet {
         actionSet.actions.put(ActionType.BUILD, new BuildAction(services, version));
         actionSet.actions.put(ActionType.REVIEWS, new ReviewsAction(services, version, retry));
         actionSet.actions.put(ActionType.RISK, new RiskAction(services, version, retry));
+        actionSet.actions.put(ActionType.RETROSPECTIVE, new RetrospectiveAction(services, version));
         actionSet.actions.put(ActionType.MERGE_GATE, new MergeGateAction(services, version, definition));
         actionSet.actions.put(ActionType.APPROVAL, new ApprovalAction(services.git(), services.ownerApproval(),
                 new IssueTextCheck(services.ownerApproval()), definition));

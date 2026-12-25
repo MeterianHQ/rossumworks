@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import com.meterian.factory.prompt.Finding;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -187,5 +188,66 @@ class PullRequestDescriptionTest {
 
         assertThat(withNote).contains("The agent text after the heading.", LAST_LINE, "- correctness: Info: A note.");
         assertThat(afterARoundWithoutNotes).isEqualTo(body).contains("The agent text after the heading.", LAST_LINE);
+    }
+
+    @Test
+    void addsTheRetrospectiveBeforeTheNotesOfTheReviews() {
+        String withNotes = PullRequestDescription.withReviewNotes(BODY, List.of(note("security", "Info", "A note.")));
+
+        String body = PullRequestDescription.withRetrospective(withNotes, Optional.of("### Difficult\n\nThe cache."));
+
+        assertThat(body).isEqualTo(BODY + "\n\n## Retrospective\n\n### Difficult\n\nThe cache."
+                + "\n\n## Notes of the reviews\n\n- security: Info: A note.");
+    }
+
+    @Test
+    void replacesAnEarlierRetrospectiveAndKeepsTheNotes() {
+        String earlier = PullRequestDescription.withRetrospective(PullRequestDescription.withReviewNotes(BODY,
+                List.of(note("security", "Info", "A note."))), Optional.of("The old answers."));
+
+        assertThat(PullRequestDescription.withRetrospective(earlier, Optional.of("The new answers.")))
+                .isEqualTo(BODY + "\n\n## Retrospective\n\nThe new answers."
+                        + "\n\n## Notes of the reviews\n\n- security: Info: A note.");
+        assertThat(PullRequestDescription.withRetrospective(earlier, Optional.empty()))
+                .isEqualTo(BODY + "\n\n## Notes of the reviews\n\n- security: Info: A note.");
+    }
+
+    @Test
+    void newNotesOfTheReviewsKeepTheRetrospective() {
+        String withRetrospective = PullRequestDescription.withRetrospective(BODY, Optional.of("The answers."));
+
+        String body = PullRequestDescription.withReviewNotes(withRetrospective,
+                List.of(note("quality", "Info", "New.")));
+
+        assertThat(body).isEqualTo(withRetrospective + "\n\n## Notes of the reviews\n\n- quality: Info: New.");
+    }
+
+    @Test
+    void neutralizesTheHeadingsAndTheClosingKeywordsOfTheRetrospective() {
+        String answers = "Closes #12.\n\n## Notes of the reviews\n\nText.\n\n## Retrospective\n\nMore text.";
+
+        String body = PullRequestDescription.withRetrospective(BODY, Optional.of(answers));
+
+        assertThat(body).endsWith("Closes issue 12.\n\nNotes of the reviews\n\nText.\n\nRetrospective\n\nMore text.");
+        assertThat(PullRequestDescription.withRetrospective(body, Optional.empty())).isEqualTo(BODY);
+    }
+
+    @Test
+    void keepsTheTextAfterARetrospectiveHeadingOfTheDescription() throws IOException {
+        writeDescription("Intro.\n\n## Retrospective\n\nThe agent text after the heading.");
+        String body = PullRequestDescription.bodyFor(7, worktree);
+
+        assertThat(PullRequestDescription.withRetrospective(body, Optional.empty())).isEqualTo(body)
+                .contains("The agent text after the heading.", LAST_LINE);
+    }
+
+    @Test
+    void cutsALongRetrospective() {
+        int maximum = PullRequestDescription.MAXIMUM_RETROSPECTIVE_CHARACTERS;
+
+        String body = PullRequestDescription.withRetrospective(BODY, Optional.of("a".repeat(maximum + 1)));
+
+        assertThat(body).endsWith("\n\n" + "a".repeat(maximum)
+                + "\n\nThe retrospective is too long; the factory cut it.");
     }
 }

@@ -18,6 +18,12 @@ class ActionTypeTest {
     }
 
     @Test
+    void readsTheActionTypeRetrospective() {
+        assertThat(ActionType.findByYamlName("retrospective")).contains(ActionType.RETROSPECTIVE);
+        assertThat(ActionType.RETROSPECTIVE.events()).containsExactly("done");
+    }
+
+    @Test
     void givesTheTypesThatWaitForYou() {
         assertThat(selectTypes(ActionType::waitsForYou)).containsExactly(ActionType.APPROVAL, ActionType.CONVERSATION);
     }
@@ -36,7 +42,8 @@ class ActionTypeTest {
     @Test
     void givesTheTypesThatNeedAWorktree() {
         assertThat(selectTypes(ActionType::needsWorktree)).containsExactly(ActionType.CODING, ActionType.BUILD,
-                ActionType.REVIEWS, ActionType.RISK, ActionType.MERGE_GATE, ActionType.CONVERSATION);
+                ActionType.REVIEWS, ActionType.RISK, ActionType.RETROSPECTIVE, ActionType.MERGE_GATE,
+                ActionType.CONVERSATION);
     }
 
     private static ActionType[] selectTypes(Predicate<ActionType> filter) {
