@@ -20,6 +20,7 @@ When a new document needs a new term, add the term to this page first.
 | collection | The step where the worker takes a new issue: it assigns the issue to its account, writes the status comment, and shows the card in Queued. You can pause it on the board. See [Web page](web-page.md#pause-the-collection-of-new-issues). |
 | console | The panel on the right of the board that shows the newest log events. It is closed until you click **Console**. See [Web page](web-page.md#the-console). |
 | daily budget | With an API key, the maximum cost of one day, in `limits.daily-budget-usd`. See [Providers](providers.md). |
+| decisions comment | The comment that the worker writes on the issue at the end of a live conversation. It contains the decisions of the owner, and it is an owner comment. See [Factory definition](factory-definition.md#71-the-owner-comments). |
 | default mode | The mode of `run --defaults`. The worker uses the default values and reads no `worker.yaml`. Without `.factory` on the default branch, it uses the built-in definition. See [Configuration](configuration.md#the-default-mode). |
 | definition | The folder `.factory` of your repository, or the definition folder. It holds the workflow, the prompts, the build command, the target branch, and the allowed tools. See [Factory definition](factory-definition.md). |
 | definition copy | A copy of one version of the definition folder, in `<work folder>/definitions/<hash>/`. The worker writes it, and an issue reads its definition from it. |
@@ -47,7 +48,7 @@ When a new document needs a new term, add the term to this page first.
 | normal factory | A factory without the option `--feature`. |
 | normal target branch | The branch in `merge.target-branch` of the definition, for example `main`. |
 | note | A short text that the worker writes in the status comment. The card shows the newest note. |
-| owner comment | A comment on the issue from a user with write access to the repository. A comment that a factory writes is not an owner comment. The agent, the reviews, and the risk check read the owner comments. See [Factory definition](factory-definition.md#71-the-owner-comments). |
+| owner comment | A comment on the issue from a user with write access to the repository. A comment that a factory writes is not an owner comment, with the exception of the decisions comment. The agent, the reviews, and the risk check read the owner comments. See [Factory definition](factory-definition.md#71-the-owner-comments). |
 | paused entry | An entry into a state whose action started, and that a question of the agent or an Enter stops for a live conversation. The return with `continue` continues it, so the limit of the state does not count it again. See [Factory definition](factory-definition.md), section 8. |
 | phase | One run of `claude` in a session. The agent uses one session for all its phases. Each review and each risk check has its own session with one phase. |
 | previous | The last state with an action that does not wait for you. See [Factory definition](factory-definition.md). |

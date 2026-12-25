@@ -21,6 +21,7 @@ class FactoryCommentTest {
     @Test
     void aCommentOfAPersonIsNotFromAFactory() {
         assertThat(List.of("Use a formal greeting.", "The factory of `factory-bot` is slow.",
+                DecisionsComment.render("Use a formal greeting."),
                 "I answer: The agent asks this question:\n\nWhich greeting?"))
                 .noneMatch(FactoryComment::isFromAFactory);
     }

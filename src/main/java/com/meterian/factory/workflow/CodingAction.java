@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 final class CodingAction implements Action {
 
@@ -48,10 +49,10 @@ final class CodingAction implements Action {
         if (prompt.isEmpty()) {
             return ActionResult.block(record.withPendingPrompt(PendingPrompt.IMPLEMENT), MISSING_FINDINGS_NOTE);
         }
-        List<IssueComment> unreadComments = services.ownerComments().readUnread(record);
-        deleteAnsweredQuestion(factoryFolder, unreadComments);
+        SessionComments comments = services.ownerComments().readForSession(record);
+        deleteAnsweredQuestion(factoryFolder, comments.unread());
         ActionResult result = runAgentSession(issue, record, worktree, factoryFolder, prompt.get().text(),
-                unreadComments);
+                comments);
         return addPromptName(result, prompt.get().name());
     }
 
@@ -73,13 +74,13 @@ final class CodingAction implements Action {
     }
 
     private ActionResult runAgentSession(Issue issue, IssueRecord record, Path worktree, FactoryFolder factoryFolder,
-            String prompt, List<IssueComment> unreadComments) throws AgentException, CredentialMismatchException {
+            String prompt, SessionComments comments) throws AgentException, CredentialMismatchException {
         IssueRecord started = markSessionStarted(issue, record);
         SessionReport report = services.phaseRunner().runPhase(new PhaseRequest(record.issueNumber(),
                 ActionType.CODING, started.sessionId(), !record.agentSessionStarted(), worktree,
-                OwnerCommentsFence.appendForCoding(prompt, unreadComments), version.allowedTools()));
+                OwnerCommentsFence.appendForCoding(prompt, comments.given()), version.allowedTools()));
         IssueRecord afterTheSession = started.withoutAfterConversation();
-        IssueRecord ran = markCommentsRead(afterTheSession, unreadComments);
+        IssueRecord ran = markCommentsRead(afterTheSession, comments.unread());
         if (factoryFolder.hasQuestion()) {
             return askTheOwner(issue, ran, factoryFolder.readQuestion());
         }
@@ -133,12 +134,18 @@ final class CodingAction implements Action {
 
     private ActionResult commitSolvedConflict(Issue issue, IssueRecord record, Path worktree) {
         Optional<Finding> remainingMarkers =
-                version.conflictResolution().findRemainingMarkers(worktree, record.conflictedPaths());
+                version.conflictResolution().findRemainingMarkers(worktree, findConflictedPaths(record, worktree));
         if (remainingMarkers.isPresent()) {
             return ActionResult.endWithFindings(record, "conflict-left", List.of(remainingMarkers.get()));
         }
         version.conflictResolution().commitAsOneCommit(worktree, ChangeTitle.describe(issue));
         return sendChanged(record.withoutConflictedPaths());
+    }
+
+    /** The record has only the conflicts of the merge gate. An agent can also open a merge that the owner permits. */
+    private List<String> findConflictedPaths(IssueRecord record, Path worktree) {
+        return Stream.concat(record.conflictedPaths().stream(), services.git().conflictedPaths(worktree).stream())
+                .distinct().toList();
     }
 
     /** The lost session never started, so the record on GitHub must not say that it started. */

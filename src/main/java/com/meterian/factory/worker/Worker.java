@@ -32,6 +32,7 @@ import com.meterian.factory.state.StatusComment;
 import com.meterian.factory.workflow.IssueDefinitionFacts;
 import com.meterian.factory.workflow.IssueText;
 import com.meterian.factory.workflow.IssueWorkflow;
+import com.meterian.factory.workflow.LiveDecisions;
 import com.meterian.factory.workflow.MergedIssue;
 import com.meterian.factory.workflow.MoveReport;
 import com.meterian.factory.workflow.OnAnyStateMoves;
@@ -91,6 +92,7 @@ public final class Worker {
     private final OtherTargetBlock otherTargetBlock;
     private final LiveRecordCheck liveRecordCheck;
     private final LiveSessions liveSessions;
+    private final LiveDecisions liveDecisions;
     private final RateLimitWait rateLimitWait;
     private final IssueClaim issueClaim;
     private final OwnershipRelease ownershipRelease;
@@ -140,6 +142,7 @@ public final class Worker {
         this.workflow = workflow;
         this.definitions = definitions;
         this.phaseStopper = phaseStopper;
+        this.liveDecisions = new LiveDecisions(gitHub);
         this.pageRequests = pageRequests;
         this.workerLogin = workerLogin;
         this.executor = executor;
@@ -1102,6 +1105,7 @@ public final class Worker {
                 noteBlockWithoutEffect(moveToFinishState(base.get()), onGitHub);
                 return;
             }
+            postLiveDecisions(base.get());
             IssueRecord blocked = onAnyStateMoves.moveToBlockTarget(base.get(), OWNER_BLOCK_NOTE).withoutLive();
             statusPublisher.publish(gitHub.issue(issueNumber), onGitHub.orElse(null), blocked);
             liveSessions.clearContinueRequest(issueNumber);
@@ -1203,7 +1207,15 @@ public final class Worker {
             return record;
         }
         phaseStopper.closeLiveSession(record.issueNumber());
+        postLiveDecisions(record);
         return record.withoutLive();
+    }
+
+    /** A block also ends a conversation, so the decisions of the owner go to the issue. */
+    private void postLiveDecisions(IssueRecord record) {
+        if (record.live().isPresent()) {
+            liveDecisions.post(record.issueNumber(), layout.worktree(record.issueNumber()));
+        }
     }
 
     /** Fail closed: the worker stops and ends the phases that run. */

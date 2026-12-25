@@ -129,6 +129,11 @@ reads the skill when it needs these rules. You can also type its name to make th
 The worker writes the skill in the plugin of the live folder at each start. The other `claude` sessions, for
 example the actions `coding` and `reviews`, do not have the skill.
 
+At the start of the conversation, a hook of the factory tells the agent to write your decisions to
+`.factory-work/decisions.md`. The agent writes them in its own words, so read the comment that the worker posts.
+Wait for the end of the answer of the agent before you click Continue or Block on the board. The click ends the session
+immediately, so the agent cannot write your last decision.
+
 ## Give the issue back to the factory
 
 Type `/factory:continue` in the conversation. Do not type `/continue`: it is a command of Claude Code, and it
@@ -146,6 +151,8 @@ After `/factory:continue`:
   to `previous`. This word means the last state with an action that does not wait for you. Thus the issue
   continues in the action that the Enter stopped.
 - In a `coding` state, the agent continues with the prompt `continue`.
+- The worker posts your decisions as a comment on the issue, so the reviews and the later sessions know them. The live
+  agent writes them down. See [The owner comments](factory-definition.md#71-the-owner-comments).
 - `/factory:continue` is never a merge approval. Only the label `factory:approve` approves a merge.
 - The workflow can limit how many times an issue enters a state. The worker counts these entries. A return from
   the enter state does not set the counts to 0. A `continue` or an Enter from the [block state](glossary.md) sets

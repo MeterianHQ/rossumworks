@@ -513,6 +513,9 @@ placeholder for them.
 - **The agent** gets the comments that it did not read yet, at the start of its next session of a `coding` action. A
   new agent session gets all the owner comments. After a session that stopped or failed, the next session gets the
   same comments again.
+- **The decisions comment** keeps your decisions from a live conversation. The live agent writes them to the file
+  `.factory-work/decisions.md`. At the end of the conversation, the worker posts the file as a comment.
+  Each later session of the agent gets this comment again, and also all the newer owner comments.
 - **The reviews and the risk check** get all the owner comments, as a part of the task.
 
 These rules apply:
@@ -525,13 +528,16 @@ These rules apply:
 - An issue that waits for a merge approval has no next session of the agent. To change its code, open a live
   conversation. See [Live mode](live-mode.md).
 - When two comments do not agree, the newer comment applies.
-- The reviews do not see a live conversation. When you change the decision of a comment in a live conversation, write
-  the new decision as a comment. If you do not, the reviews can reject the change because of the old comment.
+- The reviews do not see a live conversation. They see only the decisions comment. When it does not contain a decision,
+  or when a decision in it is wrong, write a comment with the correct decision.
+- A comment can permit the agent to merge the target branch into the branch of the issue. `claude.allowed-tools` must
+  also permit the commands, for example `Bash(git merge *)`, `Bash(git add *)`, and `Bash(git commit *)`.
 - A new comment also answers an open question of the agent.
 - An edit of a comment that the agent read does not give the comment to the agent again. Write a new comment.
 - The worker ignores the comments of users without write access, because such a comment can hold a prompt injection.
   GitHub gives the permission of each user.
-- The worker ignores the comments that a factory writes, for example the status comment and the questions of the agent.
+- The worker ignores the other comments that a factory writes, for example the status comment and the questions of the
+  agent.
 - A comment does not approve a merge. Only the label `factory:approve` or the button Approve does.
 
 ## 8. The limits

@@ -53,6 +53,18 @@ class LiveFilesTest {
     }
 
     @Test
+    void theSettingsRemindTheAgentOfTheDecisionsAtTheStart() throws Exception {
+        JsonNode settings = new ObjectMapper().readTree(liveFiles.writeSettingsFile(ISSUE_NUMBER).toFile());
+        String command = settings.at("/hooks/SessionStart/0/hooks/0/command").asText();
+
+        Process process = new ProcessBuilder("sh", "-c", command).start();
+
+        assertThat(new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8))
+                .contains(".factory-work/decisions.md");
+        assertThat(process.waitFor()).isZero();
+    }
+
+    @Test
     void installCreatesANewLiveDirectoryWithOwnerOnlyPermissions() throws IOException {
         assertThat(permissionsOf(temporaryDirectory.resolve("live"))).isEqualTo("rwx------");
     }

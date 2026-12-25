@@ -2698,6 +2698,22 @@ class IssueWorkflowTest {
         assertThat(run(worktree(), "show", "HEAD:a.txt")).isEqualTo("agent and main");
     }
 
+    @Test
+    void aMergeOfTheAgentWithConflictMarkersIsNotCommitted() throws CredentialMismatchException {
+        agent.then(request -> {
+            commitFile(request.workingDirectory(), "a.txt", "agent\n", "Change of the agent");
+            moveTheBase("a.txt", "main\n");
+            new ProcessGit().mergeWithoutCommit(request.workingDirectory(), "origin/main");
+        });
+
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord implement = advanceUntilState(workflow, queuedRecord(), "implement");
+        IssueRecord next = workflow.advance(implement);
+
+        assertThat(next.state()).isEqualTo("implement");
+        assertThat(run(worktree(), "show", "HEAD:a.txt")).isEqualTo("agent");
+    }
+
     private void changeTheFileAndMergeTheBase(PhaseRequest request) {
         commitFile(request.workingDirectory(), "a.txt", "agent\n", "Change of the agent");
         moveTheBase("other.txt", "other\n");
@@ -2771,6 +2787,56 @@ class IssueWorkflowTest {
 
         assertThat(agent.requests()).hasSize(2);
         assertThat(agent.requests().getLast().prompt()).contains("Use a formal greeting.");
+    }
+
+    @Test
+    void eachLaterSessionGetsTheDecisionsOfALiveConversation() throws CredentialMismatchException, IOException {
+        agent.thenAskQuestion("Which greeting do you want?").thenChangeFile()
+                .thenApproveReview().thenRejectReview("Missing input check").thenApproveReview().thenApproveReview()
+                .thenChangeFile();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord live = advanceUntilWaiting(workflow, queuedRecord());
+        Files.writeString(worktree().resolve(".factory-work/decisions.md"), "Use a formal greeting.");
+        liveSessions.requestContinue(ISSUE);
+
+        IssueRecord built = advanceUntilState(workflow, workflow.advance(live), "build");
+        IssueRecord rejected = advanceUntilState(workflow, built, "implement");
+        workflow.advance(rejected);
+
+        assertThat(agent.requests()).hasSize(7);
+        assertThat(agent.requests().subList(1, 7))
+                .allSatisfy(request -> assertThat(request.prompt()).contains("Use a formal greeting."));
+    }
+
+    /** A decision without the newer comment that replaces it would bring the old decision back. */
+    @Test
+    void aDecisionComesWithTheNewerCommentsThatTheAgentRead() throws CredentialMismatchException {
+        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, "Change the title also.");
+        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, DecisionsComment.render("Use a formal greeting."));
+        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, "No, use a short greeting.");
+        agent.thenChangeFile().thenRejectReview("Missing input check").thenApproveReview().thenApproveReview()
+                .thenApproveReview().thenChangeFile();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord built = advanceUntilState(workflow, queuedRecord(), "build");
+
+        workflow.advance(advanceUntilState(workflow, built, "implement"));
+
+        assertThat(agent.requests().getLast().prompt())
+                .containsSubsequence("Use a formal greeting.", "No, use a short greeting.")
+                .doesNotContain("Change the title also.");
+    }
+
+    @Test
+    void anOldDecisionDoesNotCloseANewQuestion() throws CredentialMismatchException, IOException {
+        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, DecisionsComment.render("Use a formal greeting."));
+        agent.thenChangeFile().thenRejectReview("Missing input check").thenApproveReview().thenApproveReview()
+                .thenApproveReview().thenChangeFile();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord built = advanceUntilState(workflow, queuedRecord(), "build");
+        IssueRecord rejected = advanceUntilState(workflow, built, "implement");
+        Files.writeString(worktree().resolve(".factory-work/question.md"), "Which length?");
+
+        assertThat(workflow.advance(rejected).state()).isEqualTo("live");
     }
 
     @Test
