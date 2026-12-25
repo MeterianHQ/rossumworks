@@ -67,11 +67,13 @@ issue in a live conversation: this is the **live mode**.
 
 ### The comments on an issue
 
-To give the agent a fix or a decision, write a comment on the issue. The agent reads the comment at the start of its
-next session. The reviews and the risk check also read it. A comment does not start a session: for a blocked
+To give the agent a fix or a decision, write a comment on the issue. The agent reads the comment at the start of
+its next session. The reviews and the risk check also read it. A comment does not start a session: for a blocked
 issue, write the comment first, and then click Continue. When the merge gate blocked the issue, open a live
-conversation, because Continue goes back to the merge gate and no agent reads the comment. The factory reads only the comments of users with
-write access to the repository. See [The owner comments](docs/factory-definition.md#71-the-owner-comments).
+conversation, because Continue goes back to the merge gate and no agent reads the comment. The factory reads only
+the comments of users with write access to the repository. When you answer the agent in a live conversation, the
+factory writes your decisions as a comment on the issue. You can correct them with a new comment. See
+[The owner comments](docs/factory-definition.md#71-the-owner-comments).
 
 ### Your own workflow
 

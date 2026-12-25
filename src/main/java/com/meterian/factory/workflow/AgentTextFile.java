@@ -7,7 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 
-/** Reads a text that the agent wrote for the pull request. The agent controls the file, so a link is not safe. */
+/** Reads a text that the agent wrote for GitHub. The agent controls the file, so a link is not safe. */
 final class AgentTextFile {
 
     private static final int MAXIMUM_BYTES = 1_000_000;

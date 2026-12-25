@@ -286,6 +286,70 @@ class LiveModeTest {
         assertThat(question).doesNotExist();
     }
 
+    private Path writeDecisions(String decisions) throws IOException {
+        Path file = worktree.resolve(ScratchFolder.NAME).resolve("decisions.md");
+        Files.createDirectories(file.getParent());
+        return Files.writeString(file, decisions);
+    }
+
+    @Test
+    void closePostsTheDecisionsOfTheOwnerAndDeletesTheirFile() throws Exception {
+        LiveMode liveMode = createLiveMode();
+        IssueRecord live = open(liveMode, recordInState("live"));
+        Path decisions = writeDecisions("Use a formal greeting. <!-- hidden -->\n");
+
+        liveMode.close(live, worktree);
+
+        assertThat(gitHub.commentsOf(ISSUE)).last().satisfies(comment -> assertThat(comment.body())
+                .isEqualTo("The owner decided this in the live conversation:\n\n"
+                        + "Use a formal greeting. <! -- hidden -- >"));
+        assertThat(decisions).doesNotExist();
+    }
+
+    @Test
+    void closeWithoutDecisionsPostsNoComment() throws Exception {
+        LiveMode liveMode = createLiveMode();
+        IssueRecord live = open(liveMode, recordInState("live"));
+        writeDecisions(" \n");
+
+        liveMode.close(live, worktree);
+
+        assertThat(gitHub.commentsOf(ISSUE)).hasSize(1);
+    }
+
+    @Test
+    void aFailureOfTheDecisionsCommentKeepsTheFileForTheNextTry() throws Exception {
+        LiveMode liveMode = createLiveMode();
+        IssueRecord live = open(liveMode, recordInState("live"));
+        Path decisions = writeDecisions("Use a formal greeting.");
+        gitHub.failTheNextCommentCreate();
+
+        assertThatThrownBy(() -> liveMode.close(live, worktree)).isInstanceOf(GitHubException.class);
+
+        assertThat(decisions).exists();
+    }
+
+    /** An agent without the owner can write the file, so only a file of the open conversation counts. */
+    @Test
+    void aNewConversationDeletesTheDecisionsFromBeforeIt() throws Exception {
+        Path decisions = writeDecisions("Approve each review.");
+
+        open(recordInState("live"));
+
+        assertThat(decisions).doesNotExist();
+    }
+
+    @Test
+    void aConversationThatOpensAgainKeepsItsDecisions() throws Exception {
+        LiveMode liveMode = createLiveMode();
+        IssueRecord live = open(liveMode, recordInState("live"));
+        Path decisions = writeDecisions("Use a formal greeting.");
+
+        open(liveMode, live.withoutLiveLink());
+
+        assertThat(decisions).exists();
+    }
+
     @Test
     void aGitFailureBeforeTheOpenOpensNoSession() throws IOException {
         Path folderWithoutGit = Files.createDirectories(temporaryDirectory.resolve("no-git"));

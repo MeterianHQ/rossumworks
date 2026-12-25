@@ -43,6 +43,10 @@ final class LiveMode {
         LiveSession before = record.live().orElseGet(
                 () -> new LiveSession(git.headCommit(worktree), Optional.empty(), LivePlace.GITHUB_COMMENT));
         LivePlace place = pageRequests.takeEnterPlace(record.issueNumber());
+        if (record.live().isEmpty()) {
+            // Only a conversation with the owner gives decisions, so a file from before it does not count.
+            new FactoryFolder(worktree).deleteDecisions();
+        }
         String link = liveSessions.open(record.issueNumber(), record.sessionId(), worktree, allowedTools);
         postOpenComment(record.issueNumber(), link);
         IssueRecord opened = record.withLive(before.withLink(link).withPlace(place)).withNote(OPEN_NOTE);
@@ -63,7 +67,16 @@ final class LiveMode {
      */
     void close(IssueRecord record, Path worktree) {
         liveSessions.close(record.issueNumber());
-        new FactoryFolder(worktree).deleteQuestion();
+        FactoryFolder factoryFolder = new FactoryFolder(worktree);
+        postDecisions(record.issueNumber(), factoryFolder);
+        factoryFolder.deleteQuestion();
+    }
+
+    /** The comment keeps the decisions for the later sessions. The file goes away only after the comment. */
+    private void postDecisions(int issueNumber, FactoryFolder factoryFolder) {
+        factoryFolder.readDecisions()
+                .ifPresent(decisions -> gitHub.createComment(issueNumber, DecisionsComment.render(decisions)));
+        factoryFolder.deleteDecisions();
     }
 
     /**

@@ -48,10 +48,10 @@ final class CodingAction implements Action {
         if (prompt.isEmpty()) {
             return ActionResult.block(record.withPendingPrompt(PendingPrompt.IMPLEMENT), MISSING_FINDINGS_NOTE);
         }
-        List<IssueComment> unreadComments = services.ownerComments().readUnread(record);
-        deleteAnsweredQuestion(factoryFolder, unreadComments);
+        SessionComments comments = services.ownerComments().readForSession(record);
+        deleteAnsweredQuestion(factoryFolder, comments.unread());
         ActionResult result = runAgentSession(issue, record, worktree, factoryFolder, prompt.get().text(),
-                unreadComments);
+                comments);
         return addPromptName(result, prompt.get().name());
     }
 
@@ -73,13 +73,13 @@ final class CodingAction implements Action {
     }
 
     private ActionResult runAgentSession(Issue issue, IssueRecord record, Path worktree, FactoryFolder factoryFolder,
-            String prompt, List<IssueComment> unreadComments) throws AgentException, CredentialMismatchException {
+            String prompt, SessionComments comments) throws AgentException, CredentialMismatchException {
         IssueRecord started = markSessionStarted(issue, record);
         SessionReport report = services.phaseRunner().runPhase(new PhaseRequest(record.issueNumber(),
                 ActionType.CODING, started.sessionId(), !record.agentSessionStarted(), worktree,
-                OwnerCommentsFence.appendForCoding(prompt, unreadComments), version.allowedTools()));
+                OwnerCommentsFence.appendForCoding(prompt, comments.given()), version.allowedTools()));
         IssueRecord afterTheSession = started.withoutAfterConversation();
-        IssueRecord ran = markCommentsRead(afterTheSession, unreadComments);
+        IssueRecord ran = markCommentsRead(afterTheSession, comments.unread());
         if (factoryFolder.hasQuestion()) {
             return askTheOwner(issue, ran, factoryFolder.readQuestion());
         }

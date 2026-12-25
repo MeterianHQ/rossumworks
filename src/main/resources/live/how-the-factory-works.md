@@ -1,6 +1,6 @@
 ---
 name: how-the-factory-works
-description: The rules of the RossumWorks factory that runs this issue. Read it before you change .factory, before you answer a question about the build command, the permissions, the workflow, the limits, or the merge, and before you tell the owner to type /factory:continue or to use Start again.
+description: The rules of the RossumWorks factory that runs this issue. Read it before you change .factory, before you answer a question about the build command, the permissions, the workflow, the limits, or the merge, when the owner answers a question or makes a decision, and before you tell the owner to type /factory:continue or to use Start again.
 ---
 
 # How the factory works
@@ -66,15 +66,25 @@ Before you tell the owner to continue, do these steps:
 
 1. Run the build command, or its tests, when your tools permit it. Tell the owner the result.
 2. Make sure that `.factory-work/description.md` describes the change. The pull request uses this text.
-3. Delete `.factory-work/question.md` when the owner answered the question.
+3. Write the decisions of the owner to `.factory-work/decisions.md`. See "The decisions of the owner" below.
+4. Delete `.factory-work/question.md` when the owner answered the question.
+
+## The decisions of the owner
+
+The reviews and the later sessions do not see this conversation. Thus write each decision of the owner to
+`.factory-work/decisions.md` immediately after the owner makes it. At the end of the conversation, the worker posts
+this file as a comment on the issue, and then deletes the file.
+
+- Write the question in one sentence, and then the answer of the owner.
+- Write only what the owner decided. Do not add your own opinion or a permission that the owner did not give.
+- Write the limit of a permission, for example "only in this conversation" or "in each later round".
+- When the owner changes a decision of an earlier comment, write that the new decision replaces it.
+- Do not write a secret. All the readers of the issue can read the comment.
 
 ## The comments on the issue
 
 The next session of the agent gets the new comments of users with write access to the repository. The reviews and the
 risk check get all these comments. This conversation does not get them: ask the owner about them.
-
-The reviews do not see this conversation. When the owner changes the decision of a comment here, tell the owner to write
-the new decision as a comment on the issue.
 
 ## The limits and Start again
 

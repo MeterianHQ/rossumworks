@@ -2774,6 +2774,56 @@ class IssueWorkflowTest {
     }
 
     @Test
+    void eachLaterSessionGetsTheDecisionsOfALiveConversation() throws CredentialMismatchException, IOException {
+        agent.thenAskQuestion("Which greeting do you want?").thenChangeFile()
+                .thenApproveReview().thenRejectReview("Missing input check").thenApproveReview().thenApproveReview()
+                .thenChangeFile();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord live = advanceUntilWaiting(workflow, queuedRecord());
+        Files.writeString(worktree().resolve(".factory-work/decisions.md"), "Use a formal greeting.");
+        liveSessions.requestContinue(ISSUE);
+
+        IssueRecord built = advanceUntilState(workflow, workflow.advance(live), "build");
+        IssueRecord rejected = advanceUntilState(workflow, built, "implement");
+        workflow.advance(rejected);
+
+        assertThat(agent.requests()).hasSize(7);
+        assertThat(agent.requests().subList(1, 7))
+                .allSatisfy(request -> assertThat(request.prompt()).contains("Use a formal greeting."));
+    }
+
+    /** A decision without the newer comment that replaces it would bring the old decision back. */
+    @Test
+    void aDecisionComesWithTheNewerCommentsThatTheAgentRead() throws CredentialMismatchException {
+        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, "Change the title also.");
+        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, DecisionsComment.render("Use a formal greeting."));
+        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, "No, use a short greeting.");
+        agent.thenChangeFile().thenRejectReview("Missing input check").thenApproveReview().thenApproveReview()
+                .thenApproveReview().thenChangeFile();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord built = advanceUntilState(workflow, queuedRecord(), "build");
+
+        workflow.advance(advanceUntilState(workflow, built, "implement"));
+
+        assertThat(agent.requests().getLast().prompt())
+                .containsSubsequence("Use a formal greeting.", "No, use a short greeting.")
+                .doesNotContain("Change the title also.");
+    }
+
+    @Test
+    void anOldDecisionDoesNotCloseANewQuestion() throws CredentialMismatchException, IOException {
+        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, DecisionsComment.render("Use a formal greeting."));
+        agent.thenChangeFile().thenRejectReview("Missing input check").thenApproveReview().thenApproveReview()
+                .thenApproveReview().thenChangeFile();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord built = advanceUntilState(workflow, queuedRecord(), "build");
+        IssueRecord rejected = advanceUntilState(workflow, built, "implement");
+        Files.writeString(worktree().resolve(".factory-work/question.md"), "Which length?");
+
+        assertThat(workflow.advance(rejected).state()).isEqualTo("live");
+    }
+
+    @Test
     void aNewCommentAnswersTheQuestionOfAnEarlierSession() throws CredentialMismatchException, IOException {
         agent.thenChangeFile();
         IssueWorkflow workflow = createWorkflow("true");
