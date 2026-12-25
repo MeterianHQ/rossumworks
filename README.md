@@ -164,13 +164,22 @@ your normal factory:
 
 Before you start it, upgrade all the factories of the repository. See [A factory for one feature](docs/feature-factory.md).
 
+## Signed commits
+
+A rule of your repository can require a **signed commit**: a commit with the signature of a GPG or SSH key. Without
+a setting, the factory makes its commits as `rossumworks`, without a signature. When your git settings have a
+signing key, `create` shows your name, your email, and your key, and asks if the factory signs its commits with
+them. The answer goes in the section `commits` of `worker.yaml`. Without a terminal, give `--sign-commits`.
+
+See [Configuration](docs/configuration.md#the-signed-commits).
+
 ## Documents
 
 | Page | Read it when you want to |
 |---|---|
 | [Tutorial](docs/tutorial.md) | try the factory on a sample project |
 | [Getting started](docs/getting-started.md) | install the factory on a repository, and start the worker |
-| [Configuration](docs/configuration.md) | change `worker.yaml`: the limits, the build environment, and the retries; or run a quick factory with `run --defaults` |
+| [Configuration](docs/configuration.md) | change `worker.yaml`: the limits, the build environment, the signed commits, and the retries; or run a quick factory with `run --defaults` |
 | [Providers](docs/providers.md) | select the subscription or an API key, and set the daily budget |
 | [Issues and labels](docs/issues-and-labels.md) | give work to the factory, and control an issue with the labels |
 | [Live mode](docs/live-mode.md) | talk to the agent of an issue |

@@ -145,6 +145,7 @@ A parameter gives the answer to a question, so `create` does not ask it:
 | `--provider <name>` | `subscription` or `anthropic-api-key`. See [Providers](providers.md). | `subscription` |
 | `--daily-budget-usd <amount>` | The daily budget in US dollars, from 0.01 to 1000000. Only for `anthropic-api-key`. | No default |
 | `--definition <folder>` | The definition folder. `create` writes the default definition there, and opens no pull request. See [Factory definition](factory-definition.md), section 17. | No folder: `create` opens the pull request `factory/setup`. |
+| `--sign-commits` | Sign the commits of the factory with the author and the key of your git settings, without the question. See "The signed commits" below. | No signature without a terminal. |
 | `--yes` | The confirmation. | No |
 
 Without a terminal, `create` asks no question. It uses the parameters and the defaults. It then needs these
@@ -154,6 +155,21 @@ parameters:
 - `--yes`, to open the pull request.
 - `--build-command`, when it cannot find the build command.
 - `--daily-budget-usd`, with `--provider anthropic-api-key`.
+- `--sign-commits`, when the factory must sign its commits.
+
+### The signed commits
+
+`create` reads the git settings `user.name`, `user.email`, `user.signingkey`, and `gpg.format`, as `git config`
+gives them in the current folder. When all of `user.name`, `user.email`, and `user.signingkey` exist, `create`
+shows them, and asks "Sign the commits of the factory with this author and key? [y/n]".
+
+- With `y`, the commit `factory/setup` has your name and your signature. `create` also writes the section
+  `commits` in `worker.yaml`, so that the worker signs each later commit.
+- With `n`, or without a signing key in your git settings, the author is `rossumworks`, and the commits have no
+  signature.
+- With `--sign-commits` and without a signing key in your git settings, `create` stops.
+
+See [Configuration](configuration.md), "The signed commits".
 
 ## Start the worker
 

@@ -53,6 +53,7 @@ import com.meterian.factory.setup.CreateCommand;
 import com.meterian.factory.setup.CreateOptions;
 import com.meterian.factory.setup.DefaultConfiguration;
 import com.meterian.factory.setup.DefaultDefinitionChooser;
+import com.meterian.factory.setup.ProcessGitSettingReader;
 import com.meterian.factory.setup.RunningProgram;
 import com.meterian.factory.setup.SystemSetupConsole;
 import com.meterian.factory.setup.WorkerFileFinder;
@@ -272,7 +273,8 @@ public final class Main {
         CreateCommand command = new CreateCommand(new SystemSetupConsole(), System.getenv(), output, errors,
                 StartChecks::readTokenFromGh, new ProcessGit(),
                 Main::connectToGitHub,
-                Path.of("").toAbsolutePath(), Path.of(System.getProperty("user.home")), RunningProgram.find());
+                Path.of("").toAbsolutePath(), Path.of(System.getProperty("user.home")), RunningProgram.find(),
+                new ProcessGitSettingReader(Path.of("").toAbsolutePath()));
         return command.run(arguments);
     }
 
@@ -483,7 +485,7 @@ public final class Main {
         Path claudeHome = findClaudeHome(System.getenv(), Path.of(System.getProperty("user.home")));
         ClaudeAgentRunner agentRunner = new ClaudeAgentRunner(configuration.claude(), Clock.systemUTC(), claudeHome,
                 provider);
-        Git git = new ProcessGit();
+        Git git = new ProcessGit(configuration.commitIdentity());
         DefinitionSource source = createDefinitionSource(git, configuration, definition.folder());
         source.refresh();
         DefinitionSource definitions = prepareFeatureDefinitions(configuration, gitHub, git, source);

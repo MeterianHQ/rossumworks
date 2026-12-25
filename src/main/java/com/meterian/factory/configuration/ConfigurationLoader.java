@@ -2,6 +2,9 @@ package com.meterian.factory.configuration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
+import com.meterian.factory.git.CommitIdentity;
+import com.meterian.factory.git.CommitSigning;
+import com.meterian.factory.git.SigningFormat;
 import com.meterian.factory.web.login.PasswordHash;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -47,7 +50,9 @@ public final class ConfigurationLoader {
                 claude,
                 readWebSettings(root),
                 readTerminalCommand(root),
-                root.findBoolean("only-assigned-issues").orElse(FactoryConfiguration.DEFAULT_ONLY_ASSIGNED_ISSUES));
+                root.findBoolean("only-assigned-issues").orElse(FactoryConfiguration.DEFAULT_ONLY_ASSIGNED_ISSUES),
+                Optional.empty(),
+                readCommitIdentity(root));
     }
 
     /** The dotted paths of all the keys of the file, for example limits and limits.parallel-issues. */
@@ -168,6 +173,38 @@ public final class ConfigurationLoader {
                     "The isolation.mode separate-user is not available in this version.");
             default -> throw new ConfigurationException("Unknown isolation.mode " + mode + ".");
         };
+    }
+
+    private static CommitIdentity readCommitIdentity(ConfigurationSection root) throws ConfigurationException {
+        ConfigurationSection section = root.findSection("commits").orElse(null);
+        if (section == null) {
+            return CommitIdentity.FACTORY;
+        }
+        return new CommitIdentity(section.requireText("name"), section.requireText("email"),
+                readCommitSigning(section));
+    }
+
+    /** Without signing-format, the format is openpgp, the default of git. */
+    private static Optional<CommitSigning> readCommitSigning(ConfigurationSection section)
+            throws ConfigurationException {
+        Optional<String> formatText = section.findText("signing-format");
+        Optional<String> key = section.findText("signing-key");
+        if (key.isEmpty()) {
+            if (formatText.isPresent()) {
+                throw section.createInvalidKeyException("signing-format", "needs the key commits.signing-key");
+            }
+            return Optional.empty();
+        }
+        SigningFormat format = formatText.isEmpty()
+                ? SigningFormat.OPENPGP
+                : readSigningFormat(section, formatText.get());
+        return Optional.of(new CommitSigning(format, key.get()));
+    }
+
+    private static SigningFormat readSigningFormat(ConfigurationSection section, String text)
+            throws ConfigurationException {
+        return SigningFormat.findByGitValue(text).orElseThrow(() ->
+                section.createInvalidKeyException("signing-format", "must be openpgp, ssh, or x509"));
     }
 
     private static ClaudeSettings readClaudeSettings(ConfigurationSection root) throws ConfigurationException {

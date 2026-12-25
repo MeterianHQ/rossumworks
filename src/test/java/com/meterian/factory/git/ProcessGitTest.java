@@ -1,5 +1,6 @@
 package com.meterian.factory.git;
 
+import static com.meterian.factory.testing.SshKeys.createSigningKey;
 import static com.meterian.factory.testing.TemporaryRepository.commitFile;
 import static com.meterian.factory.testing.TemporaryRepository.createBare;
 import static com.meterian.factory.testing.TemporaryRepository.createClone;
@@ -14,6 +15,7 @@ import java.time.Duration;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +25,8 @@ class ProcessGitTest {
 
     @TempDir
     Path temporaryDirectory;
+
+    private static final String SSH_SIGNATURE_START = "-----BEGIN SSH SIGNATURE-----";
 
     private final Git git = new ProcessGit();
     private Path clone;
@@ -288,6 +292,66 @@ class ProcessGitTest {
 
         assertThat(run(clone, "log", "-1", "--format=%an <%ae>"))
                 .isEqualTo("rossumworks <rossumworks@users.noreply.github.com>");
+    }
+
+    @Test
+    void commitsWithTheIdentityOfTheUser() throws IOException {
+        Git userGit = new ProcessGit(new CommitIdentity("Ada Lovelace", "ada@example.com", Optional.empty()));
+        Files.writeString(clone.resolve("fix.txt"), "fix\n");
+
+        userGit.commitAll(clone, "Fix the issue");
+
+        assertThat(run(clone, "log", "-1", "--format=%an <%ae> %cn <%ce>"))
+                .isEqualTo("Ada Lovelace <ada@example.com> Ada Lovelace <ada@example.com>");
+    }
+
+    @Test
+    void signsACommitWithTheSshKey() throws IOException {
+        Git signingGit = new ProcessGit(createSigningIdentity());
+        Files.writeString(clone.resolve("fix.txt"), "fix\n");
+
+        signingGit.commitAll(clone, "Fix the issue");
+
+        assertThat(run(clone, "cat-file", "commit", "HEAD")).contains(SSH_SIGNATURE_START);
+    }
+
+    @Test
+    void signsTheCommitsOfARebase() {
+        Git signingGit = new ProcessGit(createSigningIdentity());
+        run(clone, "checkout", "-q", "-b", "feature");
+        commitFile(clone, "b.txt", "feature\n", "Feature commit");
+        run(clone, "checkout", "-q", "main");
+        commitFile(clone, "c.txt", "main\n", "Main commit");
+        run(clone, "checkout", "-q", "feature");
+
+        assertThat(signingGit.rebase(clone, "main")).isEqualTo(RebaseOutcome.REBASED);
+
+        assertThat(run(clone, "cat-file", "commit", "HEAD")).contains(SSH_SIGNATURE_START);
+    }
+
+    @Test
+    void signsNoCommitWithoutASigningKey() throws IOException {
+        Files.writeString(clone.resolve("fix.txt"), "fix\n");
+
+        git.commitAll(clone, "Fix the issue");
+
+        assertThat(run(clone, "cat-file", "commit", "HEAD")).doesNotContain(SSH_SIGNATURE_START);
+    }
+
+    @Test
+    void withCommitIdentityGivesAGitThatCommitsWithTheNewIdentity() throws IOException {
+        Git userGit = git.withCommitIdentity(new CommitIdentity("Ada Lovelace", "ada@example.com", Optional.empty()));
+        Files.writeString(clone.resolve("fix.txt"), "fix\n");
+
+        userGit.commitAll(clone, "Fix the issue");
+
+        assertThat(run(clone, "log", "-1", "--format=%an <%ae>")).isEqualTo("Ada Lovelace <ada@example.com>");
+    }
+
+    private CommitIdentity createSigningIdentity() {
+        Path key = createSigningKey(temporaryDirectory.resolve("signing-key"));
+        return new CommitIdentity("Ada Lovelace", "ada@example.com",
+                Optional.of(new CommitSigning(SigningFormat.SSH, key.toString())));
     }
 
     @Test

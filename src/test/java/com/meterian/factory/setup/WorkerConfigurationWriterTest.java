@@ -6,6 +6,9 @@ import com.meterian.factory.configuration.ConfigurationException;
 import com.meterian.factory.configuration.ConfigurationLoader;
 import com.meterian.factory.configuration.FactoryConfiguration;
 import com.meterian.factory.configuration.RepositoryName;
+import com.meterian.factory.git.CommitIdentity;
+import com.meterian.factory.git.CommitSigning;
+import com.meterian.factory.git.SigningFormat;
 import com.meterian.factory.web.login.PasswordHash;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,6 +27,31 @@ class WorkerConfigurationWriterTest {
 
     @TempDir
     Path workDirectory;
+
+    @Test
+    void theIdentityAndTheSigningKeyLoadWithTheConfigurationLoader() throws IOException, ConfigurationException {
+        CommitIdentity identity = new CommitIdentity("Ada \"The Countess\" Lovelace", "ada@example.com",
+                Optional.of(new CommitSigning(SigningFormat.SSH, "/home/ada/.ssh/id #1.pub")));
+        WorkerSettings settings = new WorkerSettings(new RepositoryName("octocat", "hello-world"), workDirectory,
+                Optional.empty(), Optional.empty(), Optional.empty(), ProviderChoice.subscription(),
+                Optional.of(identity));
+
+        WorkerConfigurationWriter.write(settings);
+
+        assertThat(ConfigurationLoader.load(settings.configurationFile()).commitIdentity()).isEqualTo(identity);
+    }
+
+    @Test
+    void withoutAnIdentityTheFileShowsTheSectionCommitsAsAComment() throws IOException, ConfigurationException {
+        WorkerSettings settings = new WorkerSettings(new RepositoryName("octocat", "hello-world"), workDirectory,
+                Optional.empty(), Optional.empty(), Optional.empty());
+
+        WorkerConfigurationWriter.write(settings);
+
+        assertThat(Files.readString(settings.configurationFile())).contains("# commits:\n#   name: ");
+        assertThat(ConfigurationLoader.load(settings.configurationFile()).commitIdentity())
+                .isEqualTo(CommitIdentity.FACTORY);
+    }
 
     @Test
     void theFileLoadsWithTheConfigurationLoader() throws IOException, ConfigurationException {

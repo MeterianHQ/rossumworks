@@ -3,6 +3,8 @@ package com.meterian.factory.setup;
 import com.meterian.factory.configuration.ConfigurationException;
 import com.meterian.factory.configuration.ProviderName;
 import com.meterian.factory.configuration.RepositoryName;
+import com.meterian.factory.git.CommitIdentity;
+import com.meterian.factory.git.CommitSigning;
 import com.meterian.factory.web.login.PasswordHash;
 import com.meterian.factory.web.login.PasswordRules;
 import java.math.BigDecimal;
@@ -244,6 +246,34 @@ public final class SetupQuestions {
             }
             console.show("The build command is necessary.");
         }
+    }
+
+    /**
+     * The author and the signing key of the commits. Without a console and without --sign-commits, the factory
+     * keeps its own identity and does not sign.
+     *
+     * @param proposal the identity and the signing key from the git settings of the user
+     */
+    public Optional<CommitIdentity> askCommitIdentity(CreateOptions options, Optional<CommitIdentity> proposal)
+            throws SetupException {
+        if (options.signCommits()) {
+            return Optional.of(proposal.orElseThrow(() -> new SetupException(
+                    "--sign-commits needs the git settings user.name, user.email, and user.signingkey.")));
+        }
+        if (proposal.isEmpty() || !console.isInteractive()) {
+            return Optional.empty();
+        }
+        console.show(describeProposal(proposal.get()));
+        return askYesOrNo("Sign the commits of the factory with this author and key?") ? proposal : Optional.empty();
+    }
+
+    private static String describeProposal(CommitIdentity identity) {
+        String key = identity.signing().map(SetupQuestions::describeKey).orElse("no key");
+        return "The git settings give the author " + identity.name() + " <" + identity.email() + "> and " + key + ".";
+    }
+
+    private static String describeKey(CommitSigning signing) {
+        return "the " + signing.format().gitValue() + " key " + signing.key();
     }
 
     public boolean confirm(CreateOptions options, String summary) throws SetupException {

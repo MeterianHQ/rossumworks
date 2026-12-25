@@ -1,5 +1,6 @@
 package com.meterian.factory.setup;
 
+import static com.meterian.factory.testing.SshKeys.createSigningKey;
 import static com.meterian.factory.testing.TemporaryRepository.commitFile;
 import static com.meterian.factory.testing.TemporaryRepository.createBare;
 import static com.meterian.factory.testing.TemporaryRepository.createClone;
@@ -14,8 +15,11 @@ import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.definition.DefinitionLoader;
 import com.meterian.factory.definition.FactoryDefinition;
 import com.meterian.factory.definition.GitDefinitionFiles;
+import com.meterian.factory.git.CommitIdentity;
+import com.meterian.factory.git.CommitSigning;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.ProcessGit;
+import com.meterian.factory.git.SigningFormat;
 import com.meterian.factory.github.GitHubClient;
 import com.meterian.factory.github.PullRequest;
 import com.meterian.factory.testing.FakeGitHubClient;
@@ -54,6 +58,7 @@ class CreateCommandTest {
     private Path home;
     private Path programs;
     private Optional<RunningProgram> runningProgram = Optional.empty();
+    private final Map<String, String> gitSettings = new HashMap<>();
 
     @BeforeEach
     void createRepositories() throws IOException {
@@ -92,6 +97,45 @@ class CreateCommandTest {
         assertThat(gitHub.assigneesOf(pullRequest.number())).containsExactly("octocat");
         assertThat(outputText()).contains(workerFile().toString(), ".factory/factory.yaml", pullRequest.url(),
                 DEFAULT_START_LINE);
+    }
+
+    @Test
+    void signsTheSetupCommitWithTheIdentityAndTheKeyOfTheUser() throws Exception {
+        pushToMain("package.json", "{}\n");
+        Path key = createSigningKey(temporaryDirectory.resolve("signing-key"));
+        gitSettings.putAll(Map.of("user.name", "Ada Lovelace", "user.email", "ada@example.com",
+                "user.signingkey", key.toString(), "gpg.format", "ssh"));
+        FakeSetupConsole console = answering("", "", "", "", "y", "", "y");
+
+        int exitCode = runCreate(console);
+
+        assertThat(exitCode).isEqualTo(0);
+        assertThat(console.questions).contains("Sign the commits of the factory with this author and key? [y/n]");
+        assertThat(String.join("\n", console.lines))
+                .contains("Commits: Ada Lovelace <ada@example.com>, signed with the ssh key " + key);
+        assertThat(ConfigurationLoader.load(workerFile()).commitIdentity()).isEqualTo(new CommitIdentity(
+                "Ada Lovelace", "ada@example.com", Optional.of(new CommitSigning(SigningFormat.SSH, key.toString()))));
+        assertThat(run(github, "log", "-1", "--format=%an <%ae>", "factory/setup"))
+                .isEqualTo("Ada Lovelace <ada@example.com>");
+        assertThat(run(github, "cat-file", "commit", "factory/setup")).contains("-----BEGIN SSH SIGNATURE-----");
+    }
+
+    @Test
+    void aNoToTheSignatureKeepsTheIdentityOfTheFactory() throws Exception {
+        pushToMain("package.json", "{}\n");
+        gitSettings.putAll(Map.of("user.name", "Ada Lovelace", "user.email", "ada@example.com",
+                "user.signingkey", "3AA5C34371567BD2"));
+
+        FakeSetupConsole console = answering("", "", "", "", "n", "", "y");
+
+        int exitCode = runCreate(console);
+
+        assertThat(exitCode).isEqualTo(0);
+        assertThat(console.questions).contains("Sign the commits of the factory with this author and key? [y/n]");
+        assertThat(String.join("\n", console.lines))
+                .contains("Commits: rossumworks <rossumworks@users.noreply.github.com>, not signed");
+        assertThat(ConfigurationLoader.load(workerFile()).commitIdentity()).isEqualTo(CommitIdentity.FACTORY);
+        assertThat(run(github, "log", "-1", "--format=%an", "factory/setup")).isEqualTo("rossumworks");
     }
 
     @Test
@@ -570,7 +614,8 @@ class CreateCommandTest {
         CreateCommand command = new CreateCommand(console, environment,
                 new PrintStream(outputBytes, true, StandardCharsets.UTF_8),
                 new PrintStream(errorBytes, true, StandardCharsets.UTF_8),
-                () -> Optional.of("token"), git, new LocalGitHub(), currentFolder, home, runningProgram);
+                () -> Optional.of("token"), git, new LocalGitHub(), currentFolder, home, runningProgram,
+                key -> Optional.ofNullable(gitSettings.get(key)));
         return command.run(List.of(arguments));
     }
 

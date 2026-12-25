@@ -1,5 +1,8 @@
 package com.meterian.factory.configuration;
 
+import com.meterian.factory.git.CommitIdentity;
+import com.meterian.factory.git.CommitSigning;
+import com.meterian.factory.git.SigningFormat;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meterian.factory.setup.DefaultConfiguration;
@@ -74,6 +77,22 @@ class ConfigurationReportTest {
     }
 
     @Test
+    void showsTheIdentityOfTheFactoryWithoutASignature() {
+        assertThat(ConfigurationReport.describe(DEFAULTS, Set.of()))
+                .contains("  commits: rossumworks <rossumworks@users.noreply.github.com>, not signed (default)");
+    }
+
+    @Test
+    void showsTheIdentityAndTheSigningKeyOfTheFile() {
+        FactoryConfiguration configuration = withCommitIdentity(DEFAULTS, new CommitIdentity("Ada Lovelace",
+                "ada@example.com", Optional.of(new CommitSigning(SigningFormat.SSH, "/home/ada/.ssh/id_ed25519.pub"))));
+
+        assertThat(ConfigurationReport.describe(configuration, Set.of("commits")))
+                .contains("  commits: Ada Lovelace <ada@example.com>, signed with the ssh key "
+                        + "/home/ada/.ssh/id_ed25519.pub (worker.yaml)");
+    }
+
+    @Test
     void showsTheFeatureAndTheSourceOfTheChangedValues() {
         FactoryConfiguration configuration = DEFAULTS.forFeature(new FeatureTarget(170, "feature/isolation"));
 
@@ -102,6 +121,15 @@ class ConfigurationReportTest {
                 configuration.gatekeeperDirectory(), configuration.liveDirectory(), configuration.limits(),
                 configuration.buildEnvironment(), configuration.isolationMode(), configuration.claude(),
                 Optional.empty(), configuration.terminalCommand(), configuration.onlyAssignedIssues());
+    }
+
+    private static FactoryConfiguration withCommitIdentity(FactoryConfiguration configuration,
+                                                           CommitIdentity identity) {
+        return new FactoryConfiguration(configuration.repository(), configuration.workDirectory(),
+                configuration.gatekeeperDirectory(), configuration.liveDirectory(), configuration.limits(),
+                configuration.buildEnvironment(), configuration.isolationMode(), configuration.claude(),
+                configuration.web(), configuration.terminalCommand(), configuration.onlyAssignedIssues(),
+                configuration.feature(), identity);
     }
 
     @Test

@@ -23,17 +23,19 @@ public final class ProcessGit implements Git {
     /** The exit code of git ls-remote --exit-code when the remote has no matching reference. */
     private static final int LS_REMOTE_NO_MATCHING_REFERENCE = 2;
     private static final String ORIGIN_HEAD = "refs/remotes/origin/HEAD";
-    private static final List<String> FIXED_IDENTITY = List.of(
-            "-c", "user.name=rossumworks",
-            "-c", "user.email=rossumworks@users.noreply.github.com");
     /** A fetch or a push that does not end in this time ends, so that a lost network never stops the worker. */
     static final Duration NETWORK_TIMEOUT = Duration.ofMinutes(5);
 
     private final GitProcess process;
     private final Duration networkTimeout;
+    private final CommitIdentity identity;
 
     public ProcessGit() {
-        this(Map.of());
+        this(CommitIdentity.FACTORY);
+    }
+
+    public ProcessGit(CommitIdentity identity) {
+        this(Map.of(), NETWORK_TIMEOUT, identity);
     }
 
     /** The isolation entries always win over the extra entries. */
@@ -42,8 +44,23 @@ public final class ProcessGit implements Git {
     }
 
     ProcessGit(Map<String, String> extraEnvironment, Duration networkTimeout) {
-        this.process = new GitProcess(extraEnvironment);
+        this(extraEnvironment, networkTimeout, CommitIdentity.FACTORY);
+    }
+
+    private ProcessGit(Map<String, String> extraEnvironment, Duration networkTimeout, CommitIdentity identity) {
+        this(new GitProcess(extraEnvironment), networkTimeout, identity);
+    }
+
+    private ProcessGit(GitProcess process, Duration networkTimeout, CommitIdentity identity) {
+        this.process = process;
         this.networkTimeout = networkTimeout;
+        this.identity = identity;
+    }
+
+    /** The new Git keeps the environment and the network timeout of this Git. */
+    @Override
+    public Git withCommitIdentity(CommitIdentity otherIdentity) {
+        return new ProcessGit(process, networkTimeout, otherIdentity);
     }
 
     @Override
@@ -351,8 +368,8 @@ public final class ProcessGit implements Git {
         return Files.exists(worktree.resolve(run(worktree, "rev-parse", "--git-path", name).trim()));
     }
 
-    private static String[] withIdentity(String... arguments) {
-        List<String> all = new ArrayList<>(FIXED_IDENTITY);
+    private String[] withIdentity(String... arguments) {
+        List<String> all = new ArrayList<>(identity.gitOptions());
         all.addAll(List.of(arguments));
         return all.toArray(String[]::new);
     }

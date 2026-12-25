@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.meterian.factory.configuration.RepositoryName;
+import com.meterian.factory.git.CommitIdentity;
+import com.meterian.factory.git.CommitSigning;
+import com.meterian.factory.git.SigningFormat;
 import com.meterian.factory.web.login.PasswordHash;
 import java.nio.file.Path;
 import java.util.List;
@@ -19,6 +22,8 @@ class SetupQuestionsTest {
     private static final String PASSWORD = "a-long-password-1";
     private static final RepositoryName REPOSITORY = new RepositoryName("acme", "shop");
     private static final Path HOME = Path.of("/home/owner");
+    private static final CommitIdentity USER_IDENTITY = new CommitIdentity("Ada Lovelace", "ada@example.com",
+            Optional.of(new CommitSigning(SigningFormat.SSH, "/home/ada/.ssh/id_ed25519.pub")));
 
     private static CreateOptions options(String... arguments) throws SetupException {
         return CreateOptions.parse(List.of(arguments));
@@ -261,6 +266,60 @@ class SetupQuestionsTest {
                 () -> questions(console, Map.of(), false).confirm(options(), "The summary"));
 
         assertEquals(SetupConsole.INPUT_ENDED, exception.getMessage());
+    }
+
+    @Test
+    void yesTakesTheIdentityAndTheKeyOfTheUser() throws SetupException {
+        FakeSetupConsole console = FakeSetupConsole.answering("y");
+
+        assertEquals(Optional.of(USER_IDENTITY),
+                questions(console, Map.of(), false).askCommitIdentity(options(), Optional.of(USER_IDENTITY)));
+        assertEquals(List.of("The git settings give the author Ada Lovelace <ada@example.com> and the ssh key "
+                + "/home/ada/.ssh/id_ed25519.pub."), console.lines);
+        assertEquals(List.of("Sign the commits of the factory with this author and key? [y/n]"), console.questions);
+    }
+
+    @Test
+    void noKeepsTheIdentityOfTheFactory() throws SetupException {
+        FakeSetupConsole console = FakeSetupConsole.answering("n");
+
+        assertEquals(Optional.empty(),
+                questions(console, Map.of(), false).askCommitIdentity(options(), Optional.of(USER_IDENTITY)));
+    }
+
+    @Test
+    void withoutASigningKeyTheCommandAsksNothingAboutTheCommits() throws SetupException {
+        FakeSetupConsole console = FakeSetupConsole.answering();
+
+        assertEquals(Optional.empty(),
+                questions(console, Map.of(), false).askCommitIdentity(options(), Optional.empty()));
+        assertEquals(List.of(), console.questions);
+    }
+
+    @Test
+    void signCommitsTakesTheIdentityOfTheUserWithoutAQuestion() throws SetupException {
+        SetupQuestions questions = questions(FakeSetupConsole.withoutTerminal(), Map.of(), false);
+
+        assertEquals(Optional.of(USER_IDENTITY),
+                questions.askCommitIdentity(options("--sign-commits"), Optional.of(USER_IDENTITY)));
+    }
+
+    @Test
+    void signCommitsWithoutASigningKeyStopsTheCommand() {
+        SetupQuestions questions = questions(FakeSetupConsole.withoutTerminal(), Map.of(), false);
+
+        SetupException exception = assertThrows(SetupException.class,
+                () -> questions.askCommitIdentity(options("--sign-commits"), Optional.empty()));
+
+        assertEquals("--sign-commits needs the git settings user.name, user.email, and user.signingkey.",
+                exception.getMessage());
+    }
+
+    @Test
+    void withoutAConsoleTheFactoryDoesNotSign() throws SetupException {
+        SetupQuestions questions = questions(FakeSetupConsole.withoutTerminal(), Map.of(), false);
+
+        assertEquals(Optional.empty(), questions.askCommitIdentity(options(), Optional.of(USER_IDENTITY)));
     }
 
     @Test

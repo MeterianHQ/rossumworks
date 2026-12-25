@@ -1,5 +1,6 @@
 package com.meterian.factory.configuration;
 
+import com.meterian.factory.git.CommitIdentity;
 import com.meterian.factory.process.OperatingSystem;
 import com.meterian.factory.state.FeatureTarget;
 import java.nio.file.Path;
@@ -10,7 +11,8 @@ import java.util.Optional;
 /**
  * The facts of this machine. The workflow, the build are in the folder .factory.
  *
- * @param feature the work of a feature factory; empty in a normal factory
+ * @param feature        the work of a feature factory; empty in a normal factory
+ * @param commitIdentity the author of the commits of the factory, and their signature
  */
 public record FactoryConfiguration(
         RepositoryName repository,
@@ -24,7 +26,8 @@ public record FactoryConfiguration(
         Optional<WebSettings> web,
         List<String> terminalCommand,
         boolean onlyAssignedIssues,
-        Optional<FeatureTarget> feature) {
+        Optional<FeatureTarget> feature,
+        CommitIdentity commitIdentity) {
 
     public static final List<String> DEFAULT_TERMINAL_COMMAND =
             DefaultTerminalCommand.findFor(OperatingSystem.detect());
@@ -41,7 +44,17 @@ public record FactoryConfiguration(
                                 IsolationMode isolationMode, ClaudeSettings claude, Optional<WebSettings> web,
                                 List<String> terminalCommand, boolean onlyAssignedIssues) {
         this(repository, workDirectory, gatekeeperDirectory, liveDirectory, limits, buildEnvironment, isolationMode,
-                claude, web, terminalCommand, onlyAssignedIssues, Optional.empty());
+                claude, web, terminalCommand, onlyAssignedIssues, Optional.empty(), CommitIdentity.FACTORY);
+    }
+
+    /** The configuration of a factory that commits with its own identity. */
+    public FactoryConfiguration(RepositoryName repository, Path workDirectory, Path gatekeeperDirectory,
+                                Path liveDirectory, WorkerLimits limits, Map<String, String> buildEnvironment,
+                                IsolationMode isolationMode, ClaudeSettings claude, Optional<WebSettings> web,
+                                List<String> terminalCommand, boolean onlyAssignedIssues,
+                                Optional<FeatureTarget> feature) {
+        this(repository, workDirectory, gatekeeperDirectory, liveDirectory, limits, buildEnvironment, isolationMode,
+                claude, web, terminalCommand, onlyAssignedIssues, feature, CommitIdentity.FACTORY);
     }
 
     /** The gatekeeper folder in a work folder. */
@@ -67,7 +80,7 @@ public record FactoryConfiguration(
         return new FactoryConfiguration(repository, featureWorkDirectory,
                 defaultGatekeeperDirectory(featureWorkDirectory), defaultLiveDirectory(featureWorkDirectory), limits,
                 buildEnvironment, isolationMode, claude, web.map(WebSettings::withFreePort), terminalCommand,
-                onlyAssignedIssues, Optional.of(feature));
+                onlyAssignedIssues, Optional.of(feature), commitIdentity);
     }
 
     public Path cloneDirectory() {

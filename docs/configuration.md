@@ -27,6 +27,7 @@ The file holds only the facts of the machine of the worker:
 | `isolation.mode` | How the worker isolates the agent. The only mode now is `same-user`: the agent runs as your user. |
 | `live.terminal-command` | The terminal command of the live mode. See [Live mode](live-mode.md). |
 | `web` | The address, the port, and the password hash of the board. See [Web page](web-page.md). |
+| `commits` | The author of the commits of the factory, and the key that signs them. See "The signed commits" below. |
 
 ### The printed configuration
 
@@ -42,6 +43,7 @@ The configuration of the worker:
   limits.parallel-issues: 2 (default)
   build.environment: JAVA_HOME (worker.yaml)
   web: 127.0.0.1, port 8090, password (worker.yaml)
+  commits: rossumworks <rossumworks@users.noreply.github.com>, not signed (default)
 The definition:
   source: .factory of the default branch
   version: 4f2a9c1e...
@@ -104,6 +106,40 @@ blocked card hold no slot.
 - The button Stop of the board waits for the running actions and the live conversations. It does not wait for a
   card that waits for you.
 
+### The signed commits
+
+A rule of a repository can require a signature on each commit. The factory then must sign its own commits. These
+are the commit `factory/setup` of `create`, the commits of the changes of the agent, and the commits of a rebase
+or a merge.
+
+Without the section `commits`, the author of each commit is `rossumworks <rossumworks@users.noreply.github.com>`,
+and the commit has no signature. With the section, the factory makes each commit with your name and your email,
+and signs it with your key:
+
+```yaml
+commits:
+  name: "Ada Lovelace"
+  email: "ada@example.com"
+  signing-format: ssh
+  signing-key: "/home/ada/.ssh/id_ed25519.pub"
+```
+
+| Key | Value |
+|---|---|
+| `commits.name` | Necessary in the section. The name of the author and of the committer. |
+| `commits.email` | Necessary in the section. The email of the author and of the committer. |
+| `commits.signing-key` | The key, as in the git setting `user.signingkey`: the path of an SSH key, or the identifier of a GPG key. Without it, the commits have no signature. |
+| `commits.signing-format` | `openpgp` (the default, as in git), `ssh`, or `x509`, as in the git setting `gpg.format`. It needs `commits.signing-key`. |
+
+`create` proposes these values from your git settings. See [Getting started](getting-started.md).
+
+- GitHub shows a commit as "Verified" only when the email and the key belong to the same GitHub account.
+- The worker gives these values to git with `-c` options. It does not read the other settings of your git.
+- A key with a passphrase needs an agent: `ssh-agent` for an SSH key, and `gpg-agent` for a GPG key. The agent
+  must run before the worker starts, because the worker cannot ask for the passphrase.
+- The worker writes the path or the identifier of the key in the printed configuration. The worker itself never
+  reads the secret key.
+
 ### An old configuration file
 
 An earlier version of the factory had more keys in this file. The worker does not start when the file has one of
@@ -135,6 +171,7 @@ it tells you so. The default mode writes no `worker.yaml`, no file in your clone
 | `claude.command`, `claude.disallowed-tools` | The defaults. |
 | `isolation.mode` | `same-user` |
 | `web` | The address `127.0.0.1`, a free port that the operating system gives, and no password. |
+| `commits` | The author `rossumworks`, and no signature. |
 
 The worker writes the address of the board with its port, for example
 `The web page is at http://127.0.0.1:41873/`. So you can run more than one quick factory on the same machine.

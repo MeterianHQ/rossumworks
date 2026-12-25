@@ -3,6 +3,9 @@ package com.meterian.factory.configuration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.meterian.factory.git.CommitIdentity;
+import com.meterian.factory.git.CommitSigning;
+import com.meterian.factory.git.SigningFormat;
 import com.meterian.factory.process.OperatingSystem;
 import com.meterian.factory.web.login.PasswordHash;
 import java.io.IOException;
@@ -11,6 +14,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -227,6 +231,68 @@ class ConfigurationLoaderTest {
         assertThatThrownBy(() -> load(REQUIRED_KEYS + "live:\n  terminal-command: []\n"))
                 .isInstanceOf(ConfigurationException.class)
                 .hasMessage("live.terminal-command must have at least one value.");
+    }
+
+    @Test
+    void withoutTheSectionCommitsTheFactoryCommitsWithItsOwnIdentity() throws Exception {
+        FactoryConfiguration configuration = load(REQUIRED_KEYS);
+
+        assertThat(configuration.commitIdentity()).isEqualTo(CommitIdentity.FACTORY);
+    }
+
+    @Test
+    void readsTheIdentityAndTheSigningKeyOfTheCommits() throws Exception {
+        FactoryConfiguration configuration = load(REQUIRED_KEYS + """
+                commits:
+                  name: Ada Lovelace
+                  email: ada@example.com
+                  signing-format: ssh
+                  signing-key: /home/ada/.ssh/id_ed25519.pub
+                """);
+
+        assertThat(configuration.commitIdentity()).isEqualTo(new CommitIdentity("Ada Lovelace", "ada@example.com",
+                Optional.of(new CommitSigning(SigningFormat.SSH, "/home/ada/.ssh/id_ed25519.pub"))));
+    }
+
+    @Test
+    void readsAnIdentityWithoutASigningKey() throws Exception {
+        FactoryConfiguration configuration = load(REQUIRED_KEYS
+                + "commits:\n  name: Ada Lovelace\n  email: ada@example.com\n");
+
+        assertThat(configuration.commitIdentity())
+                .isEqualTo(new CommitIdentity("Ada Lovelace", "ada@example.com", Optional.empty()));
+    }
+
+    @Test
+    void theDefaultSigningFormatIsOpenpgpAsInGit() throws Exception {
+        FactoryConfiguration configuration = load(REQUIRED_KEYS
+                + "commits:\n  name: Ada Lovelace\n  email: ada@example.com\n  signing-key: 3AA5C34371567BD2\n");
+
+        assertThat(configuration.commitIdentity().signing())
+                .contains(new CommitSigning(SigningFormat.OPENPGP, "3AA5C34371567BD2"));
+    }
+
+    @Test
+    void theSectionCommitsNeedsAnEmail() {
+        assertThatThrownBy(() -> load(REQUIRED_KEYS + "commits:\n  name: Ada Lovelace\n"))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("commits.email");
+    }
+
+    @Test
+    void aSigningFormatWithoutASigningKeyStopsTheStart() {
+        assertThatThrownBy(() -> load(REQUIRED_KEYS
+                + "commits:\n  name: Ada Lovelace\n  email: ada@example.com\n  signing-format: ssh\n"))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessage("Configuration key commits.signing-format needs the key commits.signing-key.");
+    }
+
+    @Test
+    void anUnknownSigningFormatStopsTheStart() {
+        assertThatThrownBy(() -> load(REQUIRED_KEYS + "commits:\n  name: Ada Lovelace\n  email: ada@example.com\n"
+                + "  signing-format: pgp\n  signing-key: 3AA5C34371567BD2\n"))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessage("Configuration key commits.signing-format must be openpgp, ssh, or x509.");
     }
 
     @Test
