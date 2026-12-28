@@ -39,7 +39,7 @@ class FeatureDefinitionSourceTest {
 
         assertThatThrownBy(() -> featureSource.definitionOf(record)).isSameAs(failure);
         assertThat(featureSource.warning()).contains("A warning.");
-        assertThat(featureSource.findCurrentColumns()).containsExactly("one", "two");
+        assertThat(featureSource.findCurrentStages()).containsExactly("one", "two");
         featureSource.refresh();
         assertThat(source.refreshes).isEqualTo(1);
     }
@@ -87,7 +87,7 @@ class FeatureDefinitionSourceTest {
         }
 
         @Override
-        public List<String> findCurrentColumns() {
+        public List<String> findCurrentStages() {
             return List.of("one", "two");
         }
 

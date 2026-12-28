@@ -289,7 +289,7 @@ class IssueWorkflowTest {
         assertThat(gitHub.labelsOf(ISSUE)).doesNotContain("factory", APPROVE_LABEL);
         assertThat(gitHub.commentsOf(ISSUE)).hasSize(1);
         assertThat(statusComments()).hasSize(1);
-        assertThat(gitHub.columnOf(ISSUE)).contains("done");
+        assertThat(gitHub.stageOf(ISSUE)).contains("done");
         assertThat(run(githubRepository, "branch", "--list", "factory/issue-7")).contains("factory/issue-7");
         assertThat(gitHub.pullRequests()).hasSize(1);
         assertThat(worktree()).doesNotExist();
@@ -305,7 +305,7 @@ class IssueWorkflowTest {
         assertThat(toBuild.path("issue").asInt()).isEqualTo(ISSUE);
         assertThat(toBuild.path("from").asText()).isEqualTo("implement");
         assertThat(toBuild.path("event").asText()).isEqualTo("changed");
-        assertThat(toBuild.path("column").asText()).isEqualTo("in-progress");
+        assertThat(toBuild.path("stage").asText()).isEqualTo("in-progress");
         assertThat(toBuild.path("entries").path("implement").asText()).isEqualTo("1/3");
         assertThat(toBuild.path("entries").path("review").asText()).isEqualTo("0/10");
         assertThat(findActionEnd("coding").path("prompt").asText()).isEqualTo("implement");
@@ -495,7 +495,7 @@ class IssueWorkflowTest {
         IssueRecord prepared = workflow.advance(approved);
 
         assertThat(approved.state()).isEqualTo("prepare");
-        assertThat(approved.column()).isEqualTo("in-progress");
+        assertThat(approved.stage()).isEqualTo("in-progress");
         assertThat(approved.handOver()).contains(HandOver.CONTINUES_PUSHED_BRANCH);
         assertThat(prepared.state()).isEqualTo("build");
         assertThat(prepared.handOver()).isEmpty();
@@ -505,10 +505,10 @@ class IssueWorkflowTest {
     void waitsForTheOwnerOnAMediumRisk() throws CredentialMismatchException {
         IssueRecord record = waitForApprovalOfAMediumRisk(createWorkflow("true"));
 
-        assertThat(record.column()).isEqualTo("waits-for-you");
+        assertThat(record.stage()).isEqualTo("waits-for-you");
         assertThat(record.state()).isEqualTo("waits-for-approval");
         assertThat(gitHub.squashMergeCalls()).isEmpty();
-        assertThat(gitHub.columnOf(ISSUE)).contains("waits-for-you");
+        assertThat(gitHub.stageOf(ISSUE)).contains("waits-for-you");
     }
 
     @Test
@@ -583,7 +583,7 @@ class IssueWorkflowTest {
 
         IssueRecord record = advanceUntilWaiting(createWorkflow("true"), queuedRecord());
 
-        assertThat(record.column()).isEqualTo("waits-for-you");
+        assertThat(record.stage()).isEqualTo("waits-for-you");
         assertThat(record.state()).isEqualTo("factory-change-approval");
         assertThat(gitHub.squashMergeCalls()).isEmpty();
     }
@@ -1012,7 +1012,7 @@ class IssueWorkflowTest {
         assertThat(record.newestNote()).contains("The state implement reached its limit of 3 entries.");
         assertThat(record.previousState()).contains("implement");
         assertThat(agent.requests()).hasSize(3);
-        assertThat(gitHub.columnOf(ISSUE)).contains("blocked");
+        assertThat(gitHub.stageOf(ISSUE)).contains("blocked");
     }
 
     @Test
@@ -1051,7 +1051,7 @@ class IssueWorkflowTest {
         IssueRecord record = createWorkflow("true", definitions).advance(queuedRecord().withDefinitionVersion(commit));
 
         assertThat(record.state()).isEqualTo("prepare");
-        assertThat(record.column()).isEqualTo("blocked");
+        assertThat(record.stage()).isEqualTo("blocked");
         assertThat(record.notes()).contains(
                 "The definition 0123456 of the issue does not load: factory.yaml: unknown key workflow.x."
                         + " Push Continue to use the current definition, or add the label factory:start-again.");
@@ -1074,7 +1074,7 @@ class IssueWorkflowTest {
 
         assertThat(record.state()).isEqualTo("implement");
         assertThat(record.action()).isEmpty();
-        assertThat(record.column()).isEqualTo("blocked");
+        assertThat(record.stage()).isEqualTo("blocked");
         assertThat(IssueWorkflow.isWaiting(record)).isTrue();
         assertThat(workflow.isStartable(gitHub.issue(ISSUE), record)).isFalse();
         assertThat(workflow.advance(record)).isEqualTo(record);
@@ -1108,7 +1108,7 @@ class IssueWorkflowTest {
 
         IssueRecord record = advanceUntilWaiting(createWorkflow("true"), queuedRecord());
 
-        assertThat(record.column()).isEqualTo("waits-for-you");
+        assertThat(record.stage()).isEqualTo("waits-for-you");
         assertThat(record.state()).isEqualTo("live");
         assertThat(gitHub.commentsOf(ISSUE)).anySatisfy(comment -> assertThat(comment.body())
                 .contains("Which greeting do you want?").doesNotContain("@"));
@@ -1427,7 +1427,7 @@ class IssueWorkflowTest {
 
         IssueRecord record = workflow.advance(ready);
 
-        assertThat(record.column()).isEqualTo("in-progress");
+        assertThat(record.stage()).isEqualTo("in-progress");
         assertThat(record.state()).isEqualTo("implement");
         assertThat(record.agentSessionStarted()).isTrue();
         assertThat(record.notes()).isEmpty();
@@ -2212,7 +2212,7 @@ class IssueWorkflowTest {
         record = workflow.advance(record);
 
         assertThat(agent.requests()).isEmpty();
-        assertThat(record.column()).isEqualTo("waits-for-you");
+        assertThat(record.stage()).isEqualTo("waits-for-you");
         assertThat(record.state()).isEqualTo("text-changed");
         assertThat(record.previousState()).contains("implement");
         assertThat(visiblePartOfStatusComment().split(TEXT_CHANGED_SENTENCE, -1)).hasSize(2);
@@ -2234,7 +2234,7 @@ class IssueWorkflowTest {
         assertThat(waiting.state()).isEqualTo("text-changed");
         assertThat(accepted.state()).isEqualTo("implement");
         assertThat(record.state()).isEqualTo("build");
-        assertThat(record.column()).isEqualTo("in-progress");
+        assertThat(record.stage()).isEqualTo("in-progress");
         assertThat(record.issueTextHash()).contains(IssueText.computeHash(gitHub.issue(ISSUE)));
         assertThat(record.issueTextHash()).isNotEqualTo(prepared.issueTextHash());
         assertThat(agent.requests()).singleElement()
@@ -2493,7 +2493,7 @@ class IssueWorkflowTest {
         assertThat(record.state()).isEqualTo("done");
         assertThat(record.notes()).containsExactly("The pull request is merged.",
                 "An action after the merge failed: com.meterian.factory.git.GitException. The change is merged.");
-        assertThat(gitHub.columnOf(ISSUE)).contains("done");
+        assertThat(gitHub.stageOf(ISSUE)).contains("done");
         assertThat(gitHub.labelsOf(ISSUE)).contains("factory");
         assertThat(gitHub.editedBodies()).noneMatch(body -> body.contains("Blocked"));
         run(clone, "worktree", "unlock", worktree().toString());
@@ -2516,7 +2516,7 @@ class IssueWorkflowTest {
         assertThat(record).isEqualTo(prepared);
         assertThat(record.agentSessionStarted()).isFalse();
         assertThat(readRecordFromGitHub()).isEqualTo(record);
-        assertThat(readRecordFromGitHub().column()).isEqualTo("in-progress");
+        assertThat(readRecordFromGitHub().stage()).isEqualTo("in-progress");
         assertThat(gitHub.editedBodies()).noneMatch(body -> body.contains("Blocked"));
     }
 
@@ -2889,7 +2889,7 @@ class IssueWorkflowTest {
 
         IssueRecord record = advanceUntilWaiting(createWorkflow("true"), queuedRecord());
 
-        assertThat(record.column()).isEqualTo("waits-for-you");
+        assertThat(record.stage()).isEqualTo("waits-for-you");
         assertThat(record.state()).isEqualTo("live");
         assertThat(record.live().flatMap(LiveSession::link)).contains(LIVE_LINK);
         assertThat(record.previousState()).contains("implement");
@@ -2907,7 +2907,7 @@ class IssueWorkflowTest {
 
         IssueRecord record = advanceUntilWaiting(createWorkflow("true"), queuedRecord());
 
-        assertThat(record.column()).isEqualTo("blocked");
+        assertThat(record.stage()).isEqualTo("blocked");
         assertThat(record.state()).isEqualTo("blocked");
         assertThat(record.previousState()).contains("implement");
         assertThat(record.live()).isEmpty();
@@ -2928,7 +2928,7 @@ class IssueWorkflowTest {
 
         assertThat(continued.live()).isEmpty();
         assertThat(continued.afterConversation()).isTrue();
-        assertThat(continued.column()).isEqualTo("in-progress");
+        assertThat(continued.stage()).isEqualTo("in-progress");
         assertThat(continued.state()).isEqualTo("implement");
         assertThat(continued.notes()).contains(ConversationAction.NO_CHANGE_NOTE);
         assertThat(worktree().resolve(".factory-work/question.md")).doesNotExist();
@@ -2958,7 +2958,7 @@ class IssueWorkflowTest {
         IssueRecord continued = workflow.advance(live);
 
         assertThat(continued.state()).isEqualTo("build");
-        assertThat(continued.column()).isEqualTo("in-progress");
+        assertThat(continued.stage()).isEqualTo("in-progress");
         assertThat(continued.reviews()).isEmpty();
         assertThat(continued.risk()).isEmpty();
         assertThat(continued.builtTreeHash()).isEmpty();
@@ -2986,7 +2986,7 @@ class IssueWorkflowTest {
 
         assertThat(continued.state()).isEqualTo("merge");
         assertThat(continued.live()).isEmpty();
-        assertThat(record.column()).isEqualTo("waits-for-you");
+        assertThat(record.stage()).isEqualTo("waits-for-you");
         assertThat(record.state()).isEqualTo("waits-for-approval");
         assertThat(record.newestNote()).contains("The merge needs approval.");
         assertThat(gitHub.squashMergeCalls()).isEmpty();
@@ -3004,7 +3004,7 @@ class IssueWorkflowTest {
         IssueRecord continued = workflow.advance(live);
 
         assertThat(live.state()).isEqualTo("live");
-        assertThat(continued.column()).isEqualTo("in-progress");
+        assertThat(continued.stage()).isEqualTo("in-progress");
         assertThat(continued.state()).isEqualTo("implement");
         assertThat(continued.afterConversation()).isTrue();
         assertThat(continued.entries()).isEmpty();
@@ -3140,7 +3140,7 @@ class IssueWorkflowTest {
 
         IssueRecord record = advanceUntilWaiting(workflow, workflow.advance(live));
 
-        assertThat(record.column()).isEqualTo("waits-for-you");
+        assertThat(record.stage()).isEqualTo("waits-for-you");
         assertThat(record.state()).isEqualTo("waits-for-approval");
         assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(APPROVE_LABEL);
         assertThat(gitHub.squashMergeCalls()).isEmpty();
@@ -3156,7 +3156,7 @@ class IssueWorkflowTest {
 
         IssueRecord record = advanceUntilWaiting(createWorkflow("true"), queuedRecord());
 
-        assertThat(record.column()).isEqualTo("blocked");
+        assertThat(record.stage()).isEqualTo("blocked");
         assertThat(record.state()).isEqualTo("blocked");
         assertThat(record.live()).isEmpty();
         assertThat(record.newestNote()).hasValueSatisfying(note -> assertThat(note)
@@ -3378,7 +3378,7 @@ class IssueWorkflowTest {
         IssueRecord record = advanceUntilWaiting(workflow, approved);
 
         assertThat(waiting.state()).isEqualTo("waits-for-approval");
-        assertThat(waiting.column()).isEqualTo("waits-for-you");
+        assertThat(waiting.stage()).isEqualTo("waits-for-you");
         assertThat(waiting.actionStarted()).isTrue();
         assertThat(waiting.newestNote()).contains("The merge needs approval.");
         assertThat(stillWaiting).isEqualTo(waiting);
@@ -3579,12 +3579,12 @@ class IssueWorkflowTest {
 
         IssueRecord continued = workflow.advance(blocked);
 
-        assertThat(blocked.column()).isEqualTo("blocked");
+        assertThat(blocked.stage()).isEqualTo("blocked");
         assertThat(continued.definitionVersion()).contains(CURRENT_VERSION);
         assertThat(continued.notes()).contains("The worker continues the issue with the current definition local:a2c19c6, "
                 + "because the definition local:1fff69e of the issue does not load.");
         assertThat(continued.state()).isEqualTo("implement");
-        assertThat(continued.column()).isEqualTo("in-progress");
+        assertThat(continued.stage()).isEqualTo("in-progress");
         assertThat(liveSessions.isContinueRequested(ISSUE)).isFalse();
         workflow.advance(continued);
         assertThat(agent.requests()).isNotEmpty();
@@ -3611,7 +3611,7 @@ class IssueWorkflowTest {
         IssueRecord record = workflow.advance(blocked);
 
         assertThat(record.definitionVersion()).contains(MISSING_VERSION);
-        assertThat(record.column()).isEqualTo("blocked");
+        assertThat(record.stage()).isEqualTo("blocked");
         assertThat(record.notes()).contains("Continue cannot use the current definition local:a2c19c6: it has no state "
                 + "old-state. Add the label factory:start-again.");
         assertThat(liveSessions.isContinueRequested(ISSUE)).isFalse();
@@ -3715,7 +3715,7 @@ class IssueWorkflowTest {
 
         IssueRecord record = workflow.advance(waiting);
 
-        assertThat(record.column()).isEqualTo("blocked");
+        assertThat(record.stage()).isEqualTo("blocked");
         assertThat(record.notes()).contains("This machine has no worktree of the issue, and GitHub has no branch "
                 + "factory/issue-7. Add the label factory:start-again.");
     }
@@ -3789,13 +3789,13 @@ class IssueWorkflowTest {
         DefinitionFiles builtIn = new ClasspathDefinitionFiles();
         String mainFile = builtIn.read("factory.yaml").orElseThrow()
                 .replace("on: { assessed: merge }", "on: { assessed: retrospective }")
-                .replace("    merge:\n      column: in-review\n", """
+                .replace("    merge:\n      stage: in-review\n", """
                             retrospective:
-                              column: in-review
+                              stage: in-review
                               action: { type: retrospective, prompts: { retrospective: prompts/retrospective.md } }
                               on: { done: merge }
                             merge:
-                              column: in-review
+                              stage: in-review
                         """);
         return DefinitionLookup.builtInOnly(DefinitionLoader.load(
                 path -> path.equals("factory.yaml") ? Optional.of(mainFile) : builtIn.read(path)));

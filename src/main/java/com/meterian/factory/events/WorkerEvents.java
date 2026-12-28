@@ -44,13 +44,13 @@ public final class WorkerEvents {
      * @param event   empty for a move without an event: a limit, a move of on-any-state, or a move of the worker
      * @param entries the count and the limit of each state with a limit, for example "1/3"
      */
-    public void writeMove(int issueNumber, String fromState, Optional<String> event, String toState, String column,
+    public void writeMove(int issueNumber, String fromState, Optional<String> event, String toState, String stage,
                            Map<String, String> entries) {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("from", fromState);
         event.ifPresent(name -> fields.put("event", name));
         fields.put("to", toState);
-        fields.put("column", column);
+        fields.put("stage", stage);
         fields.put("entries", entries);
         write("move", Optional.of(issueNumber), fields);
     }

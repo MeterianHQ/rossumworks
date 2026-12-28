@@ -12,7 +12,6 @@ import java.util.Set;
 /** Reads the definition folder .factory: the file factory.yaml with its state machine, and the prompt files. */
 public final class DefinitionLoader {
 
-    private static final int SUPPORTED_VERSION = 1;
     private static final Set<String> ROOT_KEYS = Set.of(
             "version", "workflow", "build", "claude", "merge", "repositories");
 
@@ -22,11 +21,12 @@ public final class DefinitionLoader {
     public static FactoryDefinition load(DefinitionFiles files) throws DefinitionException {
         DefinitionNode root = new DefinitionNode(parseMainFile(files), "");
         root.requireOnlyKeys(ROOT_KEYS);
-        verifyVersion(root);
+        StateFormat format = readFormat(root);
         Map<String, String> promptTexts = new LinkedHashMap<>();
-        WorkflowDefinition workflow = new WorkflowReader(new ActionReader(files, promptTexts))
+        WorkflowDefinition workflow = new WorkflowReader(format, new ActionReader(files, promptTexts))
                 .read(root.requireObject("workflow"));
         DefinitionRules.verify(workflow);
+        ConditionRule.verify(workflow);
         WorkflowGraph.verify(workflow);
         PromptPlaceholders.verify(workflow, promptTexts);
         DefinitionNode merge = root.requireObject("merge");
@@ -55,12 +55,11 @@ public final class DefinitionLoader {
         }
     }
 
-    private static void verifyVersion(DefinitionNode root) throws DefinitionException {
+    private static StateFormat readFormat(DefinitionNode root) throws DefinitionException {
         int version = root.findInteger("version")
                 .orElseThrow(() -> DefinitionNode.createFailure("key version is missing"));
-        if (version != SUPPORTED_VERSION) {
-            throw DefinitionNode.createFailure("version " + version + " is not supported");
-        }
+        return StateFormat.findByVersion(version).orElseThrow(
+                () -> DefinitionNode.createFailure("version " + version + " is not supported"));
     }
 
     private static BuildDefinition readBuild(DefinitionNode section) throws DefinitionException {

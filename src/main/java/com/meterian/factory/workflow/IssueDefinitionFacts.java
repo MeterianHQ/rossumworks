@@ -2,11 +2,13 @@ package com.meterian.factory.workflow;
 
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.StateDefinition;
-import com.meterian.factory.state.IssueRecord;
+import com.meterian.factory.definition.WorkflowDefinition;
 import com.meterian.factory.state.ActionType;
+import com.meterian.factory.state.IssueRecord;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** The facts of the definition of an issue that the status comment and the card show. */
 public final class IssueDefinitionFacts {
@@ -55,5 +57,23 @@ public final class IssueDefinitionFacts {
         } catch (IllegalStateException exception) {
             return false;
         }
+    }
+
+    /**
+     * The stop of the work. Empty when the state works, when the definition does not load, or when the definition
+     * does not have the states of the record.
+     */
+    public Optional<WorkStop> findStop(IssueRecord record) {
+        WorkflowDefinition workflow;
+        try {
+            workflow = definitions.definitionOf(record).workflow();
+        } catch (IllegalStateException exception) {
+            return Optional.empty();
+        }
+        Optional<StateDefinition> workState = record.previousState().map(workflow.states()::get);
+        return Optional.ofNullable(workflow.states().get(record.state()))
+                .filter(StateDefinition::waitsForYou)
+                .flatMap(state -> workState.map(
+                        work -> new WorkStop(state.condition(), work.name(), work.stage())));
     }
 }

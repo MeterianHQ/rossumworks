@@ -8,6 +8,7 @@ import com.meterian.factory.state.ActionType;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.LivePlace;
 import com.meterian.factory.state.Verdict;
+import com.meterian.factory.workflow.WorkStop;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -42,16 +43,16 @@ final class CardRenderer {
     String render(IssueCard card, PageModel model) {
         IssueRecord record = card.record();
         boolean waits = record.action().filter(ActionType::waitsForYou).isPresent();
+        Optional<WorkStop> stop = model.findStop(card.issueNumber());
         List<String> requestLines = findPendingRequestLines(card, model);
         boolean suspended = !requestLines.isEmpty();
         StringBuilder html = new StringBuilder();
-        html.append("<article class=\"").append(describeCardClass(waits, suspended)).append("\" data-key=\"")
+        html.append("<article class=\"").append(describeCardClass(waits, stop, suspended)).append("\" data-key=\"")
                 .append(card.issueNumber()).append("\">");
-        html.append("<div class=\"card-head\"><span class=\"phase\">").append(Html.escape(record.state()))
-                .append("</span></div>");
+        appendHead(html, stop.map(WorkStop::state).orElse(record.state()), stop);
         appendTitle(html, card, model.repositoryFullName());
         appendRequests(html, requestLines);
-        boolean showsTheReason = waits && !suspended;
+        boolean showsTheReason = (waits || stop.isPresent()) && !suspended;
         if (showsTheReason) {
             appendReason(html, record);
         }
@@ -70,9 +71,19 @@ final class CardRenderer {
     }
 
     /** A card with a sent request is suspended: it is gray, and its buttons are disabled until the worker acts. */
-    private static String describeCardClass(boolean waits, boolean suspended) {
-        String cardClass = waits ? "card waits" : "card";
+    private static String describeCardClass(boolean waits, Optional<WorkStop> stop, boolean suspended) {
+        String cardClass = stop.map(found -> "card stopped " + ConditionBadge.findStyleClass(found.condition()))
+                .orElse(waits ? "card waits" : "card");
         return suspended ? cardClass + " pending" : cardClass;
+    }
+
+    /** A stopped card shows the state where its work stopped, and a badge with its condition. */
+    private static void appendHead(StringBuilder html, String stateName, Optional<WorkStop> stop) {
+        html.append("<div class=\"card-head\"><span class=\"phase\">").append(Html.escape(stateName))
+                .append("</span>");
+        stop.ifPresent(found -> html.append("<span class=\"badge\">").append(ConditionBadge.describe(found.condition()))
+                .append("</span>"));
+        html.append("</div>");
     }
 
     private void appendTitle(StringBuilder html, IssueCard card, String repositoryFullName) {
@@ -130,7 +141,7 @@ final class CardRenderer {
         }
     }
 
-    /** The newest note of a waiting card tells why it waits. */
+    /** The newest note of a stopped card tells why it stopped. */
     private void appendReason(StringBuilder html, IssueRecord record) {
         record.newestNote().ifPresent(note ->
                 html.append("<p class=\"reason\">").append(Html.escape(note)).append("</p>"));

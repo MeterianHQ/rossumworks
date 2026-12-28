@@ -1,5 +1,6 @@
 package com.meterian.factory.state;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
@@ -17,7 +18,7 @@ import java.util.function.Consumer;
  *
  * @param state         the name of the current state of the workflow
  * @param action        the action type of the state; empty for a state without an action
- * @param column        the column of the board of the state
+ * @param stage         the stage of the state; an earlier version wrote it as the property column
  * @param previousState the value of previous: the last state with an action that does not wait for you
  * @param entries       the count of the entries of each state with a limit
  * @param pendingPrompt the prompt of the next coding action
@@ -41,7 +42,7 @@ public record IssueRecord(
         UUID sessionId,
         String state,
         Optional<ActionType> action,
-        String column,
+        @JsonAlias("column") String stage,
         Optional<String> previousState,
         Map<String, Integer> entries,
         Optional<PendingPrompt> pendingPrompt,
@@ -76,7 +77,7 @@ public record IssueRecord(
         @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<FeatureTarget> feature,
         @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Long> lastReadCommentId) {
 
-    private static final String QUEUED_COLUMN = "queued";
+    private static final String QUEUED_STAGE = "queued";
 
     /** A record from before a new field reads the field as empty. */
     public IssueRecord {
@@ -105,7 +106,7 @@ public record IssueRecord(
     /** A new issue in the start state, whose action is always prepare. previous is the start state. */
     public static IssueRecord queued(int issueNumber, String startState) {
         return new IssueRecord(issueNumber, UUID.randomUUID(), startState, Optional.of(ActionType.PREPARE),
-                QUEUED_COLUMN, Optional.of(startState), Map.of(), Optional.empty(), false, Map.of(),
+                QUEUED_STAGE, Optional.of(startState), Map.of(), Optional.empty(), false, Map.of(),
                 Optional.empty(), false, List.of(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), List.of(), false, 0, List.of(), Optional.empty(), Optional.empty(), 0,
                 Optional.empty(), Optional.empty(), false, Optional.empty(), Optional.empty(), Optional.empty(),
@@ -127,11 +128,11 @@ public record IssueRecord(
      * The action of the new state did not start yet. A move ends a wait for check runs, so that a later entry
      * into the merge gate starts a new wait.
      */
-    public IssueRecord withMove(String newState, Optional<ActionType> newAction, String newColumn) {
+    public IssueRecord withMove(String newState, Optional<ActionType> newAction, String newStage) {
         return copy(fields -> {
             fields.state = newState;
             fields.action = newAction;
-            fields.column = newColumn;
+            fields.stage = newStage;
             fields.actionStarted = false;
             fields.checkRunWait = Optional.empty();
         });
@@ -417,7 +418,7 @@ public record IssueRecord(
         private UUID sessionId;
         private String state;
         private Optional<ActionType> action;
-        private String column;
+        private String stage;
         private Optional<String> previousState;
         private Map<String, Integer> entries;
         private Optional<PendingPrompt> pendingPrompt;
@@ -457,7 +458,7 @@ public record IssueRecord(
             sessionId = record.sessionId;
             state = record.state;
             action = record.action;
-            column = record.column;
+            stage = record.stage;
             previousState = record.previousState;
             entries = record.entries;
             pendingPrompt = record.pendingPrompt;
@@ -494,7 +495,7 @@ public record IssueRecord(
         }
 
         private IssueRecord toRecord() {
-            return new IssueRecord(issueNumber, sessionId, state, action, column, previousState, entries,
+            return new IssueRecord(issueNumber, sessionId, state, action, stage, previousState, entries,
                     pendingPrompt, actionStarted, reviews, risk, small, riskReasons, reviewedTreeHash, reviewedPatchId,
                     builtTreeHash, pullRequestNumber, statusCommentId, notes, agentSessionStarted,
                     failedReviewRounds, conflictedPaths, issueTextHash, reviewedHeadCommit, failedForwardChecks,

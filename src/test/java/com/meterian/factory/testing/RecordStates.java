@@ -6,7 +6,7 @@ import com.meterian.factory.definition.WorkflowDefinition;
 import com.meterian.factory.state.IssueRecord;
 import java.util.List;
 
-/** Makes records in the states of the built-in workflow. The action and the column come from the definition. */
+/** Makes records in the states of the built-in workflow. The action and the stage come from the definition. */
 public final class RecordStates {
 
     /** The names of the four reviews of the built-in workflow, in its order. */
@@ -25,7 +25,7 @@ public final class RecordStates {
     /** Moves the record as the engine does: a state with an action that does not wait for you becomes previous. */
     public static IssueRecord move(IssueRecord record, String stateName) {
         StateDefinition state = WORKFLOW.state(stateName);
-        IssueRecord moved = record.withMove(state.name(), state.actionType(), state.column());
+        IssueRecord moved = record.withMove(state.name(), state.actionType(), state.stage());
         return state.waitsForYou() ? moved : moved.withPreviousState(state.name());
     }
 }

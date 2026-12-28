@@ -4,18 +4,23 @@ import com.meterian.factory.agent.UsageWindow;
 import com.meterian.factory.board.BoardSnapshot;
 import com.meterian.factory.board.FactoryState;
 import com.meterian.factory.board.IssueCard;
-import com.meterian.factory.definition.ColumnNames;
+import com.meterian.factory.definition.Condition;
+import com.meterian.factory.definition.StageNames;
 import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.usage.DollarAmount;
+import com.meterian.factory.workflow.WorkStop;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * Writes the HTML of the page and of its board. The board has the header and the columns, so that one
@@ -103,6 +108,7 @@ public final class BoardPage {
         appendTile(html, "Worker runs since", formatTime(board.workerStartedAt()));
         appendTile(html, "Last GitHub check", board.lastCheckAt().map(this::formatTime).orElse("none yet"));
         appendTile(html, "Issues in work", model.issuesInWork() + " of " + model.parallelLimit());
+        appendTile(html, "Stopped cards", describeStops(model));
         appendTile(html, "Isolation", describeIsolation(model));
         model.usageWindows().forEach(window -> appendUsageTile(html, window));
         model.budget().ifPresent(budget -> appendTile(html, "Cost today",
@@ -206,6 +212,18 @@ public final class BoardPage {
         return Duration.between(lastCheck, model.renderedAt()).compareTo(limit) > 0;
     }
 
+    /** For example "2 wait for you, 1 live, 1 blocked". */
+    private static String describeStops(PageModel model) {
+        Map<Condition, Long> totals = model.stops().values().stream().collect(Collectors.groupingBy(
+                WorkStop::condition, () -> new EnumMap<>(Condition.class), Collectors.counting()));
+        if (totals.isEmpty()) {
+            return "none";
+        }
+        return totals.entrySet().stream()
+                .map(total -> ConditionBadge.describeTotal(total.getKey(), total.getValue()))
+                .collect(Collectors.joining(", "));
+    }
+
     private String describeIsolation(PageModel model) {
         return model.isolationMode().name().toLowerCase(Locale.ROOT).replace('_', '-');
     }
@@ -215,7 +233,7 @@ public final class BoardPage {
         List<String> columns = new ArrayList<>(model.columns());
         model.board().cards().stream()
                 .sorted(Comparator.comparingInt(IssueCard::issueNumber))
-                .map(card -> card.record().column())
+                .map(model::columnOf)
                 .filter(column -> !columns.contains(column))
                 .forEach(columns::add);
         return columns;
@@ -223,10 +241,10 @@ public final class BoardPage {
 
     /** The key lets page.js find the same column in the next board, so that the column keeps its scroll position. */
     private void appendColumn(StringBuilder html, String column, PageModel model) {
-        List<IssueCard> cards = findCardsOfColumn(column, model.board());
+        List<IssueCard> cards = findCardsOfColumn(column, model);
         html.append("<section class=\"column status-").append(Html.escape(column)).append("\" data-key=\"")
                 .append(Html.escape(column)).append("\"><h2>")
-                .append("<span class=\"column-name\">").append(Html.escape(ColumnNames.displayName(column)))
+                .append("<span class=\"column-name\">").append(Html.escape(StageNames.displayName(column)))
                 .append("</span>")
                 .append("<span class=\"count\">").append(cards.size()).append("</span></h2>")
                 .append("<div class=\"cards\">");
@@ -244,15 +262,17 @@ public final class BoardPage {
     }
 
 
-    /** A card with a done date goes first, the newest first. The other cards go by issue number. */
-    private List<IssueCard> findCardsOfColumn(String column, BoardSnapshot board) {
+    /** The stopped cards go first, then the cards with a done date, the newest first. The other cards go by issue number. */
+    private List<IssueCard> findCardsOfColumn(String column, PageModel model) {
         Comparator<IssueCard> newestDoneFirst = Comparator.comparing(
                 (IssueCard card) -> card.doneAt().orElse(Instant.MIN)).reversed();
-        Comparator<IssueCard> order = Comparator.comparing((IssueCard card) -> card.doneAt().isEmpty())
+        Comparator<IssueCard> order = Comparator
+                .comparing((IssueCard card) -> model.findStop(card.issueNumber()).isEmpty())
+                .thenComparing(card -> card.doneAt().isEmpty())
                 .thenComparing(newestDoneFirst)
                 .thenComparingInt(IssueCard::issueNumber);
-        return board.cards().stream()
-                .filter(card -> card.record().column().equals(column))
+        return model.board().cards().stream()
+                .filter(card -> model.columnOf(card).equals(column))
                 .sorted(order)
                 .toList();
     }

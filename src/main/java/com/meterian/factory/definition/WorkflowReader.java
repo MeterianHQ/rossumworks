@@ -12,15 +12,15 @@ final class WorkflowReader {
 
     private final StateReader stateReader;
 
-    WorkflowReader(ActionReader actionReader) {
-        this.stateReader = new StateReader(actionReader);
+    WorkflowReader(StateFormat format, ActionReader actionReader) {
+        this.stateReader = new StateReader(format, actionReader);
     }
 
     WorkflowDefinition read(DefinitionNode section) throws DefinitionException {
         section.requireOnlyKeys(WORKFLOW_KEYS);
         String start = section.requireText("start");
         OnAnyState onAnyState = readOnAnyState(section.requireObject("on-any-state"));
-        return new WorkflowDefinition(start, onAnyState, readStates(section));
+        return new WorkflowDefinition(start, onAnyState, readStates(section, onAnyState.block()));
     }
 
     private static OnAnyState readOnAnyState(DefinitionNode section) throws DefinitionException {
@@ -31,11 +31,12 @@ final class WorkflowReader {
                 section.requireText("issue-text-changed"));
     }
 
-    private Map<String, StateDefinition> readStates(DefinitionNode section) throws DefinitionException {
+    private Map<String, StateDefinition> readStates(DefinitionNode section, String blockTarget)
+            throws DefinitionException {
         Map<String, StateDefinition> states = new LinkedHashMap<>();
         for (Map.Entry<String, DefinitionNode> entry : section.findChildren("states").entrySet()) {
             verifyStateName(entry.getKey());
-            states.put(entry.getKey(), stateReader.read(entry.getKey(), entry.getValue()));
+            states.put(entry.getKey(), stateReader.read(entry.getKey(), entry.getValue(), blockTarget));
         }
         if (states.isEmpty()) {
             throw DefinitionNode.createFailure("the workflow has no states");

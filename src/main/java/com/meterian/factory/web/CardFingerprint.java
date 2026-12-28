@@ -27,7 +27,7 @@ public final class CardFingerprint {
 
     private static String describe(IssueRecord record) {
         return String.join("\n",
-                record.column(),
+                record.stage(),
                 record.state(),
                 new TreeMap<>(record.entries()).toString(),
                 record.reviewedTreeHash().orElse(""),

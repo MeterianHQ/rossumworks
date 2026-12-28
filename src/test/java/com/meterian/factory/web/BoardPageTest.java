@@ -8,6 +8,8 @@ import com.meterian.factory.board.BoardSnapshot;
 import com.meterian.factory.board.FactoryState;
 import com.meterian.factory.board.IssueCard;
 import com.meterian.factory.configuration.IsolationMode;
+import com.meterian.factory.definition.BuiltInDefinition;
+import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.LivePlace;
@@ -16,6 +18,8 @@ import com.meterian.factory.state.RiskLevel;
 import com.meterian.factory.state.Verdict;
 import com.meterian.factory.testing.RecordStates;
 import com.meterian.factory.usage.BudgetStatus;
+import com.meterian.factory.workflow.IssueDefinitionFacts;
+import com.meterian.factory.workflow.WorkStop;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
@@ -140,15 +144,23 @@ class BoardPageTest {
                 Collectors.toMap(IssueCard::issueNumber, card -> REVIEW_NAMES, (first, second) -> first));
         Set<Integer> inBlockTarget = cards.stream().filter(card -> card.record().state().equals("blocked"))
                 .map(IssueCard::issueNumber).collect(Collectors.toSet());
-        return new PageModel(snapshot, NOW, 2, 2, limits, reviewNames, inBlockTarget, IsolationMode.SAME_USER, POLL_INTERVAL,
+        return new PageModel(snapshot, NOW, 2, 2, limits, reviewNames, inBlockTarget, findStops(cards), IsolationMode.SAME_USER, POLL_INTERVAL,
                 usageWindows, phasesResumeAt, Optional.empty(), contexts, continueRequested, rememberedLabels, enterPlaces,
                 "MeterianHQ/target", viewerOnThisMachine, true, warning, FactoryState.RUNNING, false,
                 DEFAULT_COLUMNS, Optional.empty());
     }
 
+    private static Map<Integer, WorkStop> findStops(List<IssueCard> cards) {
+        Map<Integer, WorkStop> stops = new LinkedHashMap<>();
+        for (IssueCard card : cards) {
+            FACTS.findStop(card.record()).ifPresent(stop -> stops.put(card.issueNumber(), stop));
+        }
+        return stops;
+    }
+
     private static PageModel withBudget(PageModel model, BudgetStatus budget) {
         return new PageModel(model.board(), model.renderedAt(), model.issuesInWork(), model.parallelLimit(),
-                model.limits(), model.reviewNames(), model.inBlockTarget(), model.isolationMode(), model.pollInterval(),
+                model.limits(), model.reviewNames(), model.inBlockTarget(), model.stops(), model.isolationMode(), model.pollInterval(),
                 model.usageWindows(), model.phasesResumeAt(), Optional.of(budget), model.contexts(),
                 model.continueRequested(), model.rememberedLabels(), model.enterPlaces(), model.repositoryFullName(),
                 model.viewerOnThisMachine(), model.liveModeAvailable(), model.warning(), model.factoryState(),
@@ -168,7 +180,7 @@ class BoardPageTest {
 
     private static PageModel withColumns(PageModel model, List<String> columns) {
         return new PageModel(model.board(), model.renderedAt(), model.issuesInWork(), model.parallelLimit(),
-                model.limits(), model.reviewNames(), model.inBlockTarget(), model.isolationMode(), model.pollInterval(), model.usageWindows(),
+                model.limits(), model.reviewNames(), model.inBlockTarget(), model.stops(), model.isolationMode(), model.pollInterval(), model.usageWindows(),
                 model.phasesResumeAt(), model.budget(), model.contexts(), model.continueRequested(), model.rememberedLabels(),
                 model.enterPlaces(), model.repositoryFullName(), model.viewerOnThisMachine(), model.liveModeAvailable(),
                 model.warning(), model.factoryState(),
@@ -179,7 +191,7 @@ class BoardPageTest {
         Map<Integer, List<String>> namesByIssue = model.board().cards().stream()
                 .collect(Collectors.toMap(IssueCard::issueNumber, card -> reviewNames));
         return new PageModel(model.board(), model.renderedAt(), model.issuesInWork(), model.parallelLimit(),
-                model.limits(), namesByIssue, model.inBlockTarget(), model.isolationMode(), model.pollInterval(),
+                model.limits(), namesByIssue, model.inBlockTarget(), model.stops(), model.isolationMode(), model.pollInterval(),
                 model.usageWindows(), model.phasesResumeAt(), model.budget(), model.contexts(), model.continueRequested(),
                 model.rememberedLabels(), model.enterPlaces(), model.repositoryFullName(),
                 model.viewerOnThisMachine(), model.liveModeAvailable(), model.warning(), model.factoryState(),
@@ -188,7 +200,7 @@ class BoardPageTest {
 
     private static PageModel withFactoryState(PageModel model, FactoryState factoryState) {
         return new PageModel(model.board(), model.renderedAt(), model.issuesInWork(), model.parallelLimit(),
-                model.limits(), model.reviewNames(), model.inBlockTarget(), model.isolationMode(), model.pollInterval(), model.usageWindows(),
+                model.limits(), model.reviewNames(), model.inBlockTarget(), model.stops(), model.isolationMode(), model.pollInterval(), model.usageWindows(),
                 model.phasesResumeAt(), model.budget(), model.contexts(), model.continueRequested(), model.rememberedLabels(),
                 model.enterPlaces(), model.repositoryFullName(), model.viewerOnThisMachine(), model.liveModeAvailable(),
                 model.warning(), factoryState, model.collectionPaused(), model.columns(), model.feature());
@@ -196,7 +208,7 @@ class BoardPageTest {
 
     private static PageModel withPausedCollection(PageModel model) {
         return new PageModel(model.board(), model.renderedAt(), model.issuesInWork(), model.parallelLimit(),
-                model.limits(), model.reviewNames(), model.inBlockTarget(), model.isolationMode(), model.pollInterval(),
+                model.limits(), model.reviewNames(), model.inBlockTarget(), model.stops(), model.isolationMode(), model.pollInterval(),
                 model.usageWindows(), model.phasesResumeAt(), model.budget(), model.contexts(),
                 model.continueRequested(), model.rememberedLabels(), model.enterPlaces(), model.repositoryFullName(),
                 model.viewerOnThisMachine(), model.liveModeAvailable(), model.warning(),
@@ -204,8 +216,9 @@ class BoardPageTest {
     }
 
     private static final List<String> REVIEW_NAMES = List.of("correctness", "security", "architecture", "quality");
-    private static final List<String> DEFAULT_COLUMNS =
-            List.of("queued", "in-progress", "in-review", "waits-for-you", "blocked", "done");
+    private static final List<String> DEFAULT_COLUMNS = List.of("queued", "in-progress", "in-review", "done");
+    private static final IssueDefinitionFacts FACTS =
+            new IssueDefinitionFacts(DefinitionLookup.builtInOnly(BuiltInDefinition.load()));
     private static final Map<String, Integer> LIMITS = createLimits();
 
     private static Map<String, Integer> createLimits() {
@@ -250,7 +263,7 @@ class BoardPageTest {
 
     private static PageModel withFeature(PageModel model, FeatureTarget feature) {
         return new PageModel(model.board(), model.renderedAt(), model.issuesInWork(), model.parallelLimit(),
-                model.limits(), model.reviewNames(), model.inBlockTarget(), model.isolationMode(), model.pollInterval(),
+                model.limits(), model.reviewNames(), model.inBlockTarget(), model.stops(), model.isolationMode(), model.pollInterval(),
                 model.usageWindows(), model.phasesResumeAt(), model.budget(), model.contexts(),
                 model.continueRequested(), model.rememberedLabels(), model.enterPlaces(), model.repositoryFullName(),
                 model.viewerOnThisMachine(), model.liveModeAvailable(), model.warning(), model.factoryState(),
@@ -320,7 +333,7 @@ class BoardPageTest {
     void aWaitingCardShowsTheReasonAndTheLink() {
         String html = page.renderBoard(model(List.of(card(liveRecord(12, LINK)))));
 
-        assertThat(html).contains("class=\"card waits\"");
+        assertThat(html).contains("class=\"card stopped stop-live\"");
         assertThat(html).contains("<p class=\"reason\">The agent has a question.</p>");
         assertThat(html).contains("<div class=\"live-box\"><p class=\"live-title\">Live conversation open</p>");
         assertThat(html).contains("<a href=\"" + LINK + "\" target=\"_blank\" rel=\"noopener noreferrer\"");
@@ -384,7 +397,7 @@ class BoardPageTest {
 
     private static PageModel withoutTheLiveMode(PageModel model) {
         return new PageModel(model.board(), model.renderedAt(), model.issuesInWork(), model.parallelLimit(),
-                model.limits(), model.reviewNames(), model.inBlockTarget(), model.isolationMode(), model.pollInterval(),
+                model.limits(), model.reviewNames(), model.inBlockTarget(), model.stops(), model.isolationMode(), model.pollInterval(),
                 model.usageWindows(), model.phasesResumeAt(), model.budget(), model.contexts(),
                 model.continueRequested(), model.rememberedLabels(), model.enterPlaces(), model.repositoryFullName(),
                 model.viewerOnThisMachine(), false, model.warning(), model.factoryState(),
@@ -446,30 +459,73 @@ class BoardPageTest {
     }
 
     @Test
-    void marksOnlyTheCardsThatWaitForYou() {
+    void aStoppedCardHasTheBadgeOfItsReason() {
         List<IssueCard> cards = List.of(card(waitsForApproval(3)), card(liveRecord(4, LINK)),
-                card(record(5, "blocked")), card(record(6, "done")), card(record(7, "implement")));
+                card(record(5, "blocked")));
 
         String html = page.renderBoard(model(cards));
 
-        assertThat(html.split("class=\"card waits\"", -1)).hasSize(3);
-        assertThat(html).containsSubsequence("class=\"card waits\"", "#3 ", "class=\"card waits\"", "#4 ");
-        assertThat(html).containsSubsequence("<article class=\"card\" data-key=\"5\">", "#5 ");
-        assertThat(html).containsSubsequence("<article class=\"card\" data-key=\"6\">", "#6 ");
+        assertThat(html).containsSubsequence(
+                "<article class=\"card stopped stop-waiting\" data-key=\"3\">", badge("Waits for you"),
+                "<article class=\"card stopped stop-live\" data-key=\"4\">", badge("Live"),
+                "<article class=\"card stopped stop-blocked\" data-key=\"5\">", badge("Blocked"));
+    }
+
+    private static String badge(String text) {
+        return "<span class=\"badge\">" + text + "</span>";
     }
 
     @Test
-    void theColumnsFollowTheProgressInTime() {
-        List<IssueCard> cards = List.of(
-                card(record(3, "done")), card(record(4, "blocked")),
-                card(record(5, "prepare")), card(record(6, "review")),
-                card(record(7, "implement")), card(waitsForApproval(8)));
+    void aCardThatIsNotStoppedHasNoBadge() {
+        String html = page.renderBoard(model(List.of(card(record(6, "done")), card(record(7, "implement")))));
+
+        assertThat(html).contains("<article class=\"card\" data-key=\"6\">", "<article class=\"card\" data-key=\"7\">")
+                .doesNotContain("class=\"badge\"");
+    }
+
+    @Test
+    void aStoppedCardShowsTheStateWhereItsWorkStoppedAndTheReason() {
+        IssueRecord blocked = RecordStates.move(record(5, "review"), "blocked").withNewestNote("The limit is reached.");
+
+        String html = page.renderBoard(model(List.of(card(blocked))));
+
+        assertThat(html).contains("<span class=\"phase\">review</span>", "<p class=\"reason\">The limit is reached.</p>")
+                .doesNotContain("class=\"note\"");
+    }
+
+    @Test
+    void aStoppedCardStaysInTheColumnOfItsWorkAndGoesToTheTop() {
+        IssueRecord waitsAfterTheReviews = RecordStates.move(record(8, "merge"), "waits-for-approval");
+        List<IssueCard> cards = List.of(card(record(3, "done")), card(record(9, "blocked")),
+                card(record(5, "prepare")), card(record(6, "review")), card(record(7, "implement")),
+                card(waitsAfterTheReviews));
 
         String html = page.renderBoard(model(cards));
 
-        assertThat(html).containsSubsequence(columnName("Queued"), "#5 ", columnName("In progress"), "#7 ",
-                columnName("In review"), "#6 ", columnName("Waits for you"), "#8 ", columnName("Blocked"), "#4 ",
-                columnName("Done"), "#3 ");
+        assertThat(html).containsSubsequence(columnName("Queued"), "#5 ", columnName("In progress"), "#9 ", "#7 ",
+                columnName("In review"), "#8 ", "#6 ", columnName("Done"), "#3 ");
+        assertThat(html).doesNotContain(columnName("Waits for you")).doesNotContain(columnName("Blocked"));
+    }
+
+    @Test
+    void theHeaderShowsTheTotalsOfTheStoppedCards() {
+        List<IssueCard> cards = List.of(card(waitsForApproval(3)), card(waitsForApproval(4)),
+                card(liveRecord(5, LINK)), card(record(6, "blocked")));
+
+        assertThat(page.renderBoard(model(cards)))
+                .contains(tile("Stopped cards", "2 wait for you, 1 live, 1 blocked"));
+        assertThat(page.renderBoard(model(List.of(card(waitsForApproval(3))))))
+                .contains(tile("Stopped cards", "1 waits for you"));
+        assertThat(page.renderBoard(model(List.of()))).contains(tile("Stopped cards", "none"));
+    }
+
+    @Test
+    void aBlockedCardWithoutAKnownStopShowsInTheColumnOfItsRecord() {
+        IssueCard blocked = card(record(9, "implement").withMove("implement", Optional.empty(), "blocked"));
+
+        String html = page.renderBoard(model(List.of(blocked)));
+
+        assertThat(html).containsSubsequence(columnName("Done"), columnName("Blocked"), "#9 ");
     }
 
     @Test
@@ -503,8 +559,8 @@ class BoardPageTest {
 
         assertThat(html).contains("<section class=\"column status-queued\" data-key=\"queued\"><h2>"
                 + columnName("Queued") + "<span class=\"count\">2</span></h2>");
-        assertThat(html).contains("<section class=\"column status-waits-for-you\" data-key=\"waits-for-you\"><h2>"
-                + columnName("Waits for you")
+        assertThat(html).contains("<section class=\"column status-in-review\" data-key=\"in-review\"><h2>"
+                + columnName("In review")
                 + "<span class=\"count\">0</span></h2><div class=\"cards\"><p class=\"empty\">No issues</p></div>");
     }
 
@@ -655,7 +711,7 @@ class BoardPageTest {
                 Map.of(12, Set.of("factory:approve"))));
 
         String cardHtml = html.substring(html.indexOf("<article"), html.indexOf("</article>"));
-        assertThat(cardHtml).startsWith("<article class=\"card waits pending\" data-key=\"12\">")
+        assertThat(cardHtml).startsWith("<article class=\"card stopped stop-waiting pending\" data-key=\"12\">")
                 .contains("<button disabled>Block</button>", "action=\"/issues/12/enter-terminal\"")
                 .doesNotContainPattern("<button(?![^>]*disabled)[^>]*>");
     }
@@ -664,7 +720,7 @@ class BoardPageTest {
     void aCardWithoutASentRequestHasActiveButtons() {
         String html = page.renderBoard(model(List.of(card(waitsForApproval(12)))));
 
-        assertThat(html).contains("<article class=\"card waits\" data-key=\"12\">", "<button>Approve</button>")
+        assertThat(html).contains("<article class=\"card stopped stop-waiting\" data-key=\"12\">", "<button>Approve</button>")
                 .doesNotContain("pending", "disabled");
     }
 

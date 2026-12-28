@@ -32,7 +32,7 @@ The other fields depend on the type:
 | `type` | When | Fields |
 |---|---|---|
 | `worker` | The worker starts or stops. | `event` (`start`, `stop`), `version`, `repository` |
-| `move` | An issue moves to a state. | `from`, `event`, `to`, `column`, `entries` |
+| `move` | An issue moves to a state. | `from`, `event`, `to`, `stage`, `entries` |
 | `action-end` | An action ends. | `state`, `action`, `result`, `duration_s`, and the fields of the action |
 | `pr` | The factory opens or merges a pull request. | `event` (`opened`, `merged`), `url`, `commit` (for `merged`, when the worker knows it) |
 | `blocked` | An issue goes to the [block state](glossary.md). | `reason` |
@@ -42,6 +42,8 @@ The other fields depend on the type:
 
 More about some fields:
 
+- **`stage`:** the stage of the new state. The release 0.10.0 and earlier wrote it as `column`, so an old line can have
+  that name.
 - **`move`:** the worker can move an issue without an event of an action, for example at a limit or at a block. Then
   the line has no field `event`. The field `entries` gives the count and the limit of each state with a limit, for example
   `{"implement": "1/3", "review": "0/10"}`. An entry counts when the action of the state starts.
@@ -106,7 +108,7 @@ All     total            3       7m 32s      $1.50              -
 
 ```
 {"time":"2026-11-22T17:20:04Z","type":"pr","issue":39,"event":"opened","url":"https://github.com/octocat/hello-world/pull/43"}
-{"time":"2026-11-22T17:20:05Z","type":"move","issue":39,"from":"build","event":"passed","to":"review","column":"in-review","entries":{"implement":"1/3","review":"0/10"}}
+{"time":"2026-11-22T17:20:05Z","type":"move","issue":39,"from":"build","event":"passed","to":"review","stage":"in-review","entries":{"implement":"1/3","review":"0/10"}}
 {"time":"2026-11-22T17:31:40Z","type":"action-end","issue":39,"state":"review","action":"reviews","result":"rejected","duration_s":612,"reviews":{"correctness":{"verdict":"approve","findings":0},"security":{"verdict":"reject","findings":2}}}
 ```
 

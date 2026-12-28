@@ -124,7 +124,7 @@ class StatusCommentTest {
     }
 
     @Test
-    void rendersTheColumnAndTheEntries() {
+    void rendersTheStageAndTheEntries() {
         String body = StatusComment.render(record, LIMIT, REVIEWS);
 
         assertThat(body).startsWith("**Factory status:** In review — state review\n");
@@ -390,8 +390,18 @@ class StatusCommentTest {
         IssueRecord read = StatusComment.findRecord(List.of(comment), WORKER).orElseThrow();
 
         assertThat(read.state()).isEqualTo("review");
-        assertThat(read.column()).isEqualTo("in-review");
+        assertThat(read.stage()).isEqualTo("in-review");
         assertThat(read.reviews()).containsEntry("correctness", Verdict.APPROVE);
         assertThat(StatusComment.hasBrokenRecord(List.of(comment), WORKER)).isFalse();
+    }
+
+    @Test
+    void readsTheStageOfARecordOfAnEarlierVersion() {
+        IssueRecord record = RecordStates.move(RecordStates.queued(12), "review");
+        String body = StatusComment.render(record, LIMIT, REVIEWS).replace("\"stage\":", "\"column\":");
+        IssueComment comment = new IssueComment(1, WORKER, body);
+
+        assertThat(body).contains("\"column\":\"in-review\"");
+        assertThat(StatusComment.findRecord(List.of(comment), WORKER)).contains(record);
     }
 }

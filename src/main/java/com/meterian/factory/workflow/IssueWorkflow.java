@@ -317,7 +317,7 @@ public final class IssueWorkflow {
                     + ": it has no state " + record.state() + ". Add the label factory:start-again.");
         }
         IssueRecord adopted = record.withDefinitionVersion(current.get().identifier())
-                .withMove(state.name(), state.actionType(), state.column())
+                .withMove(state.name(), state.actionType(), state.stage())
                 .withNewestNote("The worker continues the issue with the current definition " + currentText
                         + ", because the definition " + shortenVersionOf(record) + " of the issue does not load.");
         return runActionAndCatchFailures(issue, adopted, actionSetOf(adopted));

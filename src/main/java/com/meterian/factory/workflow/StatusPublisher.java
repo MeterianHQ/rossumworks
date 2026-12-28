@@ -12,8 +12,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Writes the record to the one status comment of the worker, sets the column label, and updates the board. The
- * column label and the board belong to the owner, so a factory that lost the issue writes only its status comment.
+ * Writes the record to the one status comment of the worker, sets the stage label, and updates the board. The
+ * stage label and the board belong to the owner, so a factory that lost the issue writes only its status comment.
  */
 public final class StatusPublisher {
 
@@ -43,13 +43,13 @@ public final class StatusPublisher {
         }
         IssueRecord published = writeStatusComment(issue.number(), after);
         if (!lostIssues.isLost(issue.number())) {
-            gitHub.setColumn(issue, published.column());
+            gitHub.setStage(issue, published.stage());
             board.recordIssue(issue, published);
         }
         return published;
     }
 
-    /** Writes only the status comment: the column label and the board stay as they are. */
+    /** Writes only the status comment: the stage label and the board stay as they are. */
     public IssueRecord publishToTheStatusComment(int issueNumber, IssueRecord before, IssueRecord after) {
         return after.equals(before) ? after : writeStatusComment(issueNumber, after);
     }

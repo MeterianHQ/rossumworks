@@ -42,7 +42,7 @@ class WorkerEventsTest {
         events.writeMove(39, "build", Optional.of("passed"), "review", "in-review", entries);
 
         assertThat(collected.lines()).containsExactly("{\"time\":\"2026-11-22T17:20:05Z\",\"type\":\"move\","
-                + "\"issue\":39,\"from\":\"build\",\"event\":\"passed\",\"to\":\"review\",\"column\":\"in-review\","
+                + "\"issue\":39,\"from\":\"build\",\"event\":\"passed\",\"to\":\"review\",\"stage\":\"in-review\","
                 + "\"entries\":{\"implement\":\"1/3\",\"review\":\"1/10\"}}");
     }
 

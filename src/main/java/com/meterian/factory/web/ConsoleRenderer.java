@@ -62,12 +62,17 @@ public final class ConsoleRenderer {
         JsonNode fields = line.fields();
         return switch (line.type()) {
             case WORKER -> NO_CLASS;
-            case MOVE -> " status-" + Html.escape(fields.path("column").asText());
+            case MOVE -> " status-" + Html.escape(readStage(fields));
             case ACTION_END -> PROBLEM_RESULTS.contains(fields.path("result").asText()) ? PROBLEM_CLASS : NO_CLASS;
             case PULL_REQUEST -> isMerged(fields) ? SUCCESS_CLASS : NO_CLASS;
             case BLOCKED -> PROBLEM_CLASS;
             case QUESTION, WAIT -> ATTENTION_CLASS;
         };
+    }
+
+    /** An earlier version of the worker wrote the stage as the field column. */
+    private static String readStage(JsonNode fields) {
+        return fields.has("stage") ? fields.path("stage").asText() : fields.path("column").asText();
     }
 
     private String renderText(ConsoleLine line) {

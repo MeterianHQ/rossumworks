@@ -55,8 +55,8 @@ public interface GitHubClient {
     /** Does nothing when the label is not on the issue. */
     void removeLabel(int issueNumber, String label);
 
-    /** Makes the label of the column the only column label on the issue. */
-    void setColumn(Issue issue, String column);
+    /** Makes the label of the stage the only stage label on the issue. */
+    void setStage(Issue issue, String stage);
 
     Optional<PullRequest> openPullRequest(String headBranch);
 

@@ -33,8 +33,8 @@ class DefinitionReportTest {
             }
 
             @Override
-            public List<String> findCurrentColumns() {
-                return BUILT_IN.workflow().columns();
+            public List<String> findCurrentStages() {
+                return BUILT_IN.workflow().workStages();
             }
         };
     }

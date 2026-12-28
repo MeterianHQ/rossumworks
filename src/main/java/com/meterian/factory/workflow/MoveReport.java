@@ -41,7 +41,7 @@ public final class MoveReport {
 
     private void writeLines(WorkflowDefinition workflow, String fromState, Optional<String> event,
             IssueRecord entered, String blockReason) {
-        events.writeMove(entered.issueNumber(), fromState, event, entered.state(), entered.column(),
+        events.writeMove(entered.issueNumber(), fromState, event, entered.state(), entered.stage(),
                 describeEntries(workflow, entered));
         String blockTarget = workflow.onAnyState().block();
         if (entered.state().equals(blockTarget) && !fromState.equals(blockTarget)) {

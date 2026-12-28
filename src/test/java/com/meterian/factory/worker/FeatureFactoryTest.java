@@ -303,7 +303,7 @@ class FeatureFactoryTest {
         assertThat(record.state()).isEqualTo("blocked");
         assertThat(record.action()).isEmpty();
         assertThat(record.newestNote()).contains(note);
-        assertThat(gitHub.columnOf(SUB_ISSUE)).contains("blocked");
+        assertThat(gitHub.stageOf(SUB_ISSUE)).contains("blocked");
     }
 
     private void assertThatTheIssueEndsWithoutABlock() {
@@ -315,7 +315,7 @@ class FeatureFactoryTest {
     private void assertThatTheIssueIsUntouched(int issueNumber) {
         assertThat(gitHub.commentsOf(issueNumber)).isEmpty();
         assertThat(gitHub.assigneesOf(issueNumber)).isEmpty();
-        assertThat(gitHub.columnLabelsOf(issueNumber)).isEmpty();
+        assertThat(gitHub.stageLabelsOf(issueNumber)).isEmpty();
     }
 
     /** Runs the change and one poll while the agent works on the sub-issue. Then the action ends. */
@@ -580,7 +580,7 @@ class FeatureFactoryTest {
         featureFactory.pollAndFinishTheWork();
 
         IssueRecord startedAgain = readRecord(SUB_ISSUE).orElseThrow();
-        assertThat(startedAgain.column()).isEqualTo("queued");
+        assertThat(startedAgain.stage()).isEqualTo("queued");
         assertThat(startedAgain.definitionVersion()).contains(run(githubRepository, "rev-parse", "main").trim());
         assertThat(startedAgain.feature()).contains(FEATURE);
     }
@@ -958,7 +958,7 @@ class FeatureFactoryTest {
         gitHub.addLabel(SUB_ISSUE, START_AGAIN_LABEL);
         featureFactory.pollAndFinishTheWork();
 
-        assertThat(readRecord(SUB_ISSUE).orElseThrow().column()).isEqualTo("queued");
+        assertThat(readRecord(SUB_ISSUE).orElseThrow().stage()).isEqualTo("queued");
         assertThat(gitHub.branchHeadReads()).isEqualTo(readsBeforeTheStart);
     }
 

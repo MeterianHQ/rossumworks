@@ -431,7 +431,7 @@ class GitHubRequestBudgetTest {
         waitUntil(() -> worker.issuesInWork().isEmpty());
 
         assertThat(rateLimitLines()).containsExactly(RATE_LIMIT_LINE);
-        assertThat(readRecord().orElseThrow().column()).isNotEqualTo("blocked");
+        assertThat(readRecord().orElseThrow().stage()).isNotEqualTo("blocked");
         assertThat(readRecord().orElseThrow().entriesOf("implement")).isEqualTo(1);
         int requestsInTheWait = server.receivedRequestCount();
         worker.pollOnce();
@@ -443,7 +443,7 @@ class GitHubRequestBudgetTest {
         waitUntil(() -> agent.waitingPhaseCount() == 1);
 
         assertThat(readRecord().orElseThrow().state()).isEqualTo("review");
-        assertThat(readRecord().orElseThrow().column()).isNotEqualTo("blocked");
+        assertThat(readRecord().orElseThrow().stage()).isNotEqualTo("blocked");
         assertThat(rateLimitLines()).containsExactly(RATE_LIMIT_LINE);
         assertThat(workerLog).noneMatch(line -> line.contains(TOKEN));
     }
@@ -540,7 +540,7 @@ class GitHubRequestBudgetTest {
         assertThat(server.receivedRequestCount()).isEqualTo(requestsInTheWait);
         assertThat(rateLimitLines()).containsExactly(RATE_LIMIT_LINE);
         assertThat(readRecord().orElseThrow().state()).isEqualTo("merge");
-        assertThat(readRecord().orElseThrow().column()).isNotEqualTo("blocked");
+        assertThat(readRecord().orElseThrow().stage()).isNotEqualTo("blocked");
 
         server.answerNormally();
         fakeGitHub.setCheckRunsOfEachCommit(passedCheckRun());

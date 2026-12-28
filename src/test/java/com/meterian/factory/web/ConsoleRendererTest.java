@@ -28,6 +28,12 @@ class ConsoleRendererTest {
     }
 
     @Test
+    void readsTheStageOfAMoveOfAnEarlierVersion() {
+        assertThat(render("move", "\"from\":\"build\",\"to\":\"review\",\"column\":\"in-review\""))
+                .contains("status-in-review");
+    }
+
+    @Test
     void tellsThatThereIsNoEvent() {
         assertThat(renderer.render()).isEqualTo("<p class=\"empty\">No events yet</p>");
     }
@@ -35,7 +41,7 @@ class ConsoleRendererTest {
     @Test
     void showsAMoveInTheColorOfItsColumn() {
         String html = render("move", "\"from\":\"build\",\"event\":\"passed\",\"to\":\"review\","
-                + "\"column\":\"in-review\",\"entries\":{}");
+                + "\"stage\":\"in-review\",\"entries\":{}");
 
         assertThat(html).isEqualTo("<ol class=\"console-lines\">"
                 + "<li class=\"console-line status-in-review\" data-key=\"1\">"
@@ -45,7 +51,7 @@ class ConsoleRendererTest {
 
     @Test
     void showsAMoveWithoutAnEvent() {
-        assertThat(render("move", "\"from\":\"build\",\"to\":\"blocked\",\"column\":\"blocked\""))
+        assertThat(render("move", "\"from\":\"build\",\"to\":\"blocked\",\"stage\":\"blocked\""))
                 .contains(">build → blocked</span>");
     }
 
@@ -119,7 +125,7 @@ class ConsoleRendererTest {
     void escapesTheTextFromOutside() {
         assertThat(render("question", "\"first_line\":\"<script>alert(1)</script>\""))
                 .contains("&lt;script&gt;").doesNotContain("<script>");
-        assertThat(render("move", "\"from\":\"a\",\"to\":\"b\",\"column\":\"x\\\"><b>\"")).doesNotContain("<b>");
+        assertThat(render("move", "\"from\":\"a\",\"to\":\"b\",\"stage\":\"x\\\"><b>\"")).doesNotContain("<b>");
     }
 
     @Test

@@ -39,7 +39,7 @@ public final class MainRecordReader {
             "MERGE", "merge",
             "DONE", "done");
     private static final String QUEUED_STATUS = "QUEUED";
-    private static final String QUEUED_COLUMN = "queued";
+    private static final String QUEUED_STAGE = "queued";
     private static final String IMPLEMENT_PHASE = "IMPLEMENT";
     private static final String PREPARE_PHASE = "PREPARE";
 
@@ -70,7 +70,7 @@ public final class MainRecordReader {
         ObjectNode record = ((ObjectNode) json).deepCopy();
         removeKeysOfMain(record);
         record.put("state", definition.name());
-        record.put("column", isQueued(json) ? QUEUED_COLUMN : definition.column());
+        record.put("stage", isQueued(json) ? QUEUED_STAGE : definition.stage());
         definition.actionType().ifPresent(type -> record.put("action", type.yamlName()));
         record.put("previousState", phaseState);
         record.put("actionStarted", false);

@@ -31,8 +31,8 @@ public final class FeatureDefinitionSource implements DefinitionSource {
     }
 
     @Override
-    public List<String> findCurrentColumns() {
-        return source.findCurrentColumns();
+    public List<String> findCurrentStages() {
+        return source.findCurrentStages();
     }
 
     @Override

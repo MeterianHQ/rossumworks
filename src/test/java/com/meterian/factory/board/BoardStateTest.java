@@ -23,7 +23,7 @@ class BoardStateTest {
         return new Issue(number, title, "body", Set.of("factory"));
     }
 
-    /** A record in the state of the built-in workflow; the start state keeps the column queued. */
+    /** A record in the state of the built-in workflow; the start state keeps the stage queued. */
     private static IssueRecord record(int number, String stateName) {
         IssueRecord queued = RecordStates.queued(number);
         return stateName.equals(queued.state()) ? queued : RecordStates.move(queued, stateName);
@@ -187,7 +187,7 @@ class BoardStateTest {
         IssueCard card = board.snapshot().cards().get(0);
         assertThat(card.labels()).contains("factory:approve");
         assertThat(card.title()).isEqualTo("Title");
-        assertThat(card.record().column()).isEqualTo("in-review");
+        assertThat(card.record().stage()).isEqualTo("in-review");
     }
 
     @Test
