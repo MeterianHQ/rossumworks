@@ -119,7 +119,7 @@ class IssueRecordTest {
 
         assertThat(started.state()).isEqualTo("begin");
         assertThat(started.action()).contains(ActionType.PREPARE);
-        assertThat(started.column()).isEqualTo("queued");
+        assertThat(started.stage()).isEqualTo("queued");
         assertThat(started.previousState()).contains("begin");
         assertThat(started.entries()).isEmpty();
         assertThat(started.pendingPrompt()).isEmpty();
@@ -138,12 +138,12 @@ class IssueRecordTest {
     }
 
     @Test
-    void withMoveSetsTheStateTheActionAndTheColumnAndForgetsTheStart() {
+    void withMoveSetsTheStateTheActionAndTheStageAndForgetsTheStart() {
         IssueRecord moved = queued.withActionStarted().withMove("blocked", Optional.empty(), "blocked");
 
         assertThat(moved.state()).isEqualTo("blocked");
         assertThat(moved.action()).isEmpty();
-        assertThat(moved.column()).isEqualTo("blocked");
+        assertThat(moved.stage()).isEqualTo("blocked");
         assertThat(moved.actionStarted()).isFalse();
         assertThat(moved.previousState()).isEqualTo(queued.previousState());
     }
@@ -163,7 +163,7 @@ class IssueRecordTest {
 
         String json = MAPPER.writeValueAsString(record);
 
-        assertThat(json).contains("\"action\":\"coding\"").contains("\"column\":\"in-progress\"");
+        assertThat(json).contains("\"action\":\"coding\"").contains("\"stage\":\"in-progress\"");
         assertThat(MAPPER.readValue(json, IssueRecord.class)).isEqualTo(record);
     }
 

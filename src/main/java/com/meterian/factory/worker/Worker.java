@@ -6,7 +6,7 @@ import com.meterian.factory.board.BoardUpdates;
 import com.meterian.factory.board.CollectionSwitch;
 import com.meterian.factory.board.FactorySwitch;
 import com.meterian.factory.configuration.FactoryConfiguration;
-import com.meterian.factory.definition.ColumnNames;
+import com.meterian.factory.definition.StageNames;
 import com.meterian.factory.definition.DefinitionSource;
 import com.meterian.factory.definition.DefinitionVersion;
 import com.meterian.factory.definition.StateDefinition;
@@ -435,7 +435,7 @@ public final class Worker {
     }
 
     private static boolean isQueued(IssueRecord record) {
-        return ColumnNames.QUEUED.equals(record.column());
+        return StageNames.QUEUED.equals(record.stage());
     }
 
     private void ensureLabelsOnce() {

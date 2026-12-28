@@ -308,8 +308,8 @@ class FolderDefinitionVersionsTest {
     }
 
     @Test
-    void showsTheColumnsOfTheBuiltInDefinitionWithoutAVersion() {
-        assertThat(createVersions().findCurrentColumns()).isEqualTo(builtIn.workflow().columns());
+    void showsTheStagesOfTheBuiltInDefinitionWithoutAVersion() {
+        assertThat(createVersions().findCurrentStages()).isEqualTo(builtIn.workflow().workStages());
     }
 
     @Test

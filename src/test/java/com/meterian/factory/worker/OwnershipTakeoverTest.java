@@ -73,7 +73,7 @@ class OwnershipTakeoverTest {
 
         assertThat(record.handOver()).contains(HandOver.CONTINUES_PUSHED_BRANCH);
         assertThat(record.pullRequestNumber()).contains(pullRequestNumber);
-        assertThat(record.column()).isEqualTo("queued");
+        assertThat(record.stage()).isEqualTo("queued");
         assertThat(record.state()).isEqualTo("prepare");
         assertThat(record.notes()).contains(TAKE_OVER_NOTE);
     }
@@ -92,7 +92,7 @@ class OwnershipTakeoverTest {
         IssueRecord record = takeOverFrom(RecordStates.move(RecordStates.queued(ISSUE_NUMBER), "blocked"));
 
         assertThat(record.state()).isEqualTo("blocked");
-        assertThat(record.column()).isEqualTo("blocked");
+        assertThat(record.stage()).isEqualTo("blocked");
         assertThat(record.previousState()).contains("prepare");
         assertThat(record.newestNote()).contains(TAKE_OVER_NOTE);
     }
@@ -105,7 +105,7 @@ class OwnershipTakeoverTest {
 
         assertThat(record.handOver()).contains(HandOver.CONTINUES_PUSHED_BRANCH);
         assertThat(record.state()).isEqualTo("waits-for-approval");
-        assertThat(record.column()).isEqualTo("waits-for-you");
+        assertThat(record.stage()).isEqualTo("waits-for-you");
     }
 
     @Test
@@ -122,7 +122,7 @@ class OwnershipTakeoverTest {
     void takeOverDropsAWaitForApprovalWithoutBranch() {
         IssueRecord record = takeOverFrom(RecordStates.move(RecordStates.queued(ISSUE_NUMBER), "waits-for-approval"));
 
-        assertThat(record.column()).isEqualTo("queued");
+        assertThat(record.stage()).isEqualTo("queued");
         assertThat(record.state()).isEqualTo("prepare");
     }
 
@@ -131,7 +131,7 @@ class OwnershipTakeoverTest {
         IssueRecord record = takeOverFrom(RecordStates.move(RecordStates.queued(ISSUE_NUMBER), "text-changed"));
 
         assertThat(record.state()).isEqualTo("text-changed");
-        assertThat(record.column()).isEqualTo("waits-for-you");
+        assertThat(record.stage()).isEqualTo("waits-for-you");
     }
 
     @Test
@@ -152,7 +152,7 @@ class OwnershipTakeoverTest {
 
         IssueRecord record = takeOverFrom(live);
 
-        assertThat(record.column()).isEqualTo("queued");
+        assertThat(record.stage()).isEqualTo("queued");
         assertThat(record.state()).isEqualTo("prepare");
         assertThat(record.live()).isEmpty();
         assertThat(record.notes()).contains(OPEN_QUESTION_NOTE);
@@ -233,7 +233,7 @@ class OwnershipTakeoverTest {
                 .replace("      on: { done: implement }\n",
                         "      on: { done: design-approval }\n"
                                 + "    design-approval:\n"
-                                + "      column: waits-for-you\n"
+                                + "      condition: waiting\n"
                                 + "      action: { type: approval }\n"
                                 + "      on: { approved: build }\n");
         return DefinitionLoader.load(path -> path.equals("factory.yaml") ? Optional.of(mainFile)

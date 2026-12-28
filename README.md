@@ -119,10 +119,13 @@ The factory is now ready to work. When the worker starts, it writes the address 
 `The web page is at http://127.0.0.1:8090/`. Open this address in your browser. If you gave a password to
 `create`, the board asks for it once on each device.
 
-The board shows the columns of the workflow: Queued, In progress, In review, Waits for you, Blocked, and
-Done. Each issue of the factory is a card that moves from column to column. The column
-"Waits for you" holds the issues that need you, for example to approve a merge. The buttons on a card let you
-approve the merge, block the issue, or talk to its agent. Only the subscription has the live mode, so with an
+The board shows the columns of the workflow: Queued, In progress, In review, and Done. Each issue of the factory
+is a card that moves from column to column. A card whose work stopped stays in its column, and a badge tells why:
+"Waits for you", "Live", or "Blocked". The badge "Waits for you" shows on the issues that need you, for example to
+approve a merge. In `.factory/factory.yaml`, the `stage` of a state gives the column, and the `condition` of a state
+gives the badge. See [Factory definition](docs/factory-definition.md#9-the-stages-the-conditions-and-the-labels).
+
+The buttons on a card let you approve the merge, block the issue, or talk to its agent. Only the subscription has the live mode, so with an
 API key you cannot talk to the agent.
 
 To give the factory an issue, assign the issue to the GitHub account of the token, and add the label

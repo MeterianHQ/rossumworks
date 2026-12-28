@@ -198,7 +198,7 @@ An issue is started when it has a status comment. To move it into a feature, out
 do these steps:
 
 1. Add the label `factory:block`.
-2. Wait until the card is in Blocked.
+2. Wait until the card has the badge "Blocked".
 3. Delete the branch `factory/issue-<n>` on GitHub, when it exists. Here, `<n>` is the number of the issue.
 4. Change the parent of the issue on GitHub.
 5. Add the label `factory:start-again`. It discards the earlier work.
@@ -224,7 +224,7 @@ The button Continue gives the same block. The label `factory:enter` opens no con
 When no version of `.factory` loads, the worker cannot write this note. If the newest note of the issue is not this
 note, the label `factory:enter` stays until a version loads.
 While the branch `factory/issue-<n>` exists on GitHub, the worker also refuses Start again. It removes the label
-`factory:start-again`, and the issue stays in Blocked with this note. Delete the branch, and then add the label again.
+`factory:start-again`, and the issue stays blocked with this note. Delete the branch, and then add the label again.
 
 An issue in a state with the action `finish`, or with a merged pull request,
 gets no block.

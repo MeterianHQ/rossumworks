@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.meterian.factory.state.ActionType;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +17,8 @@ import org.junit.jupiter.api.Test;
 class DefinitionLoaderTest {
 
     private static final String DEFAULT_YAML = readDefaultFile("factory.yaml");
+    /** The default workflow of the last release with version 1. */
+    private static final String VERSION_1_YAML = readVersion1File();
     private static final List<String> PROMPT_FILES = List.of("implement", "fix", "continue", "resume",
             "review-correctness", "review-security", "review-architecture", "review-quality", "risk", "retrospective");
 
@@ -41,7 +47,7 @@ class DefinitionLoaderTest {
                 .isEqualTo(Optional.of(new LimitDefinition(3, new Target.ToState("blocked"))));
         assertThat(workflow.state("text-changed").on().get("approved")).isEqualTo(new Target.ToPrevious());
         assertThat(workflow.state("merge").action().orElseThrow().mergeMode()).isEqualTo(MergeMode.RISK);
-        assertThat(workflow.columns()).containsExactly("in-progress", "in-review", "waits-for-you", "blocked", "done");
+        assertThat(workflow.workStages()).containsExactly("in-progress", "in-review", "done");
     }
 
     @Test
@@ -85,42 +91,121 @@ class DefinitionLoaderTest {
     }
 
     @Test
-    void refusesAStateWithoutColumn() {
-        assertRefused(DEFAULT_YAML.replace("    build:\n      column: in-progress\n", "    build:\n"),
+    void refusesAStateWithoutStage() {
+        assertRefused(DEFAULT_YAML.replace("    build:\n      stage: in-progress\n", "    build:\n"),
+                "factory.yaml: the state build has no stage and no condition");
+    }
+
+    @Test
+    void aVersion1FileGivesTheSameWorkflowAsTheDefault() throws Exception {
+        WorkflowDefinition version1 = DefinitionLoader.load(filesWith(VERSION_1_YAML)).workflow();
+
+        assertThat(version1).isEqualTo(DefinitionLoader.load(filesWith(DEFAULT_YAML)).workflow());
+    }
+
+    @Test
+    void aVersion1FileKeepsItsOwnColumnNames() throws Exception {
+        String yaml = VERSION_1_YAML.replace("column: waits-for-you", "column: needs-me");
+
+        StateDefinition live = DefinitionLoader.load(filesWith(yaml)).workflow().state("live");
+
+        assertThat(live.stage()).isEqualTo("needs-me");
+        assertThat(live.condition()).isEqualTo(Condition.LIVE);
+    }
+
+    @Test
+    void eachVersionRefusesTheKeysOfTheOtherVersion() {
+        assertRefused(DEFAULT_YAML.replace("version: 2", "version: 1"),
+                "factory.yaml: the state prepare has the unknown key stage");
+        assertRefused(VERSION_1_YAML.replace("version: 1", "version: 2"),
+                "factory.yaml: the state prepare has the unknown key column");
+    }
+
+    @Test
+    void refusesAVersion1StateWithoutColumn() {
+        assertRefused(VERSION_1_YAML.replace("    build:\n      column: in-progress\n", "    build:\n"),
                 "factory.yaml: the state build has no column");
     }
 
     @Test
-    void refusesTheColumnQueued() {
-        assertRefused(DEFAULT_YAML.replace("    build:\n      column: in-progress\n", "    build:\n      column: queued\n"),
-                "factory.yaml: the state build has the column queued, which the factory keeps for new issues");
+    void refusesAnUnknownVersion() {
+        assertRefused(DEFAULT_YAML.replace("version: 2", "version: 3"), "factory.yaml: version 3 is not supported");
     }
 
     @Test
-    void refusesAColumnThatIsNotAName() {
-        assertRefused(DEFAULT_YAML.replace("    review:\n      column: in-review\n", "    review:\n      column: In Review\n"),
-                "factory.yaml: the state review has the column In Review;"
-                        + " a column has only small letters, digits, and hyphens");
-    }
+    void readsTheConditions() throws Exception {
+        WorkflowDefinition workflow = DefinitionLoader.load(filesWith(DEFAULT_YAML)).workflow();
 
-    /** GitHub allows 50 characters in a label, and the label is factory:is: and the column. */
-    @Test
-    void refusesAColumnLongerThanTheLabelAllows() {
-        String column = "a".repeat(40);
-        assertRefused(DEFAULT_YAML.replace("    review:\n      column: in-review\n",
-                        "    review:\n      column: " + column + "\n"),
-                "factory.yaml: the state review has the column " + column
-                        + "; a column has 39 characters or less, because a GitHub label has 50 characters or less");
+        assertThat(workflow.state("build").condition()).isEqualTo(Condition.WORKING);
+        assertThat(workflow.state("text-changed").condition()).isEqualTo(Condition.WAITING);
+        assertThat(workflow.state("live").condition()).isEqualTo(Condition.LIVE);
+        assertThat(workflow.state("blocked").condition()).isEqualTo(Condition.BLOCKED);
     }
 
     @Test
-    void acceptsAColumnOf39Characters() throws DefinitionException {
-        String column = "a".repeat(39);
+    void aVersion1FileWithOnlyNewKeyNamesNeedsTheConditions() {
+        String onlyNewKeyNames = VERSION_1_YAML.replace("version: 1", "version: 2").replace("column:", "stage:");
+
+        assertRefused(onlyNewKeyNames,
+                "factory.yaml: the state waits-for-approval needs the condition waiting");
+    }
+
+    @Test
+    void refusesAStateWithAStageAndACondition() {
+        assertRefused(DEFAULT_YAML.replace("      condition: live\n", "      condition: live\n      stage: talks\n"),
+                "factory.yaml: the state live has a stage and a condition; a state has only one of them");
+    }
+
+    @Test
+    void refusesAnUnknownCondition() {
+        String expected = "factory.yaml: the state live has the unknown condition %s;"
+                + " a condition is waiting, live, or blocked";
+        assertRefused(DEFAULT_YAML.replace("condition: live", "condition: talks"), expected.formatted("talks"));
+        assertRefused(DEFAULT_YAML.replace("condition: live", "condition: working"), expected.formatted("working"));
+    }
+
+    @Test
+    void refusesAConditionThatDoesNotFitTheAction() {
+        assertRefused(DEFAULT_YAML.replace("condition: live", "condition: waiting"),
+                "factory.yaml: the state live needs the condition live");
+        assertRefused(DEFAULT_YAML.replace("condition: blocked", "stage: blocked"),
+                "factory.yaml: the state blocked needs the condition blocked");
+        assertRefused(DEFAULT_YAML.replace("    build:\n      stage: in-progress\n",
+                        "    build:\n      condition: waiting\n"),
+                "factory.yaml: the state build has an action that works, so it needs a stage and no condition");
+    }
+
+    @Test
+    void refusesTheStageQueued() {
+        assertRefused(DEFAULT_YAML.replace("    build:\n      stage: in-progress\n", "    build:\n      stage: queued\n"),
+                "factory.yaml: the state build has the stage queued, which the factory keeps for new issues");
+    }
+
+    @Test
+    void refusesAStageThatIsNotAName() {
+        assertRefused(DEFAULT_YAML.replace("    review:\n      stage: in-review\n", "    review:\n      stage: In Review\n"),
+                "factory.yaml: the state review has the stage In Review;"
+                        + " a stage has only small letters, digits, and hyphens");
+    }
+
+    /** GitHub allows 50 characters in a label, and the label is factory:is: and the stage. */
+    @Test
+    void refusesAStageLongerThanTheLabelAllows() {
+        String stage = "a".repeat(40);
+        assertRefused(DEFAULT_YAML.replace("    review:\n      stage: in-review\n",
+                        "    review:\n      stage: " + stage + "\n"),
+                "factory.yaml: the state review has the stage " + stage
+                        + "; a stage has 39 characters or less, because a GitHub label has 50 characters or less");
+    }
+
+    @Test
+    void acceptsAStageOf39Characters() throws DefinitionException {
+        String stage = "a".repeat(39);
         FactoryDefinition definition = DefinitionLoader.load(filesWith(DEFAULT_YAML.replace(
-                "    review:\n      column: in-review\n",
-                "    review:\n      column: " + column + "\n")));
+                "    review:\n      stage: in-review\n",
+                "    review:\n      stage: " + stage + "\n")));
 
-        assertThat(definition.workflow().state("review").column()).isEqualTo(column);
+        assertThat(definition.workflow().state("review").stage()).isEqualTo(stage);
     }
 
     @Test
@@ -138,7 +223,7 @@ class DefinitionLoaderTest {
     @Test
     void refusesAMergeGateWithoutBuild() {
         String withoutBuild = DEFAULT_YAML
-                .replace("    build:\n      column: in-progress\n" + BUILD_ACTION
+                .replace("    build:\n      stage: in-progress\n" + BUILD_ACTION
                         + "      on: { passed: review, failed: implement }\n", "")
                 .replace("changed: build", "changed: review")
                 .replace("needs-new-reviews: build", "needs-new-reviews: review");
@@ -172,20 +257,20 @@ class DefinitionLoaderTest {
     @Test
     void refusesARetrospectiveWithoutBuild() {
         String withoutBuild = """
-                version: 1
+                version: 2
                 workflow:
                   start: prepare
                   on-any-state: { block: blocked, enter: live, issue-text-changed: text-changed }
                   states:
-                    prepare: { column: doing, action: { type: prepare }, on: { done: retrospective } }
+                    prepare: { stage: doing, action: { type: prepare }, on: { done: retrospective } }
                     retrospective:
-                      column: doing
+                      stage: doing
                       action: { type: retrospective, prompts: { retrospective: prompts/retrospective.md } }
                       on: { done: done }
-                    text-changed: { column: waits, action: { type: approval }, on: { approved: previous } }
-                    live: { column: waits, action: { type: conversation }, on: { continue: previous, changed: done } }
-                    blocked: { column: blocked, on: { continue: previous } }
-                    done: { column: done, action: { type: finish } }
+                    text-changed: { condition: waiting, action: { type: approval }, on: { approved: previous } }
+                    live: { condition: live, action: { type: conversation }, on: { continue: previous, changed: done } }
+                    blocked: { condition: blocked, on: { continue: previous } }
+                    done: { stage: done, action: { type: finish } }
                 build: { command: make }
                 claude: { allowed-tools: [Read] }
                 merge: { target-branch: main }
@@ -198,14 +283,14 @@ class DefinitionLoaderTest {
     /** The default workflow with a retrospective between the risk check and the merge. */
     private static String withRetrospective(String prompts) {
         return DEFAULT_YAML.replace("on: { assessed: merge }", "on: { assessed: retrospective }")
-                .replace("    merge:\n      column: in-review\n", "    retrospective:\n      column: in-review\n"
+                .replace("    merge:\n      stage: in-review\n", "    retrospective:\n      stage: in-review\n"
                         + "      action: { type: retrospective, prompts: " + prompts + " }\n"
-                        + "      on: { done: merge }\n    merge:\n      column: in-review\n");
+                        + "      on: { done: merge }\n    merge:\n      stage: in-review\n");
     }
 
     @Test
     void refusesTwoStatesWithTheSameAction() {
-        String secondBuild = "    build-again:\n      column: in-progress\n" + BUILD_ACTION + "      " + BUILD_EVENTS + "\n";
+        String secondBuild = "    build-again:\n      stage: in-progress\n" + BUILD_ACTION + "      " + BUILD_EVENTS + "\n";
         assertRefused(DEFAULT_YAML.replace("    review:\n", secondBuild + "    review:\n"),
                 "factory.yaml: the states build and build-again both have the action build;"
                         + " an action other than approval is in one state at most");
@@ -213,7 +298,7 @@ class DefinitionLoaderTest {
 
     @Test
     void acceptsTwoApprovalStates() throws Exception {
-        String secondApproval = "    second-approval:\n      column: waits-for-you\n"
+        String secondApproval = "    second-approval:\n      condition: waiting\n"
                 + "      action: { type: approval }\n      on: { approved: merge }\n";
 
         FactoryDefinition definition = DefinitionLoader.load(
@@ -319,7 +404,7 @@ class DefinitionLoaderTest {
 
     @Test
     void refusesTheStateNamePrevious() {
-        assertRefused(DEFAULT_YAML.replace("    blocked:\n", "    previous:\n      column: blocked\n"
+        assertRefused(DEFAULT_YAML.replace("    blocked:\n", "    previous:\n      condition: waiting\n"
                         + "      on: { continue: blocked }\n    blocked:\n"),
                 "factory.yaml: the state name previous is reserved");
     }
@@ -405,7 +490,7 @@ class DefinitionLoaderTest {
 
     @Test
     void requiresResumeForContinueFromAStateWithoutActionThatIsNotTheBlockTarget() {
-        String pausedState = "    paused:\n      column: blocked\n      on: { continue: implement }\n";
+        String pausedState = "    paused:\n      condition: waiting\n      on: { continue: implement }\n";
         assertRefused(DEFAULT_YAML.replace("    blocked:\n", pausedState + "    blocked:\n"),
                 "factory.yaml: the state implement needs the prompt resume,"
                         + " because the state paused goes to it with the event continue");
@@ -479,6 +564,15 @@ class DefinitionLoaderTest {
         assertRefused(withRequiredChecks("[build, \" \"]"), "factory.yaml: key merge.required-checks has an empty name");
         assertRefused(withRequiredChecks("[build, build]"),
                 "factory.yaml: key merge.required-checks has the name build two times");
+    }
+
+    private static String readVersion1File() {
+        try (InputStream file = DefinitionLoaderTest.class.getResourceAsStream(
+                "/definition-version-1/factory.yaml")) {
+            return new String(file.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
     }
 
     private static void assertRefused(String yaml, String expectedMessage) {

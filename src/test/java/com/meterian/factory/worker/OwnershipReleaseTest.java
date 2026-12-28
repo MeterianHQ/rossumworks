@@ -58,14 +58,14 @@ class OwnershipReleaseTest {
     }
 
     @Test
-    void releaseDoesNotChangeTheColumnLabel() {
+    void releaseDoesNotChangeTheStageLabel() {
         gitHub.createComment(ISSUE_NUMBER, StatusComment.render(RecordStates.queued(ISSUE_NUMBER), Map.of(), List.of()));
-        gitHub.setColumn(issue, "in-review");
-        Set<String> columnLabelsOfTheNewOwner = gitHub.columnLabelsOf(ISSUE_NUMBER);
+        gitHub.setStage(issue, "in-review");
+        Set<String> stageLabelsOfTheNewOwner = gitHub.stageLabelsOf(ISSUE_NUMBER);
 
         release.release(ISSUE_NUMBER);
 
-        assertThat(gitHub.columnLabelsOf(ISSUE_NUMBER)).isEqualTo(columnLabelsOfTheNewOwner);
+        assertThat(gitHub.stageLabelsOf(ISSUE_NUMBER)).isEqualTo(stageLabelsOfTheNewOwner);
         assertThat(findOwnRecord().orElseThrow().handOver()).contains(HandOver.RELEASED);
     }
 

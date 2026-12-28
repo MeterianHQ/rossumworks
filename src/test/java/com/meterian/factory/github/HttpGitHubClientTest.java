@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.meterian.factory.configuration.RepositoryName;
-import com.meterian.factory.state.ColumnLabels;
+import com.meterian.factory.state.StageLabels;
 import com.meterian.factory.testing.MutableClock;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -247,10 +247,10 @@ class HttpGitHubClientTest {
     }
 
     @Test
-    void setsTheColumnAsALabel() {
+    void setsTheStageAsALabel() {
         answerIssueWithLabels();
 
-        client.setColumn(issueWithLabels("factory:is:queued", "bug"), "in-review");
+        client.setStage(issueWithLabels("factory:is:queued", "bug"), "in-review");
 
         assertThat(reads()).isEmpty();
         assertThat(changes()).containsExactly("DELETE /repos/o/r/issues/4/labels/factory%3Ais%3Aqueued",
@@ -259,10 +259,10 @@ class HttpGitHubClientTest {
     }
 
     @Test
-    void keepsOnlyOneColumnLabel() {
+    void keepsOnlyOneStageLabel() {
         answerIssueWithLabels();
 
-        client.setColumn(issueWithLabels("factory:is:queued", "factory:is:blocked", "factory:is:done"),
+        client.setStage(issueWithLabels("factory:is:queued", "factory:is:blocked", "factory:is:done"),
                 "done");
 
         assertThat(changes()).containsExactlyInAnyOrder("DELETE /repos/o/r/issues/4/labels/factory%3Ais%3Aqueued",
@@ -270,22 +270,22 @@ class HttpGitHubClientTest {
     }
 
     @Test
-    void addsNothingWhenTheColumnIsAlreadySet() {
+    void addsNothingWhenTheStageIsAlreadySet() {
         answerIssueWithLabels();
 
-        client.setColumn(issueWithLabels("factory:is:in-review", "bug"), "in-review");
+        client.setStage(issueWithLabels("factory:is:in-review", "bug"), "in-review");
 
         assertThat(changes()).isEmpty();
     }
 
     @Test
-    void remembersTheColumnLabelThatItSetWhenTheCallerHasOlderLabels() {
+    void remembersTheStageLabelThatItSetWhenTheCallerHasOlderLabels() {
         answerIssueWithLabels();
         Issue readBeforeTheAction = issueWithLabels("factory:is:in-progress");
-        client.setColumn(readBeforeTheAction, "waits-for-you");
+        client.setStage(readBeforeTheAction, "waits-for-you");
         requests.clear();
 
-        client.setColumn(readBeforeTheAction, "in-progress");
+        client.setStage(readBeforeTheAction, "in-progress");
 
         assertThat(reads()).isEmpty();
         assertThat(changes()).containsExactly(
@@ -295,10 +295,10 @@ class HttpGitHubClientTest {
     }
 
     @Test
-    void setsTheLabelOfTheColumnAndRemovesTheOldStatusLabel() {
+    void setsTheLabelOfTheStageAndRemovesTheOldStatusLabel() {
         answerIssueWithLabels();
 
-        client.setColumn(issueWithLabels("factory:status:queued", "bug"), "in-review");
+        client.setStage(issueWithLabels("factory:status:queued", "bug"), "in-review");
 
         assertThat(changes()).containsExactlyInAnyOrder("DELETE /repos/o/r/issues/4/labels/factory%3Astatus%3Aqueued",
                 "POST /repos/o/r/issues/4/labels");
@@ -306,30 +306,30 @@ class HttpGitHubClientTest {
     }
 
     @Test
-    void createsTheLabelOfANewColumnOnce() {
+    void createsTheLabelOfANewStageOnce() {
         answerIssueWithLabels();
 
-        client.setColumn(issueWithLabels(), "needs-me");
-        client.setColumn(issueWithLabels("factory:is:needs-me"), "needs-me");
-        client.setColumn(issueWithLabels("factory:is:needs-me"), "done");
+        client.setStage(issueWithLabels(), "needs-me");
+        client.setStage(issueWithLabels("factory:is:needs-me"), "needs-me");
+        client.setStage(issueWithLabels("factory:is:needs-me"), "done");
 
         List<RecordedRequest> creations = requests.stream()
                 .filter(request -> "POST".equals(request.method()) && request.target().equals("/repos/o/r/labels"))
                 .toList();
         assertThat(creations).hasSize(2);
         assertThat(creations.get(0).body()).contains("\"name\":\"factory:is:needs-me\"")
-                .contains("\"color\":\"" + ColumnLabels.colorOf("needs-me") + "\"");
+                .contains("\"color\":\"" + StageLabels.colorOf("needs-me") + "\"");
         assertThat(creations.get(1).body()).contains("\"name\":\"factory:is:done\"");
     }
 
     @Test
-    void writesTheDisplayNameOfAFreeColumn() {
+    void writesTheDisplayNameOfAFreeStage() {
         answerIssueWithLabels();
 
-        client.setColumn(issueWithLabels(), "needs-me");
+        client.setStage(issueWithLabels(), "needs-me");
 
         assertThat(requests.get(0).body())
-                .contains("\"description\":\"Factory column: Needs me. The factory sets this label.\"");
+                .contains("\"description\":\"Factory stage: Needs me. The factory sets this label.\"");
     }
 
     @Test

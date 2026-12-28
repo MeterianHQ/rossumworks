@@ -136,3 +136,8 @@ to an older version while such an issue is in work.
 Before the upgrade, look at the issues with the label `factory`. Assign them to the GitHub account of the token.
 
 The labels are always orders. See "Who can add a label" in [Issues and labels](issues-and-labels.md).
+
+The release 0.11.0 writes the status comment with the field `stage` in place of `column`. A factory of the
+release 0.10.0 or earlier cannot read this comment, and it cannot load a definition with `version: 2`. Thus, upgrade all
+the factories of the repository before one factory takes an issue of another factory. The new release reads the
+status comments and the definitions of the earlier releases.

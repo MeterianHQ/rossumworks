@@ -13,7 +13,7 @@ import com.meterian.factory.github.IssueComment;
 import com.meterian.factory.github.IssueKind;
 import com.meterian.factory.github.MergeOutcome;
 import com.meterian.factory.github.PullRequest;
-import com.meterian.factory.state.ColumnLabels;
+import com.meterian.factory.state.StageLabels;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -211,18 +211,18 @@ public final class FakeGitHubClient implements GitHubClient {
         return id;
     }
 
-    /** The column of the one column label of the issue. Empty when the issue has no column label or several. */
-    public synchronized Optional<String> columnOf(int issueNumber) {
-        Set<String> columnLabels = columnLabelsOf(issueNumber);
-        if (columnLabels.size() != 1) {
+    /** The stage of the one stage label of the issue. Empty when the issue has no stage label or several. */
+    public synchronized Optional<String> stageOf(int issueNumber) {
+        Set<String> stageLabels = stageLabelsOf(issueNumber);
+        if (stageLabels.size() != 1) {
             return Optional.empty();
         }
-        String label = columnLabels.iterator().next();
-        return Optional.of(label.substring(ColumnLabels.labelName("").length()));
+        String label = stageLabels.iterator().next();
+        return Optional.of(label.substring(StageLabels.labelName("").length()));
     }
 
-    public synchronized Set<String> columnLabelsOf(int issueNumber) {
-        return labels.get(issueNumber).stream().filter(ColumnLabels::isColumnLabel)
+    public synchronized Set<String> stageLabelsOf(int issueNumber) {
+        return labels.get(issueNumber).stream().filter(StageLabels::isStageLabel)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
@@ -567,11 +567,11 @@ public final class FakeGitHubClient implements GitHubClient {
     }
 
     @Override
-    public synchronized void setColumn(Issue issue, String column) {
-        String wantedLabel = ColumnLabels.labelName(column);
-        labels.get(issue.number()).removeIf(label -> ColumnLabels.isColumnLabel(label) && !label.equals(wantedLabel));
+    public synchronized void setStage(Issue issue, String stage) {
+        String wantedLabel = StageLabels.labelName(stage);
+        labels.get(issue.number()).removeIf(label -> StageLabels.isStageLabel(label) && !label.equals(wantedLabel));
         if (!createdLabels.contains(wantedLabel)) {
-            ensureLabel(wantedLabel, ColumnLabels.colorOf(column), ColumnLabels.describe(column));
+            ensureLabel(wantedLabel, StageLabels.colorOf(stage), StageLabels.describe(stage));
         }
         addLabel(issue.number(), wantedLabel);
     }

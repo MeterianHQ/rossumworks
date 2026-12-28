@@ -27,35 +27,35 @@ class MoveRunnerTest {
 
     /** A small workflow with other names than the default, and with each action type. */
     private static final String WORKFLOW = """
-            version: 1
+            version: 2
             workflow:
               start: begin
               on-any-state: { block: stuck, enter: talk, issue-text-changed: text }
               states:
-                begin: { column: doing, action: { type: prepare }, on: { done: code } }
+                begin: { stage: doing, action: { type: prepare }, on: { done: code } }
                 code:
-                  column: doing
+                  stage: doing
                   action:
                     type: coding
                     prompts: { implement: p/i.md, fix: p/f.md, continue: p/c.md, resume: p/r.md }
                   limit: { entries: 2, then: stuck }
                   on: { changed: check, no-change: stuck, question: talk, conflict-left: code, failed: stuck }
-                check: { column: doing, action: { type: build }, on: { passed: judge, failed: code } }
+                check: { stage: doing, action: { type: build }, on: { passed: judge, failed: code } }
                 judge:
-                  column: review
+                  stage: review
                   action: { type: reviews, prompts: { correctness: p/rc.md } }
                   on: { approved: weigh, rejected: code }
-                weigh: { column: review, action: { type: risk, prompts: { risk: p/k.md } }, on: { assessed: ship } }
+                weigh: { stage: review, action: { type: risk, prompts: { risk: p/k.md } }, on: { assessed: ship } }
                 ship:
-                  column: review
+                  stage: review
                   action: { type: merge-gate, mode: auto-merge }
                   on: { merged: done, needs-approval: sign, needs-new-reviews: code, conflict: code,
                         factory-changed: sign }
-                sign: { column: needs-me, action: { type: approval }, on: { approved: ship } }
-                text: { column: needs-me, action: { type: approval }, on: { approved: previous } }
-                talk: { column: needs-me, action: { type: conversation }, on: { continue: previous, changed: check } }
-                stuck: { column: stuck, on: { continue: previous } }
-                done: { column: done, action: { type: finish } }
+                sign: { condition: waiting, action: { type: approval }, on: { approved: ship } }
+                text: { condition: waiting, action: { type: approval }, on: { approved: previous } }
+                talk: { condition: live, action: { type: conversation }, on: { continue: previous, changed: check } }
+                stuck: { condition: blocked, on: { continue: previous } }
+                done: { stage: done, action: { type: finish } }
             build: { command: "true" }
             claude: { allowed-tools: [Read] }
             merge: { target-branch: main }
@@ -86,7 +86,7 @@ class MoveRunnerTest {
     /** A record in the state, as the engine leaves it after a move with the previous state. */
     private IssueRecord recordIn(String stateName, String previousState) {
         StateDefinition state = definition.workflow().state(stateName);
-        return IssueRecord.queued(7, "begin").withMove(stateName, state.actionType(), state.column())
+        return IssueRecord.queued(7, "begin").withMove(stateName, state.actionType(), state.stage())
                 .withPreviousState(previousState);
     }
 
@@ -105,12 +105,12 @@ class MoveRunnerTest {
     }
 
     @Test
-    void movesToTheNamedStateAndSetsItsColumn() {
+    void movesToTheNamedStateAndSetsItsStage() {
         IssueRecord moved = move(recordIn("check", "check").withActionStarted(), "passed");
 
         assertThat(moved.state()).isEqualTo("judge");
         assertThat(moved.action()).contains(ActionType.REVIEWS);
-        assertThat(moved.column()).isEqualTo("review");
+        assertThat(moved.stage()).isEqualTo("review");
         assertThat(moved.actionStarted()).isFalse();
     }
 
@@ -135,7 +135,7 @@ class MoveRunnerTest {
             assertThat(line.path("from").asText()).isEqualTo("check");
             assertThat(line.path("event").asText()).isEqualTo("passed");
             assertThat(line.path("to").asText()).isEqualTo("judge");
-            assertThat(line.path("column").asText()).isEqualTo("review");
+            assertThat(line.path("stage").asText()).isEqualTo("review");
             assertThat(line.path("entries").path("code").asText()).isEqualTo("1/2");
         });
     }

@@ -412,8 +412,27 @@ button {
     box-shadow: 0 0 0 1px rgba(210, 153, 34, 0.45);
 }
 
+.stop-waiting {
+    --stop-color: var(--yellow);
+}
+
+.stop-live {
+    --stop-color: var(--blue);
+}
+
+.stop-blocked {
+    --stop-color: var(--red);
+}
+
+.card.stopped,
+.card.stopped:hover {
+    border-left-color: var(--stop-color);
+    box-shadow: 0 0 0 1px var(--stop-color);
+}
+
 /* A card with a sent request waits for the worker: all of it is gray, except the sent text. */
-.card.pending {
+.card.pending,
+.card.pending:hover {
     border-left-color: var(--grey);
     box-shadow: none;
 }
@@ -428,7 +447,23 @@ button {
 }
 
 .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.3rem;
     margin-bottom: 0.3rem;
+}
+
+.badge {
+    padding: 0.05rem 0.5rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--background);
+    border-radius: 999px;
+    background: var(--stop-color);
 }
 
 .phase {
@@ -1016,7 +1051,7 @@ button {
     overflow-wrap: anywhere;
 }
 
-/* On a phone, the columns go one under the other, and "Waits for you" is at the top. */
+/* On a phone, the columns go one under the other. */
 @media (max-width: 800px) {
     #board {
         height: auto;
@@ -1038,10 +1073,6 @@ button {
     .controls button {
         min-width: 44px;
         min-height: 44px;
-    }
-
-    .status-waits-for-you {
-        order: -1;
     }
 
     .columns {

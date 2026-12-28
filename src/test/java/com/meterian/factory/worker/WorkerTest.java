@@ -299,7 +299,7 @@ class WorkerTest {
 
         IssueCard card = findCard(board, 1).orElseThrow();
         assertThat(card.title()).isEqualTo("Change the greeting 1");
-        assertThat(card.record().column()).isEqualTo("queued");
+        assertThat(card.record().stage()).isEqualTo("queued");
         assertThat(board.snapshot().lastCheckAt()).contains(clock.instant());
     }
 
@@ -392,10 +392,10 @@ class WorkerTest {
         IssueRecord blocked = readRecord(ISSUE).orElseThrow();
         assertThat(blocked.state()).isEqualTo("implement");
         assertThat(blocked.action()).isEmpty();
-        assertThat(blocked.column()).isEqualTo("blocked");
+        assertThat(blocked.stage()).isEqualTo("blocked");
         assertThat(blocked.notes()).anySatisfy(note -> assertThat(note)
                 .startsWith("The definition " + broken.substring(0, 7) + " of the issue does not load: "));
-        assertThat(readRecord(OTHER_ISSUE).orElseThrow().column()).isNotEqualTo("queued");
+        assertThat(readRecord(OTHER_ISSUE).orElseThrow().stage()).isNotEqualTo("queued");
         assertThat(worker.issuesInWork()).isEmpty();
     }
 
@@ -420,7 +420,7 @@ class WorkerTest {
         waitForTheLoops();
 
         IssueRecord onGitHub = readRecord(ISSUE).orElseThrow();
-        assertThat(onGitHub.column()).isEqualTo("waits-for-you");
+        assertThat(onGitHub.stage()).isEqualTo("waits-for-you");
         assertThat(findCard(board, ISSUE).orElseThrow().record()).isEqualTo(onGitHub);
     }
 
@@ -444,9 +444,9 @@ class WorkerTest {
         worker.pollOnce();
         worker.pollOnce();
 
-        assertThat(gitHub.columnOf(ISSUE)).contains("queued");
+        assertThat(gitHub.stageOf(ISSUE)).contains("queued");
         assertThat(statusComments(ISSUE)).hasSize(1);
-        assertThat(readRecord(ISSUE).orElseThrow().column()).isEqualTo("queued");
+        assertThat(readRecord(ISSUE).orElseThrow().stage()).isEqualTo("queued");
         assertThat(readRecord(ISSUE).orElseThrow().issueTextHash())
                 .contains(IssueText.computeHash(gitHub.issue(ISSUE)));
     }
@@ -459,8 +459,8 @@ class WorkerTest {
         worker.pollOnce();
         worker.pollOnce();
 
-        assertThat(readRecord(8).orElseThrow().column()).isEqualTo("queued");
-        assertThat(gitHub.columnOf(8)).contains("queued");
+        assertThat(readRecord(8).orElseThrow().stage()).isEqualTo("queued");
+        assertThat(gitHub.stageOf(8)).contains("queued");
         assertThat(gitHub.commentsOf(8)).hasSize(1);
     }
 
@@ -477,7 +477,7 @@ class WorkerTest {
         worker.pollOnce();
 
         assertThat(worker.issuesInWork()).isEqualTo(Set.of(7, 8));
-        assertThat(readRecord(9).orElseThrow().column()).isEqualTo("queued");
+        assertThat(readRecord(9).orElseThrow().stage()).isEqualTo("queued");
         agent.stopPhase(7);
         waitForTheLoops();
     }
@@ -516,7 +516,7 @@ class WorkerTest {
         assertThat(record.previousState()).contains("implement");
         assertThat(record.entriesOf("implement")).isZero();
         assertThat(record.notes()).noneMatch(note -> note.startsWith("The agent session failed"));
-        assertThat(gitHub.columnOf(ISSUE)).contains("blocked");
+        assertThat(gitHub.stageOf(ISSUE)).contains("blocked");
         assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(BLOCK_LABEL);
         assertThat(statusComments(ISSUE)).hasSize(1);
         assertThat(worker.issuesInWork()).isEmpty();
@@ -575,7 +575,7 @@ class WorkerTest {
 
         assertThat(readRecord(ISSUE)).isEmpty();
         assertThat(gitHub.commentsOf(ISSUE)).isEmpty();
-        assertThat(gitHub.columnOf(ISSUE)).isEmpty();
+        assertThat(gitHub.stageOf(ISSUE)).isEmpty();
         assertThat(findCard(board, ISSUE)).isEmpty();
         assertThat(worker.issuesInWork()).isEmpty();
         assertThat(agent.requests()).isEmpty();
@@ -591,7 +591,7 @@ class WorkerTest {
 
         assertThat(readRecord(ISSUE)).isEmpty();
         assertThat(gitHub.commentsOf(ISSUE)).isEmpty();
-        assertThat(gitHub.columnOf(ISSUE)).isEmpty();
+        assertThat(gitHub.stageOf(ISSUE)).isEmpty();
         assertThat(gitHub.issue(ISSUE).assignees()).isEmpty();
         assertThat(findCard(board, ISSUE)).isEmpty();
         assertThat(worker.issuesInWork()).isEmpty();
@@ -689,7 +689,7 @@ class WorkerTest {
     @Test
     void aQueuedCardStartsWhileTheCollectionIsPaused() throws InterruptedException {
         createWorker(new FakeAgentRunner(), 0).pollOnce();
-        assertThat(readRecord(ISSUE).orElseThrow().column()).isEqualTo("queued");
+        assertThat(readRecord(ISSUE).orElseThrow().stage()).isEqualTo("queued");
         addLabeledIssue(OTHER_ISSUE);
         FakeAgentRunner agent = new FakeAgentRunner().thenChangeNothing();
         Worker worker = createWorker(agent, 2);
@@ -762,7 +762,7 @@ class WorkerTest {
 
     private void assertThatTheIssueIsUntouched() {
         assertThat(gitHub.commentsOf(ISSUE)).isEmpty();
-        assertThat(gitHub.columnOf(ISSUE)).isEmpty();
+        assertThat(gitHub.stageOf(ISSUE)).isEmpty();
         assertThat(findCard(board, ISSUE)).isEmpty();
     }
 
@@ -780,7 +780,7 @@ class WorkerTest {
         waitForTheLoops();
 
         assertThat(agent.requests()).extracting(PhaseRequest::issueNumber).containsOnly(ISSUE);
-        assertThat(readRecord(3).orElseThrow().column()).isEqualTo("queued");
+        assertThat(readRecord(3).orElseThrow().stage()).isEqualTo("queued");
     }
 
     @Test
@@ -822,7 +822,7 @@ class WorkerTest {
         assertThat(agent.stoppedIssues()).isEmpty();
         assertThat(agent.requests()).hasSize(1);
         assertThat(record.state()).isEqualTo("build");
-        assertThat(record.column()).isEqualTo("in-progress");
+        assertThat(record.stage()).isEqualTo("in-progress");
     }
 
     @Test
@@ -859,7 +859,7 @@ class WorkerTest {
         worker.pollOnce();
 
         IssueRecord record = readRecord(ISSUE).orElseThrow();
-        assertThat(record.column()).isEqualTo("queued");
+        assertThat(record.stage()).isEqualTo("queued");
         assertThat(record.state()).isEqualTo("prepare");
         assertThat(record.action()).contains(ActionType.PREPARE);
         assertThat(record.definitionVersion()).isEqualTo(blocked.definitionVersion()).isPresent();
@@ -868,7 +868,7 @@ class WorkerTest {
         assertThat(record.entriesOf("implement")).isLessThanOrEqualTo(1);
         assertThat(record.builtTreeHash()).isEmpty();
         assertThat(record.notes()).contains("The owner started the issue again. The earlier work is discarded.");
-        assertThat(gitHub.columnOf(ISSUE)).contains("queued");
+        assertThat(gitHub.stageOf(ISSUE)).contains("queued");
         assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(START_AGAIN_LABEL);
         assertThat(statusComments(ISSUE)).hasSize(1);
     }
@@ -885,7 +885,7 @@ class WorkerTest {
         assertThat(events.ofType("move")).singleElement().satisfies(line -> {
             assertThat(line.path("from").asText()).isEqualTo("blocked");
             assertThat(line.path("to").asText()).isEqualTo("prepare");
-            assertThat(line.path("column").asText()).isEqualTo("queued");
+            assertThat(line.path("stage").asText()).isEqualTo("queued");
             assertThat(line.has("event")).isFalse();
         });
     }
@@ -983,7 +983,7 @@ class WorkerTest {
 
         assertThat(agent.stoppedIssues()).contains(ISSUE);
         assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("done");
-        assertThat(gitHub.columnOf(ISSUE)).contains("done");
+        assertThat(gitHub.stageOf(ISSUE)).contains("done");
         assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(BLOCK_LABEL);
         assertThat(gitHub.squashMergeCalls()).hasSize(1);
     }
@@ -1004,7 +1004,7 @@ class WorkerTest {
 
         IssueRecord record = readRecord(ISSUE).orElseThrow();
         assertThat(record.state()).isEqualTo("done");
-        assertThat(record.column()).isNotEqualTo("blocked");
+        assertThat(record.stage()).isNotEqualTo("blocked");
         assertThat(record.notes()).containsExactly(MERGED_NOTE, DONE_BLOCK_NOTE);
         assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(BLOCK_LABEL);
         assertThat(gitHub.squashMergeCalls()).hasSize(1);
@@ -1018,7 +1018,7 @@ class WorkerTest {
         waitForTheLoops();
         IssueRecord afterTheFailure = readRecord(ISSUE).orElseThrow();
         assertThat(afterTheFailure.state()).isEqualTo("done");
-        assertThat(afterTheFailure.column()).isNotEqualTo("blocked");
+        assertThat(afterTheFailure.stage()).isNotEqualTo("blocked");
         assertThat(afterTheFailure.notes()).containsExactly(MERGED_NOTE, FINISH_FAILURE_NOTE);
 
         createWorker(new FakeAgentRunner(), 2).pollOnce();
@@ -1038,7 +1038,7 @@ class WorkerTest {
         createWorker(new FakeAgentRunner().thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true), 2)
                 .pollOnce();
         waitForTheLoops();
-        assertThat(gitHub.columnOf(ISSUE)).contains("done");
+        assertThat(gitHub.stageOf(ISSUE)).contains("done");
         assertThat(gitHub.labelsOf(ISSUE)).contains(FACTORY_LABEL);
         assertThat(worktree()).doesNotExist();
 
@@ -1063,7 +1063,7 @@ class WorkerTest {
         });
         worker.pollOnce();
         waitForTheLoops();
-        assertThat(readRecord(ISSUE).orElseThrow().column()).isNotEqualTo("blocked");
+        assertThat(readRecord(ISSUE).orElseThrow().stage()).isNotEqualTo("blocked");
 
         createWorker(new FakeAgentRunner(), 2).pollOnce();
         waitForTheLoops();
@@ -1091,7 +1091,7 @@ class WorkerTest {
         IssueRecord record = readRecord(ISSUE).orElseThrow();
         assertThat(record.state()).isEqualTo("done");
         assertThat(record.notes()).containsExactly(MERGED_NOTE, DONE_BLOCK_NOTE);
-        assertThat(gitHub.columnOf(ISSUE)).contains("done");
+        assertThat(gitHub.stageOf(ISSUE)).contains("done");
         assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(BLOCK_LABEL);
     }
 
@@ -1110,7 +1110,7 @@ class WorkerTest {
         assertThat(agent.requests()).hasSize(1);
         for (int issueNumber : List.of(7, 8)) {
             IssueRecord record = readRecord(issueNumber).orElseThrow();
-            assertThat(record.column()).isEqualTo("in-progress");
+            assertThat(record.stage()).isEqualTo("in-progress");
             assertThat(record.state()).isEqualTo("implement");
             assertThat(record.notes()).isEmpty();
         }
@@ -1125,7 +1125,7 @@ class WorkerTest {
         worker.pollOnce();
 
         assertThat(worker.isStopped()).isFalse();
-        assertThat(gitHub.columnOf(ISSUE)).contains("queued");
+        assertThat(gitHub.stageOf(ISSUE)).contains("queued");
     }
 
     @Test
@@ -1160,7 +1160,7 @@ class WorkerTest {
         assertThat(agent.stoppedIssues()).contains(7, 8);
         assertThat(worker.foundACredentialMismatch()).isFalse();
         for (int issueNumber : List.of(7, 8)) {
-            assertThat(readRecord(issueNumber).orElseThrow().column()).isNotEqualTo("blocked");
+            assertThat(readRecord(issueNumber).orElseThrow().stage()).isNotEqualTo("blocked");
         }
     }
 
@@ -1229,7 +1229,7 @@ class WorkerTest {
 
         worker.pollOnce();
 
-        assertThat(gitHub.columnOf(8)).contains("queued");
+        assertThat(gitHub.stageOf(8)).contains("queued");
         assertThat(worker.isStopped()).isFalse();
     }
 
@@ -1352,7 +1352,7 @@ class WorkerTest {
         IssueRecord record = readRecord(ISSUE).orElseThrow();
         assertThat(loopsEnded).isTrue();
         assertThat(record.state()).isEqualTo("build");
-        assertThat(record.column()).isEqualTo("in-progress");
+        assertThat(record.stage()).isEqualTo("in-progress");
         assertThat(record.entriesOf("implement")).isLessThanOrEqualTo(1);
     }
 
@@ -1448,7 +1448,7 @@ class WorkerTest {
         assertThat(worker.isStopped()).isTrue();
         assertThat(worker.foundACredentialMismatch()).isTrue();
         assertThat(agent.stoppedIssues()).contains(otherIssue);
-        assertThat(otherRecord.column()).isIn("queued", "in-progress");
+        assertThat(otherRecord.stage()).isIn("queued", "in-progress");
         assertThat(otherRecord.state()).isIn("prepare", "implement");
         assertThat(otherRecord.notes()).isEmpty();
     }
@@ -1496,7 +1496,7 @@ class WorkerTest {
 
         IssueRecord record = readRecord(ISSUE).orElseThrow();
         assertThat(record.state()).isEqualTo("blocked");
-        assertThat(record.column()).isEqualTo("blocked");
+        assertThat(record.stage()).isEqualTo("blocked");
         assertThat(record.notes()).containsExactly(BROKEN_RECORD_NOTE);
         assertThat(gitHub.commentsOf(ISSUE)).hasSize(2);
         assertThat(worker.issuesInWork()).isEmpty();
@@ -1535,7 +1535,7 @@ class WorkerTest {
         IssueRecord record = readRecord(ISSUE).orElseThrow();
         assertThat(liveSessions.openCalls()).hasSize(1);
         assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(ENTER_LABEL);
-        assertThat(record.column()).isEqualTo("waits-for-you");
+        assertThat(record.stage()).isEqualTo("waits-for-you");
         assertThat(record.state()).isEqualTo("live");
         assertThat(readLiveLink()).contains("https://claude.ai/code/session_test" + ISSUE);
     }
@@ -1597,7 +1597,7 @@ class WorkerTest {
         worker.pollOnce();
         waitForTheLoops();
 
-        assertThat(readRecord(OTHER_ISSUE).orElseThrow().column()).isEqualTo("queued");
+        assertThat(readRecord(OTHER_ISSUE).orElseThrow().stage()).isEqualTo("queued");
         assertThat(agent.requests()).isEmpty();
         assertThat(worker.countUsedSlots()).isEqualTo(1);
     }
@@ -1821,7 +1821,7 @@ class WorkerTest {
         waitForTheLoops();
 
         assertThat(agent.requests()).extracting(PhaseRequest::issueNumber).isEmpty();
-        assertThat(readRecord(OTHER_ISSUE).orElseThrow().column()).isEqualTo("queued");
+        assertThat(readRecord(OTHER_ISSUE).orElseThrow().stage()).isEqualTo("queued");
         assertThat(worker.countUsedSlots()).isEqualTo(1);
     }
 
@@ -1836,7 +1836,7 @@ class WorkerTest {
         worker.pollOnce();
         waitForTheLoops();
 
-        assertThat(readRecord(ISSUE).orElseThrow().column()).isEqualTo("blocked");
+        assertThat(readRecord(ISSUE).orElseThrow().stage()).isEqualTo("blocked");
         assertThat(agent.requests()).extracting(PhaseRequest::issueNumber).containsOnly(OTHER_ISSUE);
     }
 
@@ -1873,7 +1873,7 @@ class WorkerTest {
 
         assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("done");
         assertThat(agent.requests()).extracting(PhaseRequest::issueNumber).doesNotContain(OTHER_ISSUE);
-        assertThat(readRecord(OTHER_ISSUE).orElseThrow().column()).isEqualTo("queued");
+        assertThat(readRecord(OTHER_ISSUE).orElseThrow().stage()).isEqualTo("queued");
     }
 
     @Test
@@ -1888,7 +1888,7 @@ class WorkerTest {
         waitForTheLoops();
 
         assertThat(agent.requests()).extracting(PhaseRequest::issueNumber).isEmpty();
-        assertThat(readRecord(OTHER_ISSUE).orElseThrow().column()).isEqualTo("queued");
+        assertThat(readRecord(OTHER_ISSUE).orElseThrow().stage()).isEqualTo("queued");
     }
 
     @Test
@@ -1934,7 +1934,7 @@ class WorkerTest {
         gitHub.addLabel(ISSUE, BLOCK_LABEL);
         createWorker(new FakeAgentRunner(), 2).pollOnce();
         waitForTheLoops();
-        assertThat(readRecord(ISSUE).orElseThrow().column()).isEqualTo("blocked");
+        assertThat(readRecord(ISSUE).orElseThrow().stage()).isEqualTo("blocked");
     }
 
     @Test
@@ -1948,7 +1948,7 @@ class WorkerTest {
 
         assertThat(liveSessions.openCalls()).isEmpty();
         assertThat(gitHub.labelsOf(ISSUE)).contains(ENTER_LABEL);
-        assertThat(readRecord(ISSUE).orElseThrow().column()).isEqualTo("blocked");
+        assertThat(readRecord(ISSUE).orElseThrow().stage()).isEqualTo("blocked");
         assertThat(worker.countUsedSlots()).isEqualTo(1);
     }
 
@@ -1990,7 +1990,7 @@ class WorkerTest {
 
         assertThat(liveSessions.openCalls()).isEmpty();
         assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(ENTER_LABEL);
-        assertThat(readRecord(ISSUE).orElseThrow().column()).isEqualTo("queued");
+        assertThat(readRecord(ISSUE).orElseThrow().stage()).isEqualTo("queued");
     }
 
     @Test
@@ -2040,7 +2040,7 @@ class WorkerTest {
         createWorker(new FakeAgentRunner(), 2).pollOnce();
         waitForTheLoops();
         for (int issueNumber : List.of(ISSUE, OTHER_ISSUE)) {
-            assertThat(readRecord(issueNumber).orElseThrow().column()).isEqualTo("blocked");
+            assertThat(readRecord(issueNumber).orElseThrow().stage()).isEqualTo("blocked");
             assertThat(temporaryDirectory.resolve("work").resolve("issue-" + issueNumber)).isDirectory();
         }
     }
@@ -2111,7 +2111,7 @@ class WorkerTest {
 
         assertThat(liveSessions.openCalls()).extracting(FakeLiveSessions.OpenCall::issueNumber).containsExactly(ISSUE);
         assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("live");
-        assertThat(readRecord(OTHER_ISSUE).orElseThrow().column()).isEqualTo("blocked");
+        assertThat(readRecord(OTHER_ISSUE).orElseThrow().stage()).isEqualTo("blocked");
         assertThat(gitHub.labelsOf(OTHER_ISSUE)).contains(ENTER_LABEL);
         assertThat(worker.countUsedSlots()).isEqualTo(1);
     }
@@ -2148,7 +2148,7 @@ class WorkerTest {
         assertThat(liveSessions.openCalls()).extracting(FakeLiveSessions.OpenCall::issueNumber).containsExactly(ISSUE);
         assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("live");
         assertThat(agent.requests()).isEmpty();
-        assertThat(readRecord(queuedIssue).orElseThrow().column()).isEqualTo("queued");
+        assertThat(readRecord(queuedIssue).orElseThrow().stage()).isEqualTo("queued");
         assertThat(worker.countUsedSlots()).isEqualTo(1);
     }
 
@@ -2212,7 +2212,7 @@ class WorkerTest {
 
         worker.pollOnce();
 
-        assertThat(readRecord(ISSUE).orElseThrow().column()).isEqualTo("blocked");
+        assertThat(readRecord(ISSUE).orElseThrow().stage()).isEqualTo("blocked");
         assertThat(agent.requests()).isEmpty();
     }
 
@@ -2321,7 +2321,7 @@ class WorkerTest {
         waitForTheLoops();
 
         assertThat(liveSessions.isOpen(ISSUE)).isTrue();
-        assertThat(readRecord(OTHER_ISSUE).orElseThrow().column()).isEqualTo("queued");
+        assertThat(readRecord(OTHER_ISSUE).orElseThrow().stage()).isEqualTo("queued");
         assertThat(agent.requests()).isEmpty();
     }
 
@@ -2366,7 +2366,7 @@ class WorkerTest {
         waitForTheLoops();
 
         assertThat(agent.requests()).extracting(PhaseRequest::issueNumber).doesNotContain(3);
-        assertThat(readRecord(3).orElseThrow().column()).isEqualTo("queued");
+        assertThat(readRecord(3).orElseThrow().stage()).isEqualTo("queued");
         assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("waits-for-approval");
     }
 
@@ -2383,7 +2383,7 @@ class WorkerTest {
 
         IssueRecord record = readRecord(ISSUE).orElseThrow();
         assertThat(liveSessions.openCalls()).isEmpty();
-        assertThat(record.column()).isEqualTo("in-progress");
+        assertThat(record.stage()).isEqualTo("in-progress");
         assertThat(record.agentSessionStarted()).isFalse();
         assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(ENTER_LABEL);
     }
@@ -2567,7 +2567,7 @@ class WorkerTest {
         assertThat(record.notes()).filteredOn(ENDED_NOTE::equals).hasSize(1);
         assertThat(gitHub.editedBodies()).filteredOn(body -> body.contains(ENDED_NOTE)).hasSize(1);
         assertThat(readLiveLink()).isEmpty();
-        assertThat(record.column()).isEqualTo("waits-for-you");
+        assertThat(record.stage()).isEqualTo("waits-for-you");
         assertThat(record.state()).isEqualTo("live");
         gitHub.addLabel(ISSUE, ENTER_LABEL);
         worker.pollOnce();
@@ -2700,7 +2700,7 @@ class WorkerTest {
         // The action ends only after the block, so the enter request can never open a session before it.
         phaseMayEnd.countDown();
         waitUntil(() -> worker.issuesInWork().isEmpty()
-                && readRecord(ISSUE).orElseThrow().column().equals("blocked")
+                && readRecord(ISSUE).orElseThrow().stage().equals("blocked")
                 && !gitHub.labelsOf(ISSUE).contains(BLOCK_LABEL));
         gitHub.removeLabel(ISSUE, ENTER_LABEL);
         resumeTheBlockedIssue();
@@ -2914,7 +2914,7 @@ class WorkerTest {
         assertThat(readLiveLink()).contains("https://claude.ai/code/session_test" + ISSUE);
         assertThat(liveSessions.openCalls()).hasSize(1);
         assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(ENTER_LABEL);
-        assertThat(gitHub.columnOf(ISSUE)).contains("waits-for-you");
+        assertThat(gitHub.stageOf(ISSUE)).contains("waits-for-you");
         assertThat(worker.issuesInWork()).isEmpty();
     }
 
@@ -2950,10 +2950,10 @@ class WorkerTest {
 
         IssueRecord record = readRecord(ISSUE).orElseThrow();
         assertThat(record.state()).isEqualTo("blocked");
-        assertThat(record.column()).isEqualTo("blocked");
+        assertThat(record.stage()).isEqualTo("blocked");
         assertThat(record.previousState()).contains("merge");
         assertThat(record.newestNote()).contains("The owner blocked the issue.");
-        assertThat(gitHub.columnOf(ISSUE)).contains("blocked");
+        assertThat(gitHub.stageOf(ISSUE)).contains("blocked");
         assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(BLOCK_LABEL);
     }
 
@@ -2985,7 +2985,7 @@ class WorkerTest {
 
         IssueRecord record = readRecord(ISSUE).orElseThrow();
         assertThat(record.state()).isEqualTo("blocked");
-        assertThat(record.column()).isEqualTo("blocked");
+        assertThat(record.stage()).isEqualTo("blocked");
         assertThat(record.previousState()).contains("implement");
         assertThat(record.newestNote()).hasValueSatisfying(note -> assertThat(note)
                 .startsWith("An unexpected failure stopped the issue: java.lang.IllegalStateException: "));
@@ -3009,7 +3009,7 @@ class WorkerTest {
         assertThat(waiting.newestNote())
                 .contains("Start again has no effect: it works only on a Blocked issue without a live conversation.");
         assertThat(record.state()).isEqualTo("prepare");
-        assertThat(record.column()).isEqualTo("queued");
+        assertThat(record.stage()).isEqualTo("queued");
         assertThat(record.entries()).isEmpty();
         assertThat(record.previousState()).contains("prepare");
         assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(START_AGAIN_LABEL, BLOCK_LABEL);
@@ -3084,7 +3084,7 @@ class WorkerTest {
 
         assertThat(gitHub.assigneesOf(ISSUE)).isEmpty();
         assertThat(gitHub.commentsOf(ISSUE)).isEmpty();
-        assertThat(gitHub.columnOf(ISSUE)).isEmpty();
+        assertThat(gitHub.stageOf(ISSUE)).isEmpty();
         assertThat(findCard(board, ISSUE)).isEmpty();
     }
 
@@ -3234,7 +3234,7 @@ class WorkerTest {
         worker.pollOnce();
 
         assertThat(gitHub.commentsOf(OTHER_ISSUE)).isEmpty();
-        assertThat(gitHub.columnLabelsOf(OTHER_ISSUE)).isEmpty();
+        assertThat(gitHub.stageLabelsOf(OTHER_ISSUE)).isEmpty();
         assertThat(gitHub.assigneesOf(OTHER_ISSUE)).containsExactly(ALICE);
         assertThat(findCard(board, OTHER_ISSUE)).isEmpty();
         assertThat(findCard(board, ISSUE)).isPresent();
@@ -3285,24 +3285,24 @@ class WorkerTest {
     }
 
     @Test
-    void actionResultAfterTheLossDoesNotChangeTheColumnLabel() throws InterruptedException {
+    void actionResultAfterTheLossDoesNotChangeTheStageLabel() throws InterruptedException {
         CountDownLatch pollSawTheNewAssignee = new CountDownLatch(1);
         FakeAgentRunner agent = new FakeAgentRunner().thenChangeFileAnd(() -> {
             reassignToAlice();
-            gitHub.setColumn(gitHub.issue(ISSUE), "waits-for-you");
+            gitHub.setStage(gitHub.issue(ISSUE), "waits-for-you");
             awaitQuietly(pollSawTheNewAssignee);
         });
         Worker worker = createWorker(agent, 2);
         worker.pollOnce();
         waitUntil(() -> gitHub.assigneesOf(ISSUE).contains(ALICE));
-        Set<String> columnLabelsOfTheNewOwner = gitHub.columnLabelsOf(ISSUE);
+        Set<String> stageLabelsOfTheNewOwner = gitHub.stageLabelsOf(ISSUE);
 
         worker.pollOnce();
         pollSawTheNewAssignee.countDown();
         waitForTheLoops();
 
         assertThat(readRecord(ISSUE).orElseThrow().handOver()).contains(HandOver.RELEASED);
-        assertThat(gitHub.columnLabelsOf(ISSUE)).isEqualTo(columnLabelsOfTheNewOwner);
+        assertThat(gitHub.stageLabelsOf(ISSUE)).isEqualTo(stageLabelsOfTheNewOwner);
     }
 
     @Test
@@ -3372,7 +3372,7 @@ class WorkerTest {
 
         IssueRecord record = readRecord(ISSUE).orElseThrow();
         assertThat(agent.requests()).isEmpty();
-        assertThat(record.column()).isEqualTo("waits-for-you");
+        assertThat(record.stage()).isEqualTo("waits-for-you");
         assertThat(record.state()).isEqualTo("text-changed");
     }
 
@@ -3403,7 +3403,7 @@ class WorkerTest {
 
         IssueRecord record = readRecord(ISSUE).orElseThrow();
         assertThat(record.state()).isEqualTo("blocked");
-        assertThat(record.column()).isEqualTo("blocked");
+        assertThat(record.stage()).isEqualTo("blocked");
         assertThat(agent.requests()).isEmpty();
     }
 
@@ -3466,7 +3466,7 @@ class WorkerTest {
         createWorker(new FakeAgentRunner(), 0).pollOnce();
 
         IssueRecord record = readRecord(ISSUE).orElseThrow();
-        assertThat(record.column()).isEqualTo("queued");
+        assertThat(record.stage()).isEqualTo("queued");
         assertThat(record.state()).isEqualTo("prepare");
         assertThat(record.handOver()).isEmpty();
         assertThat(record.notes()).noneMatch(note -> note.contains("earlier owner"));

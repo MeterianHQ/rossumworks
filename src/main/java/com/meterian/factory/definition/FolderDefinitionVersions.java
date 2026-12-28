@@ -144,10 +144,10 @@ public final class FolderDefinitionVersions implements DefinitionSource {
         return warning;
     }
 
-    /** Without a current version, the page shows the columns of the built-in definition. */
+    /** Without a current version, the page shows the stages of the built-in definition. */
     @Override
-    public List<String> findCurrentColumns() {
-        return current.map(DefinitionVersion::definition).orElse(builtIn).workflow().columns();
+    public List<String> findCurrentStages() {
+        return current.map(DefinitionVersion::definition).orElse(builtIn).workflow().workStages();
     }
 
     /**

@@ -4,7 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.meterian.factory.configuration.RepositoryName;
-import com.meterian.factory.state.ColumnLabels;
+import com.meterian.factory.state.StageLabels;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -50,7 +50,7 @@ public final class HttpGitHubClient implements GitHubClient {
     private final GitHubRequestCounter requestCounter;
     private final GitHubRateLimit rateLimit;
     private final ConditionalRequestCache conditionalCache = new ConditionalRequestCache(CACHED_LIST_LIMIT);
-    private final ColumnLabelMemory columnLabels = new ColumnLabelMemory();
+    private final StageLabelMemory stageLabels = new StageLabelMemory();
 
     public HttpGitHubClient(URI apiBase, String token, RepositoryName repository, HttpClient httpClient) {
         this(apiBase, token, repository, httpClient, Clock.systemUTC());
@@ -233,21 +233,21 @@ public final class HttpGitHubClient implements GitHubClient {
 
     /** The caller knows the labels of the issue, so the client does not read the issue again. */
     @Override
-    public void setColumn(Issue issue, String column) {
-        String wantedLabel = ColumnLabels.labelName(column);
-        if (!columnLabels.isCreated(wantedLabel)) {
-            ensureLabel(wantedLabel, ColumnLabels.colorOf(column), ColumnLabels.describe(column));
-            columnLabels.rememberCreated(wantedLabel);
+    public void setStage(Issue issue, String stage) {
+        String wantedLabel = StageLabels.labelName(stage);
+        if (!stageLabels.isCreated(wantedLabel)) {
+            ensureLabel(wantedLabel, StageLabels.colorOf(stage), StageLabels.describe(stage));
+            stageLabels.rememberCreated(wantedLabel);
         }
-        for (String label : columnLabels.findPossibleColumnLabels(issue)) {
+        for (String label : stageLabels.findPossibleStageLabels(issue)) {
             if (!label.equals(wantedLabel)) {
                 removeLabel(issue.number(), label);
             }
         }
-        if (!columnLabels.isSurelyOnTheIssue(issue, wantedLabel)) {
+        if (!stageLabels.isSurelyOnTheIssue(issue, wantedLabel)) {
             addLabel(issue.number(), wantedLabel);
         }
-        columnLabels.remember(issue.number(), wantedLabel);
+        stageLabels.remember(issue.number(), wantedLabel);
     }
 
     @Override

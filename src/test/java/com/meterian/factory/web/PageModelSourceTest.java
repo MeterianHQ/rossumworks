@@ -104,7 +104,7 @@ class PageModelSourceTest {
 
         List<String> columns = source().read(true).columns();
 
-        assertThat(columns).containsExactly("queued", "in-progress", "in-review", "waits-for-you", "blocked", "done");
+        assertThat(columns).containsExactly("queued", "in-progress", "in-review", "done");
     }
 
     @Test
@@ -191,6 +191,16 @@ class PageModelSourceTest {
 
         assertThat(model.isInBlockTarget(12)).isTrue();
         assertThat(model.isInBlockTarget(13)).isFalse();
+    }
+
+    @Test
+    void aStoppedCardHasTheColumnOfItsWork() {
+        IssueRecord inReview = RecordStates.move(RecordStates.queued(12), "review");
+        board.recordIssue(new Issue(12, "Title", "body", Set.of("factory")), RecordStates.move(inReview, "blocked"));
+
+        PageModel model = source().read(true);
+
+        assertThat(model.columnOf(model.board().cards().getFirst())).isEqualTo("in-review");
     }
 
     @Test

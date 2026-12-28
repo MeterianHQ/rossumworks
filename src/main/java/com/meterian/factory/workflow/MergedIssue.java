@@ -15,7 +15,7 @@ public final class MergedIssue {
     /** @param finishState the state with the action finish in the workflow of the issue */
     public static IssueRecord noteFailureAfterTheMerge(IssueRecord merged, StateDefinition finishState,
                                                        Exception exception) {
-        return merged.withMove(finishState.name(), finishState.actionType(), finishState.column())
+        return merged.withMove(finishState.name(), finishState.actionType(), finishState.stage())
                 .withNote(describeFailure(exception));
     }
 

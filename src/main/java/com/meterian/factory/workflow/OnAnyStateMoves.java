@@ -1,5 +1,6 @@
 package com.meterian.factory.workflow;
 
+import com.meterian.factory.definition.Condition;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.FactoryDefinition;
 import com.meterian.factory.definition.OnAnyState;
@@ -15,8 +16,6 @@ import java.util.function.Function;
  */
 public final class OnAnyStateMoves {
 
-    private static final String BLOCKED_COLUMN = "blocked";
-
     private final DefinitionLookup definitions;
     private final WorkspaceLayout layout;
     private final WorkerEvents events;
@@ -31,7 +30,7 @@ public final class OnAnyStateMoves {
 
     /**
      * The note gives the reason of the block. Fail closed: when the definition of the record does not load, the
-     * issue keeps its state, goes to the column blocked, and has no action: it waits, and no poll starts it.
+     * issue keeps its state, goes to the stage blocked, and has no action: it waits, and no poll starts it.
      */
     public IssueRecord moveToBlockTarget(IssueRecord record, String note) {
         FactoryDefinition definition;
@@ -39,7 +38,7 @@ public final class OnAnyStateMoves {
             definition = definitions.definitionOf(record);
         } catch (IllegalStateException exception) {
             events.writeBlock(record.issueNumber(), note);
-            return record.withNewestNote(note).withMove(record.state(), Optional.empty(), BLOCKED_COLUMN);
+            return record.withNewestNote(note).withMove(record.state(), Optional.empty(), Condition.BLOCKED.stage());
         }
         if (record.state().equals(definition.workflow().onAnyState().block())) {
             return record;

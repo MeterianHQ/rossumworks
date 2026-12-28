@@ -59,7 +59,7 @@ final class MoveRunner {
                 ? markConflictEntry(workflow, choosePendingPrompt(workflow, paused, source, event, target, worktree),
                         source, event, target)
                 : paused;
-        IssueRecord moved = prompted.withMove(destination.name(), destination.actionType(), destination.column())
+        IssueRecord moved = prompted.withMove(destination.name(), destination.actionType(), destination.stage())
                 .withoutFailedReviewRounds().withoutFailedForwardChecks();
         IssueRecord withPrevious = destination.waitsForYou() ? moved : moved.withPreviousState(destination.name());
         IssueRecord entered = isReturnFromConversation(source, event, destination)

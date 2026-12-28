@@ -23,7 +23,7 @@ final class OwnershipRelease {
     }
 
     /**
-     * Does nothing when the factory has no record, already released the issue, or merged the change. The column
+     * Does nothing when the factory has no record, already released the issue, or merged the change. The stage
      * label belongs to the new owner, so the release writes only the own status comment and the stop comment.
      */
     void release(int issueNumber) {

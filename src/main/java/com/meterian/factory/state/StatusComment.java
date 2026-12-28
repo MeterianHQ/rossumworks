@@ -3,7 +3,7 @@ package com.meterian.factory.state;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
-import com.meterian.factory.definition.ColumnNames;
+import com.meterian.factory.definition.StageNames;
 import com.meterian.factory.github.IssueComment;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -102,7 +102,7 @@ public final class StatusComment {
     }
 
     private static String renderHeadline(IssueRecord record) {
-        return HEADLINE_START + " " + sanitizeLine(ColumnNames.displayName(record.column())) + " — state "
+        return HEADLINE_START + " " + sanitizeLine(StageNames.displayName(record.stage())) + " — state "
                 + sanitizeLine(record.state());
     }
 
@@ -183,8 +183,8 @@ public final class StatusComment {
         }
     }
 
-    /** Main writes the property phase and no property column. */
+    /** Main writes the property phase, and no stage. The earlier versions wrote the stage as the property column. */
     private static boolean isRecordOfMain(JsonNode tree) {
-        return tree.has("phase") && !tree.has("column");
+        return tree.has("phase") && !tree.has("stage") && !tree.has("column");
     }
 }

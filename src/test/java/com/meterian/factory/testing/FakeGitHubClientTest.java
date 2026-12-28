@@ -68,65 +68,65 @@ class FakeGitHubClientTest {
     }
 
     @Test
-    void setsTheColumnAsALabel() {
+    void setsTheStageAsALabel() {
         github.addIssue(4, "T", "B");
         github.addLabel(4, "factory:is:queued");
         github.addLabel(4, "bug");
 
-        github.setColumn(github.issue(4), "in-review");
+        github.setStage(github.issue(4), "in-review");
 
         assertThat(github.labelsOf(4)).containsExactlyInAnyOrder("factory:is:in-review", "bug");
-        assertThat(github.columnOf(4)).contains("in-review");
+        assertThat(github.stageOf(4)).contains("in-review");
     }
 
     @Test
-    void removesTheOldStatusLabelAndCreatesTheLabelOfANewColumnOnce() {
+    void removesTheOldStatusLabelAndCreatesTheLabelOfANewStageOnce() {
         github.addIssue(4, "T", "B");
         github.addLabel(4, "factory:status:queued");
 
-        github.setColumn(github.issue(4), "needs-me");
-        github.setColumn(github.issue(4), "needs-me");
+        github.setStage(github.issue(4), "needs-me");
+        github.setStage(github.issue(4), "needs-me");
 
         assertThat(github.labelsOf(4)).containsExactly("factory:is:needs-me");
         assertThat(github.createdLabels()).containsExactly("factory:is:needs-me");
     }
 
     @Test
-    void keepsOnlyOneColumnLabel() {
+    void keepsOnlyOneStageLabel() {
         github.addIssue(4, "T", "B");
         github.addLabel(4, "factory:is:queued");
         github.addLabel(4, "factory:is:blocked");
 
-        github.setColumn(github.issue(4), "done");
+        github.setStage(github.issue(4), "done");
 
-        assertThat(github.columnLabelsOf(4)).containsExactly("factory:is:done");
+        assertThat(github.stageLabelsOf(4)).containsExactly("factory:is:done");
     }
 
     @Test
-    void addsNothingWhenTheColumnIsAlreadySet() {
+    void addsNothingWhenTheStageIsAlreadySet() {
         github.addIssue(4, "T", "B");
         github.addLabel(4, "factory:is:done");
 
-        github.setColumn(github.issue(4), "done");
+        github.setStage(github.issue(4), "done");
 
-        assertThat(github.columnLabelsOf(4)).containsExactly("factory:is:done");
+        assertThat(github.stageLabelsOf(4)).containsExactly("factory:is:done");
     }
 
     @Test
-    void givesNoColumnWhenThereIsNoColumnLabel() {
+    void givesNoStageWhenThereIsNoStageLabel() {
         github.addIssue(4, "T", "B");
 
-        assertThat(github.columnOf(4)).isEmpty();
+        assertThat(github.stageOf(4)).isEmpty();
     }
 
     @Test
-    void givesNoColumnWhenThereAreTwoColumnLabels() {
+    void givesNoStageWhenThereAreTwoStageLabels() {
         github.addIssue(4, "T", "B");
         github.addLabel(4, "factory:is:queued");
         github.addLabel(4, "factory:is:done");
 
-        assertThat(github.columnOf(4)).isEmpty();
-        assertThat(github.columnLabelsOf(4)).containsExactlyInAnyOrder("factory:is:queued", "factory:is:done");
+        assertThat(github.stageOf(4)).isEmpty();
+        assertThat(github.stageLabelsOf(4)).containsExactlyInAnyOrder("factory:is:queued", "factory:is:done");
     }
 
     @Test

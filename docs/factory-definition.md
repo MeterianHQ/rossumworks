@@ -37,12 +37,12 @@ build command of your repository, adds `run.sh`, and opens the PR `factory/setup
 
 | Key | Required | Description |
 |-----|----------|-------------|
-| `version` | yes | The version of the format. The only value is `1`. |
+| `version` | yes | The version of the format: `2`. It needs the release 0.11.0 or later of the factory. For an old file, see [Version 1](factory-definition-version-1.md). |
 | `workflow` | yes | The state machine of the issues. See section 3. |
 | `build` | yes | The build command. See section 12. |
 | `claude` | yes | The tools that the agent can use. See section 12. |
 | `merge` | yes | The target branch. See section 12. |
-| `repositories` | no | A list of text. Version 1 reads it, but does not use it. |
+| `repositories` | no | A list of text. The factory reads it, but does not use it. |
 
 ## 3. The workflow
 
@@ -60,7 +60,7 @@ workflow:
   on-any-state: { block: blocked, enter: live, issue-text-changed: text-changed }
   states:
     <state name>:
-      column: <column name>
+      stage: <stage name>          # or condition: waiting | live | blocked
       action: { type: <action type>, ... }
       limit: { entries: <N>, then: <state name> }
       on: { <event>: <state name> | previous }
@@ -78,14 +78,15 @@ The word `previous` has a special meaning (section 4.2). A state cannot have thi
 
 ```yaml
     build:
-      column: in-progress
+      stage: in-progress
       action: { type: build }
       on: { passed: review, failed: implement }
 ```
 
 | Key | Required | Description |
 |-----|----------|-------------|
-| `column` | yes | The column of the board. See section 9. |
+| `stage` | yes, for a state that works | The stage of the work, for example `in-progress`. See section 9. |
+| `condition` | yes, for each other state | Why the work does not continue: `waiting`, `live`, or `blocked`. See section 9. |
 | `action` | no | The action that starts when the issue enters the state. Without an action, the issue waits in the state. See section 6. |
 | `limit` | no | The maximum number of entries into the state. See section 8. |
 | `on` | yes, except with `finish` | The next state for each event of the action. |
@@ -155,7 +156,7 @@ Three things can move an issue from any state. The YAML names their target state
 | `merge-gate` | Merges the change, or asks for your approval. | `merged`, `needs-approval`, `needs-new-reviews`, `conflict`, `factory-changed` | none |
 | `approval` | Waits for the label `factory:approve`. | `approved` | none |
 | `conversation` | Opens a live conversation with the agent, and waits for `/factory:continue`. | `continue`, `changed` | none |
-| `finish` | Sets the column of its state, removes the worktree, and removes the label `factory`. It also closes a sub-issue that a [feature factory](feature-factory.md#the-merge-of-a-sub-issue) started. | none | none |
+| `finish` | Sets the stage of its state, removes the worktree, and removes the label `factory`. It also closes a sub-issue that a [feature factory](feature-factory.md#the-merge-of-a-sub-issue) started. | none | none |
 | no action | The issue waits for the button Continue, or for `/factory:continue`. | `continue` | none |
 
 An action reads its prompts from `action.prompts`, a map from the prompt name to the file:
@@ -223,7 +224,7 @@ pull request. A workflow with `merge-gate` needs a `build` state.
 
 ```yaml
     review:
-      column: in-review
+      stage: in-review
       action:
         type: reviews
         prompts:
@@ -257,11 +258,11 @@ Each new risk result replaces the reasons.
 
 ```yaml
     risk:
-      column: in-review
+      stage: in-review
       action: { type: risk, prompts: { risk: prompts/risk.md } }
       on: { assessed: retrospective }
     retrospective:
-      column: in-review
+      stage: in-review
       action: { type: retrospective, prompts: { retrospective: prompts/retrospective.md } }
       on: { done: merge }
 ```
@@ -310,7 +311,7 @@ A workflow with `retrospective` needs a `build` state, because only the action `
 
 ```yaml
     merge:
-      column: in-review
+      stage: in-review
       action: { type: merge-gate, mode: risk }
 ```
 
@@ -422,7 +423,7 @@ most.
 
 ### 6.10 `finish`
 
-The action sets the column of its state, removes the worktree, and removes the label `factory`. It has no
+The action sets the stage of its state, removes the worktree, and removes the label `factory`. It has no
 event and no `on`. The workflow must have one state with this action.
 
 The action also closes a sub-issue that a feature factory started. See
@@ -574,24 +575,40 @@ These rules apply:
 - When an Enter (see section 5) moves the issue from the `block`
   target, the counts of all the limits also go back to 0.
 
-## 9. The columns and the labels
+## 9. The stages, the conditions, and the labels
 
-- Each state must have `column`. A column name has only small letters, digits, and hyphens.
-- A column name has 39 characters or less. A GitHub label has 50 characters or less, and the label of a column
-  is `factory:is:` and the column name.
-- You choose the names of the columns. The board shows them in the order of their first use in the YAML. The
-  board writes them with a capital letter and with spaces. For example, `waits-for-you` becomes
-  "Waits for you".
-- The column "Queued" is always first. It holds the new issues. The name `queued` is reserved: no state can
-  use it.
-- The GitHub label of the column is `factory:is:<column>`, for example `factory:is:in-review`. The worker
+Each state has a `stage` or a `condition`, and never both.
+
+- **`stage`** is for a state where the factory works. It tells how far the work is, for example `in-progress`.
+  Several states can have the same stage.
+- **`condition`** is for a state where the work does not continue. It tells why:
+
+| Condition | State |
+|---|---|
+| `blocked` | The target of `on-any-state.block`, and only this state |
+| `live` | The state with the action `conversation` |
+| `waiting` | A state with the action `approval`, and each other state without an action |
+
+The definition does not tell how a page shows the stages and the conditions. The board shows each stage as a column,
+and each condition as a badge. See [Web page](web-page.md#the-stopped-cards).
+
+These rules apply to the stages:
+
+- A stage name has only small letters, digits, and hyphens. You choose the names.
+- A stage name has 39 characters or less. A GitHub label has 50 characters or less, and the label of a stage
+  is `factory:is:` and the stage name.
+- The name `queued` is reserved for the new issues: no state can use it.
+- Issues can run on different versions of `.factory`. The board shows the stages of the newest version that
+  loads. A card whose stage is not in that version goes to an extra column at the end.
+
+These rules apply to the labels:
+
+- The GitHub label of a stage is `factory:is:<stage>`, for example `factory:is:in-review`. The worker
   creates the label on its first use. The label is for display only. The status comment keeps the state.
-- The labels of the columns of the default workflow have fixed colors. The label of each other column has the
-  color `c5def5`.
+- The conditions `waiting` and `live` have the label `factory:is:waits-for-you`. The condition `blocked` has the
+  label `factory:is:blocked`.
+- The labels of the default workflow have fixed colors. Each other label has the color `c5def5`.
 - The worker removes the labels `factory:status:<name>` of earlier versions of the factory.
-- Issues can run on different versions of `.factory`. The board shows the columns of the newest version that
-  loads. A card whose column is not in that version goes to an extra column at the end, with the name of its
-  column.
 
 ## 10. The behavior at run time
 
@@ -670,7 +687,7 @@ The YAML does not name this move.
 
 An event only moves the issue. But the worker applies these rules on a move. The YAML does not write them.
 
-1. **The label and the status comment.** Each move changes the label `factory:is:<column>`, and changes the status
+1. **The label and the status comment.** Each move changes the label `factory:is:<stage>`, and changes the status
    comment.
 2. **`previous`.** Each move toward a state with an action that does not wait for you sets `previous`.
 3. **The limit.** At the limit, the issue goes to the `then` state, and not into the state.
@@ -805,10 +822,10 @@ When the error is in a state or a key, the message names it.
 
 | Rule | Example message |
 |------|-----------------|
-| 1. `version` is `1`. No key is unknown, at each level. | `factory.yaml: version 2 is not supported`<br>`factory.yaml: the state build has the unknown key step` |
+| 1. `version` is `1` or `2`. No key is unknown, at each level. | `factory.yaml: version 3 is not supported`<br>`factory.yaml: the state build has the unknown key step` |
 | 2. `start` exists, and its action is `prepare`. A state with `finish` exists. When a state has `merge-gate` or `retrospective`, a state with `build` exists. | `factory.yaml: the start state build has the action build; it needs the action prepare`<br>`factory.yaml: no state has the action finish`<br>`factory.yaml: the state merge has the action merge-gate, but no state has the action build; the action build pushes the branch and opens the pull request` |
 | 3. Each action type is in one state at most, except `approval`. | `factory.yaml: the states build and build-again both have the action build; an action other than approval is in one state at most` |
-| 4. Each state has `column`. No column is `queued`. | `factory.yaml: the state build has no column`<br>`factory.yaml: the state build has the column queued, which the factory keeps for new issues` |
+| 4. Each state has a `stage` or a `condition`. No stage is `queued`. The condition fits the action (section 9). | `factory.yaml: the state build has no stage and no condition`<br>`factory.yaml: the state build has the stage queued, which the factory keeps for new issues`<br>`factory.yaml: the state live needs the condition live` |
 | 5. `on-any-state` has `block`, `enter`, and `issue-text-changed`. Each one names a state that exists. The target of `issue-text-changed` has the action `approval`. The target of `enter` has the action `conversation`. The target of `block` is a state with no action. | `factory.yaml: key workflow.on-any-state.enter is missing`<br>`factory.yaml: on-any-state block goes to the state stuck, which does not exist`<br>`factory.yaml: the enter target blocked needs the action conversation`<br>`factory.yaml: the block target build has the action build; the block target must have no action` |
 | 6. Each `on` maps each event of the action, and no other event. | `factory.yaml: the state build has no next state for the event failed`<br>`factory.yaml: the state build has the event crashed, but the action build has no such event` |
 | 7. Each value of `on` is a state that exists, or `previous`. Each `limit.then` is a state that exists. | `factory.yaml: the state build goes to the state deploy for the event passed, but deploy does not exist`<br>`factory.yaml: the state implement goes to the state stuck at its limit, but stuck does not exist`<br>`factory.yaml: the state implement has the limit then previous; the then of a limit must be a state name` |
@@ -825,8 +842,8 @@ The loader also refuses these values:
 - A `limit.entries` that is not a whole number of 1 or more:
   `factory.yaml: key workflow.states.implement.limit.entries must be an integer of 1 or more`.
 - An unknown `mode` of `merge-gate`: `factory.yaml: the state merge has the unknown mode yolo`.
-- A column name or a review name with characters other than small letters, digits, and hyphens.
-- A column name with more than 39 characters.
+- A stage name or a review name with characters other than small letters, digits, and hyphens.
+- A stage name with more than 39 characters.
 - A `merge.required-checks` that is not a list of texts, has an empty name, or has the same name two times:
   `factory.yaml: key merge.required-checks has the name build two times`.
 - The state name `previous`: `factory.yaml: the state name previous is reserved`.
@@ -838,17 +855,17 @@ The default workflow is the `factory.yaml` of the jar, in
 merges a small change with a low risk automatically.
 
 ```yaml
-version: 1
+version: 2
 workflow:
   start: prepare
   on-any-state: { block: blocked, enter: live, issue-text-changed: text-changed }
   states:
     prepare:
-      column: in-progress
+      stage: in-progress
       action: { type: prepare }
       on: { done: implement }
     implement:
-      column: in-progress
+      stage: in-progress
       action:
         type: coding
         prompts: { implement: prompts/implement.md, fix: prompts/fix.md, continue: prompts/continue.md }
@@ -860,11 +877,11 @@ workflow:
         conflict-left: implement
         failed: blocked
     build:
-      column: in-progress
+      stage: in-progress
       action: { type: build }
       on: { passed: review, failed: implement }
     review:
-      column: in-review
+      stage: in-review
       action:
         type: reviews
         prompts:
@@ -875,11 +892,11 @@ workflow:
       limit: { entries: 10, then: blocked }
       on: { approved: risk, rejected: implement }
     risk:
-      column: in-review
+      stage: in-review
       action: { type: risk, prompts: { risk: prompts/risk.md } }
       on: { assessed: merge }
     merge:
-      column: in-review
+      stage: in-review
       action: { type: merge-gate, mode: risk }
       on:
         merged: done
@@ -888,26 +905,26 @@ workflow:
         conflict: implement
         factory-changed: factory-change-approval
     waits-for-approval:
-      column: waits-for-you
+      condition: waiting
       action: { type: approval }
       on: { approved: merge }
     factory-change-approval:
-      column: waits-for-you
+      condition: waiting
       action: { type: approval }
       on: { approved: merge }
     text-changed:
-      column: waits-for-you
+      condition: waiting
       action: { type: approval }
       on: { approved: previous }
     live:
-      column: waits-for-you
+      condition: live
       action: { type: conversation }
       on: { continue: previous, changed: build }
     blocked:
-      column: blocked
+      condition: blocked
       on: { continue: previous }
     done:
-      column: done
+      stage: done
       action: { type: finish }
 build:
   command: ./mvnw verify
@@ -934,31 +951,31 @@ A workflow without reviews and without risk, with an automatic merge. The state 
 the cycle `build`, `merge` has no other state with a limit (rule 10).
 
 ```yaml
-version: 1
+version: 2
 workflow:
   start: prepare
   on-any-state: { block: blocked, enter: live, issue-text-changed: text-changed }
   states:
-    prepare: { column: doing, action: { type: prepare }, on: { done: code } }
+    prepare: { stage: doing, action: { type: prepare }, on: { done: code } }
     code:
-      column: doing
+      stage: doing
       action: { type: coding, prompts: { implement: prompts/implement.md, fix: prompts/fix.md, continue: prompts/continue.md } }
       limit: { entries: 5, then: blocked }
       on: { changed: build, no-change: blocked, question: live, conflict-left: code, failed: blocked }
     build:
-      column: doing
+      stage: doing
       action: { type: build }
       limit: { entries: 10, then: blocked }
       on: { passed: merge, failed: code }
     merge:
-      column: doing
+      stage: doing
       action: { type: merge-gate, mode: auto-merge }
       on: { merged: done, needs-approval: approval, needs-new-reviews: build, conflict: code, factory-changed: approval }
-    approval: { column: needs-me, action: { type: approval }, on: { approved: merge } }
-    text-changed: { column: needs-me, action: { type: approval }, on: { approved: previous } }
-    live: { column: needs-me, action: { type: conversation }, on: { continue: previous, changed: build } }
-    blocked: { column: stuck, on: { continue: previous } }
-    done: { column: done, action: { type: finish } }
+    approval: { condition: waiting, action: { type: approval }, on: { approved: merge } }
+    text-changed: { condition: waiting, action: { type: approval }, on: { approved: previous } }
+    live: { condition: live, action: { type: conversation }, on: { continue: previous, changed: build } }
+    blocked: { condition: blocked, on: { continue: previous } }
+    done: { stage: done, action: { type: finish } }
 build:
   command: ./mvnw verify
 claude:
@@ -972,7 +989,7 @@ of a workflow:
 
 ```yaml
     review:
-      column: review
+      stage: review
       action: { type: reviews, prompts: { security: prompts/review-security.md } }
       limit: { entries: 10, then: blocked }
       on: { approved: merge, rejected: code }

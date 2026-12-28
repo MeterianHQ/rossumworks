@@ -22,7 +22,7 @@
 - **Separate reviews.** Each review is a new session that shares no context with the agent, and it is tied to
   the git tree hash of the change.
 - **Limits that stop loops.** A state can allow only a fixed number of entries, for example three build
-  failures. After that, the issue goes to Blocked and waits for a human, so it doesn't burn tokens forever.
+  failures. After that, the issue gets the badge "Blocked" and waits for a human, so it doesn't burn tokens forever.
 - **The factory knows your budget.** On a subscription, it reads the usage windows and stops new sessions at
   a threshold. With an API key, it stops at a daily budget.
 - **It runs the standard `claude` CLI.** It uses your subscription by default, with no extra service in
