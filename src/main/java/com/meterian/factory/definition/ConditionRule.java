@@ -13,10 +13,7 @@ final class ConditionRule {
         if (stateName.equals(blockTarget)) {
             return Condition.BLOCKED;
         }
-        if (action.equals(Optional.of(ActionType.CONVERSATION))) {
-            return Condition.LIVE;
-        }
-        return action.map(ActionType::waitsForYou).orElse(true) ? Condition.WAITING : Condition.WORKING;
+        return action.map(Condition::ofAction).orElse(Condition.WAITING);
     }
 
     static void verify(WorkflowDefinition workflow) throws DefinitionException {

@@ -1,5 +1,6 @@
 package com.meterian.factory.definition;
 
+import com.meterian.factory.state.ActionType;
 import java.util.Arrays;
 import java.util.Optional;
 
@@ -27,8 +28,16 @@ public enum Condition {
     }
 
     /** The stage of a state that has a condition in place of a stage. The status comment and the label show it. */
-    String stage() {
+    public String stage() {
         return stage;
+    }
+
+    /** The condition of a state with this action. */
+    public static Condition ofAction(ActionType action) {
+        if (action == ActionType.CONVERSATION) {
+            return LIVE;
+        }
+        return action.waitsForYou() ? WAITING : WORKING;
     }
 
     /** Finds a condition that a state can have in the YAML. */

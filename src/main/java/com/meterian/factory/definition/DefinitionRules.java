@@ -21,6 +21,7 @@ final class DefinitionRules {
         verifyBuildForAction(workflow, ActionType.RETROSPECTIVE);
         verifySingleActions(workflow);
         verifyOnAnyState(workflow);
+        ConditionRule.verify(workflow);
         for (StateDefinition state : workflow.states().values()) {
             verifyEvents(state);
         }

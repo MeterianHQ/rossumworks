@@ -5,6 +5,7 @@ import com.meterian.factory.definition.StateDefinition;
 import com.meterian.factory.definition.WorkflowDefinition;
 import com.meterian.factory.state.IssueRecord;
 import java.util.List;
+import java.util.Optional;
 
 /** Makes records in the states of the built-in workflow. The action and the stage come from the definition. */
 public final class RecordStates {
@@ -27,5 +28,10 @@ public final class RecordStates {
         StateDefinition state = WORKFLOW.state(stateName);
         IssueRecord moved = record.withMove(state.name(), state.actionType(), state.stage());
         return state.waitsForYou() ? moved : moved.withPreviousState(state.name());
+    }
+
+    /** Blocks the record as the engine does when the definition of the record does not load. */
+    public static IssueRecord blockWithoutDefinition(IssueRecord record) {
+        return record.withMove(record.state(), Optional.empty(), "blocked");
     }
 }

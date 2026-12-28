@@ -10,6 +10,7 @@ import com.meterian.factory.board.IssueCard;
 import com.meterian.factory.configuration.IsolationMode;
 import com.meterian.factory.definition.BuiltInDefinition;
 import com.meterian.factory.definition.DefinitionLookup;
+import com.meterian.factory.state.ActionType;
 import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.LivePlace;
@@ -520,12 +521,14 @@ class BoardPageTest {
     }
 
     @Test
-    void aBlockedCardWithoutAKnownStopShowsInTheColumnOfItsRecord() {
-        IssueCard blocked = card(record(9, "implement").withMove("implement", Optional.empty(), "blocked"));
+    void aBlockWithoutADefinitionShowsTheBadgeAndCountsInTheTotal() {
+        IssueCard blocked = card(RecordStates.blockWithoutDefinition(record(9, "implement")));
 
         String html = page.renderBoard(model(List.of(blocked)));
 
-        assertThat(html).containsSubsequence(columnName("Done"), columnName("Blocked"), "#9 ");
+        assertThat(html).containsSubsequence(columnName("In progress"), "<span class=\"badge\">Blocked</span>", "#9 ",
+                columnName("In review"));
+        assertThat(html).contains(tile("Stopped cards", "1 blocked"));
     }
 
     @Test
@@ -542,7 +545,7 @@ class BoardPageTest {
 
     @Test
     void showsACardOfAnUnknownColumnInAnExtraColumn() {
-        IssueCard later = card(record(9, "prepare").withMove("oldstate", Optional.empty(), "old-column"));
+        IssueCard later = card(record(9, "prepare").withMove("oldstate", Optional.of(ActionType.BUILD), "old-column"));
         PageModel model = withColumns(model(List.of(later, card(record(4, "prepare")))),
                 List.of("queued", "done"));
 

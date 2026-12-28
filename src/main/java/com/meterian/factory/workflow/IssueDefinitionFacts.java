@@ -1,8 +1,8 @@
 package com.meterian.factory.workflow;
 
+import com.meterian.factory.definition.Condition;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.StateDefinition;
-import com.meterian.factory.definition.WorkflowDefinition;
 import com.meterian.factory.state.ActionType;
 import com.meterian.factory.state.IssueRecord;
 import java.util.LinkedHashMap;
@@ -59,21 +59,33 @@ public final class IssueDefinitionFacts {
         }
     }
 
-    /**
-     * The stop of the work. Empty when the state works, when the definition does not load, or when the definition
-     * does not have the states of the record.
-     */
+    /** The stop of the work. Empty when the state works. The record gives the values that the definition does not have. */
     public Optional<WorkStop> findStop(IssueRecord record) {
-        WorkflowDefinition workflow;
-        try {
-            workflow = definitions.definitionOf(record).workflow();
-        } catch (IllegalStateException exception) {
+        Map<String, StateDefinition> states = findStates(record);
+        Condition condition = Optional.ofNullable(states.get(record.state()))
+                .filter(StateDefinition::waitsForYou)
+                .map(StateDefinition::condition)
+                .orElseGet(() -> readCondition(record));
+        if (condition == Condition.WORKING) {
             return Optional.empty();
         }
-        Optional<StateDefinition> workState = record.previousState().map(workflow.states()::get);
-        return Optional.ofNullable(workflow.states().get(record.state()))
-                .filter(StateDefinition::waitsForYou)
-                .flatMap(state -> workState.map(
-                        work -> new WorkStop(state.condition(), work.name(), work.stage())));
+        String workState = record.previousState().orElse(record.state());
+        String stage = Optional.ofNullable(states.get(workState)).map(StateDefinition::stage).orElse(record.stage());
+        return Optional.of(new WorkStop(condition, workState, stage));
+    }
+
+    /** Empty when the definition does not load. */
+    private Map<String, StateDefinition> findStates(IssueRecord record) {
+        try {
+            return definitions.definitionOf(record).workflow().states();
+        } catch (IllegalStateException exception) {
+            return Map.of();
+        }
+    }
+
+    private static Condition readCondition(IssueRecord record) {
+        Condition conditionWithoutAction = record.stage().equals(Condition.BLOCKED.stage())
+                ? Condition.BLOCKED : Condition.WAITING;
+        return record.action().map(Condition::ofAction).orElse(conditionWithoutAction);
     }
 }

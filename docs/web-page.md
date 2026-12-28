@@ -125,8 +125,8 @@ The [definition](factory-definition.md#9-the-stages-the-conditions-and-the-label
 The GitHub label and the status comment do not follow this rule. For example, a card with the badge "Blocked" can be
 in the column In review. The issue then has the label `factory:is:blocked`.
 
-When the definition of the issue does not load, the board does not know where the work stopped. The card then has no
-badge, and it goes to an extra column at the end, for example Blocked.
+When the definition of the issue does not load, the board does not know the column where the work stopped. The card
+then goes to an extra column at the end, for example Blocked. It keeps its badge, and the header counts it.
 
 ### The updates of the board
 
@@ -271,7 +271,7 @@ While the collection is paused:
   a person assigns to the account of the token, and an issue with a record of another factory only.
 - The worker does not assign a new issue to its account, so another factory can take the issue.
 - One exception: the worker blocks a new issue that has the label `factory:block` and is assigned to the account of
-  the token. It writes the status comment and shows the card in Blocked, but no agent starts.
+  the token. It writes the status comment and shows the card with the badge "Blocked", but no agent starts.
 - An issue with a status comment of this factory is not new. For example, another account owned the issue for some
   time. When the issue has no assignee again, the worker takes it back.
 - A card whose takeover still waits for a free slot goes away, because this factory has no record on the issue.

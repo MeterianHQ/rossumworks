@@ -26,7 +26,6 @@ public final class DefinitionLoader {
         WorkflowDefinition workflow = new WorkflowReader(format, new ActionReader(files, promptTexts))
                 .read(root.requireObject("workflow"));
         DefinitionRules.verify(workflow);
-        ConditionRule.verify(workflow);
         WorkflowGraph.verify(workflow);
         PromptPlaceholders.verify(workflow, promptTexts);
         DefinitionNode merge = root.requireObject("merge");

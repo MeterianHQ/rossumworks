@@ -48,22 +48,47 @@ class IssueDefinitionFactsTest {
         assertThat(facts.findStop(RecordStates.move(RecordStates.queued(ISSUE_NUMBER), stateName))).isEmpty();
     }
 
-    @Test
-    void aDefinitionThatDoesNotLoadGivesNoStop() {
-        IssueDefinitionFacts factsWithoutDefinition = new IssueDefinitionFacts(record -> {
-            throw new IllegalStateException("The definition does not load.");
-        });
-
-        assertThat(factsWithoutDefinition.findStop(stoppedRecord("implement", "blocked"))).isEmpty();
+    @ParameterizedTest
+    @CsvSource({
+            "waits-for-approval, WAITING, waits-for-you",
+            "live, LIVE, waits-for-you",
+            "blocked, BLOCKED, blocked"})
+    void aStopKeepsItsConditionWhenTheDefinitionDoesNotLoad(String stoppedState, Condition condition, String stage) {
+        assertThat(factsWithoutDefinition().findStop(stoppedRecord("review", stoppedState)))
+                .contains(new WorkStop(condition, "review", stage));
     }
 
     @Test
-    void aStateThatTheDefinitionDoesNotHaveGivesNoStop() {
+    void aStateThatWorksHasNoStopWhenTheDefinitionDoesNotLoad() {
+        IssueRecord inReview = RecordStates.move(RecordStates.queued(ISSUE_NUMBER), "review");
+
+        assertThat(factsWithoutDefinition().findStop(inReview)).isEmpty();
+    }
+
+    @Test
+    void aBlockWithoutADefinitionIsAStop() {
+        IssueRecord blocked = RecordStates.blockWithoutDefinition(
+                RecordStates.move(RecordStates.queued(ISSUE_NUMBER), "review"));
+
+        assertThat(factsWithoutDefinition().findStop(blocked))
+                .contains(new WorkStop(Condition.BLOCKED, "review", "blocked"));
+        assertThat(facts.findStop(blocked)).contains(new WorkStop(Condition.BLOCKED, "review", "in-review"));
+    }
+
+    @Test
+    void aStopKeepsItsConditionWhenTheDefinitionDoesNotHaveTheStates() {
         IssueRecord unknownState = stoppedRecord("implement", "blocked")
                 .withMove("removed-state", Optional.empty(), "removed-stage");
         IssueRecord unknownWorkState = stoppedRecord("implement", "blocked").withPreviousState("removed-state");
 
-        assertThat(facts.findStop(unknownState)).isEmpty();
-        assertThat(facts.findStop(unknownWorkState)).isEmpty();
+        assertThat(facts.findStop(unknownState)).contains(new WorkStop(Condition.WAITING, "implement", "in-progress"));
+        assertThat(facts.findStop(unknownWorkState))
+                .contains(new WorkStop(Condition.BLOCKED, "removed-state", "blocked"));
+    }
+
+    private static IssueDefinitionFacts factsWithoutDefinition() {
+        return new IssueDefinitionFacts(record -> {
+            throw new IllegalStateException("The definition does not load.");
+        });
     }
 }

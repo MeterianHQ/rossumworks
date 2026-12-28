@@ -1,5 +1,6 @@
 package com.meterian.factory.workflow;
 
+import com.meterian.factory.definition.Condition;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.FactoryDefinition;
 import com.meterian.factory.definition.OnAnyState;
@@ -14,8 +15,6 @@ import java.util.function.Function;
  * the issue is in the target state already (spec 4.4).
  */
 public final class OnAnyStateMoves {
-
-    private static final String BLOCKED_STAGE = "blocked";
 
     private final DefinitionLookup definitions;
     private final WorkspaceLayout layout;
@@ -39,7 +38,7 @@ public final class OnAnyStateMoves {
             definition = definitions.definitionOf(record);
         } catch (IllegalStateException exception) {
             events.writeBlock(record.issueNumber(), note);
-            return record.withNewestNote(note).withMove(record.state(), Optional.empty(), BLOCKED_STAGE);
+            return record.withNewestNote(note).withMove(record.state(), Optional.empty(), Condition.BLOCKED.stage());
         }
         if (record.state().equals(definition.workflow().onAnyState().block())) {
             return record;

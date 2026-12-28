@@ -143,6 +143,14 @@ class DefinitionLoaderTest {
     }
 
     @Test
+    void aVersion1FileWithOnlyNewKeyNamesNeedsTheConditions() {
+        String onlyNewKeyNames = VERSION_1_YAML.replace("version: 1", "version: 2").replace("column:", "stage:");
+
+        assertRefused(onlyNewKeyNames,
+                "factory.yaml: the state waits-for-approval needs the condition waiting");
+    }
+
+    @Test
     void refusesAStateWithAStageAndACondition() {
         assertRefused(DEFAULT_YAML.replace("      condition: live\n", "      condition: live\n      stage: talks\n"),
                 "factory.yaml: the state live has a stage and a condition; a state has only one of them");
