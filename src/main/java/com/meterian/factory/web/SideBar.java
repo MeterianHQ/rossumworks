@@ -7,12 +7,12 @@ final class SideBar {
             + "stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\">";
     /** A robot head, the worker of the factory. The name comes from the play R.U.R. of Karel Čapek. */
     private static final String LOGO = "<div class=\"logo\" title=\"RossumWorks\"><svg role=\"img\" "
-            + "aria-label=\"RossumWorks\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#ffffff\" stroke-width=\"1.6\" "
+            + "aria-label=\"RossumWorks\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" "
             + "stroke-linecap=\"round\" stroke-linejoin=\"round\"><title>RossumWorks</title>"
-            + "<path d=\"M12 6V3.2\"></path><circle cx=\"12\" cy=\"2.4\" r=\"0.9\" fill=\"#ffffff\"></circle>"
+            + "<path d=\"M12 6V3.2\"></path><circle cx=\"12\" cy=\"2.4\" r=\"0.9\" fill=\"currentColor\"></circle>"
             + "<path d=\"M6 6h12l2.5 3v8.5L18 21H6l-2.5-3.5V9z\"></path>"
-            + "<path d=\"M7.5 10.5h3.5v3h-3.5z\" fill=\"#ffffff\"></path>"
-            + "<path d=\"M13 10.5h3.5v3h-3.5z\" fill=\"#ffffff\"></path>"
+            + "<path d=\"M7.5 10.5h3.5v3h-3.5z\" fill=\"currentColor\"></path>"
+            + "<path d=\"M13 10.5h3.5v3h-3.5z\" fill=\"currentColor\"></path>"
             + "<path d=\"M8.5 17.5h7\"></path><path d=\"M10.5 16.5v2\"></path><path d=\"M13.5 16.5v2\"></path>"
             + "</svg></div>";
 
@@ -33,7 +33,7 @@ final class SideBar {
         html.append(">").append(ICON_START).append(drawIcon(page)).append("</svg></a>");
     }
 
-    private static String drawIcon(PageName page) {
+    private String drawIcon(PageName page) {
         return switch (page) {
             case BOARD -> "<rect x=\"3\" y=\"4\" width=\"5\" height=\"16\" rx=\"1.5\"></rect>"
                     + "<rect x=\"10\" y=\"4\" width=\"5\" height=\"11\" rx=\"1.5\"></rect>"

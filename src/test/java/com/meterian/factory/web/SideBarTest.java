@@ -2,6 +2,7 @@ package com.meterian.factory.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 class SideBarTest {
@@ -40,7 +41,9 @@ class SideBarTest {
     void theIconsAreHiddenFromTheScreenReaders() {
         String html = sideBar.render(PageName.BOARD);
 
-        assertThat(html.split("aria-hidden=\"true\"", -1)).hasSize(4);
+        assertThat(Pattern.compile("aria-hidden=\"true\"").matcher(html).results().count())
+                .isEqualTo(PageName.values().length);
+        assertThat(html).contains("<svg role=\"img\"");
         assertThat(html).doesNotContain("style=");
     }
 }

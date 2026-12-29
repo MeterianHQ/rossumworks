@@ -17,7 +17,7 @@ final class PageFrame {
                 + "<link rel=\"stylesheet\" href=\"/page.css\">"
                 + "<script src=\"/page.js\" defer></script>"
                 + "</head><body><div class=\"frame\">" + sideBar.render(page)
-                + "<div id=\"board\" data-source=\"" + page.contentAddress() + "\">" + content + "</div>"
+                + "<div id=\"board\" data-source=\"" + Html.escape(page.contentAddress()) + "\">" + content + "</div>"
                 + "</div></body></html>";
     }
 
