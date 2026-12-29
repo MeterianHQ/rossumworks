@@ -11,7 +11,7 @@ import java.util.Locale;
  */
 record FactoryStateText(String label, String className) {
 
-    /** A running factory without an issue in work only polls GitHub for new issues. */
+    /** A running factory without an issue in work polls GitHub and waits for work. */
     static FactoryStateText describe(FactoryState state, int issuesInWork) {
         if (state == FactoryState.RUNNING && issuesInWork == 0) {
             return new FactoryStateText("Polling", "polling");

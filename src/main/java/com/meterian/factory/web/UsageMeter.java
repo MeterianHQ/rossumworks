@@ -19,18 +19,27 @@ final class UsageMeter {
     /** The form of the header, for example "Week" and the meter. */
     String renderShort(UsageWindow window) {
         return "<span class=\"usage-item\" title=\"" + writeTooltip(window) + "\"><span class=\"usage-name\">"
-                + Html.escape(findShortName(window.name())) + "</span>" + renderMeter(window) + "</span>";
+                + Html.escape(describeShortName(window.name())) + "</span>" + renderMeter(window) + "</span>";
     }
 
     /** The form of the Settings page: one term and its value in a description list. */
     String renderLong(UsageWindow window) {
-        return "<dt>" + Html.escape(findLongName(window.name())) + "</dt><dd title=\"" + writeTooltip(window) + "\">"
+        return "<dt>" + Html.escape(describeLongName(window.name())) + "</dt><dd title=\"" + writeTooltip(window) + "\">"
                 + renderMeter(window) + "</dd>";
     }
 
+    /** The window as text, for example "5h 95%". The screen readers read it in place of the meter. */
+    String describe(UsageWindow window) {
+        return describeShortName(window.name()) + " " + calculatePercent(window) + "%";
+    }
+
+    private static long calculatePercent(UsageWindow window) {
+        return Math.clamp(Math.round(window.utilization() * 100), 0, 100);
+    }
+
     private String renderMeter(UsageWindow window) {
-        long percent = Math.clamp(Math.round(window.utilization() * 100), 0, 100);
-        return "<meter min=\"0\" max=\"100\" low=\"70\" high=\"90\" optimum=\"0\" value=\"" + percent
+        long percent = calculatePercent(window);
+        return "<meter aria-hidden=\"true\" min=\"0\" max=\"100\" low=\"70\" high=\"90\" optimum=\"0\" value=\"" + percent
                 + "\"></meter> " + percent + "%";
     }
 
@@ -38,7 +47,7 @@ final class UsageMeter {
         return Html.escape("Read at " + timeFormat.format(window.reportedAt()));
     }
 
-    private static String findShortName(String windowName) {
+    private static String describeShortName(String windowName) {
         return switch (windowName) {
             case "five_hour" -> "5h";
             case "seven_day" -> "Week";
@@ -46,7 +55,7 @@ final class UsageMeter {
         };
     }
 
-    private static String findLongName(String windowName) {
+    private static String describeLongName(String windowName) {
         return switch (windowName) {
             case "five_hour" -> "5-hour usage";
             case "seven_day" -> "Weekly usage";
