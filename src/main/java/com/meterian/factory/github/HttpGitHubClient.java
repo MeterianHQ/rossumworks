@@ -4,7 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.meterian.factory.configuration.RepositoryName;
-import com.meterian.factory.state.ColumnLabels;
+import com.meterian.factory.state.StageLabels;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -16,6 +16,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -33,7 +34,9 @@ public final class HttpGitHubClient implements GitHubClient {
     /** The page size of each list request, the maximum of GitHub. */
     private static final int PAGE_SIZE = 100;
     private static final String API_VERSION = "2022-11-28";
+    private static final Set<String> WRITE_PERMISSIONS = Set.of("admin", "write");
     private static final Pattern NEXT_LINK = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
+    private static final Pattern PARENT_ISSUE_URL = Pattern.compile("(/repos/[^/]+/[^/]+)/issues/(\\d+)$");
 
     /** A request that gets no answer in this time fails, so that a poll never waits without an end. */
     static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(60);
@@ -47,7 +50,7 @@ public final class HttpGitHubClient implements GitHubClient {
     private final GitHubRequestCounter requestCounter;
     private final GitHubRateLimit rateLimit;
     private final ConditionalRequestCache conditionalCache = new ConditionalRequestCache(CACHED_LIST_LIMIT);
-    private final ColumnLabelMemory columnLabels = new ColumnLabelMemory();
+    private final StageLabelMemory stageLabels = new StageLabelMemory();
 
     public HttpGitHubClient(URI apiBase, String token, RepositoryName repository, HttpClient httpClient) {
         this(apiBase, token, repository, httpClient, Clock.systemUTC());
@@ -120,6 +123,29 @@ public final class HttpGitHubClient implements GitHubClient {
     }
 
     @Override
+    public IssueKind findIssueKind(int number) {
+        String path = repositoryPath + "/issues/" + number;
+        HttpResponse<String> response = sendRaw("GET", path, null);
+        if (response.statusCode() == 404 || response.statusCode() == 410) {
+            return IssueKind.MISSING;
+        }
+        requireSuccess("GET", path, response);
+        JsonNode issue = parse(response.body());
+        if (issue.has("pull_request")) {
+            return IssueKind.PULL_REQUEST;
+        }
+        return issue.path("state").asText().equals("closed") ? IssueKind.CLOSED_ISSUE : IssueKind.OPEN_ISSUE;
+    }
+
+    @Override
+    public void closeIssue(int issueNumber) {
+        Map<String, String> change = new LinkedHashMap<>();
+        change.put("state", "closed");
+        change.put("state_reason", "completed");
+        send("PATCH", repositoryPath + "/issues/" + issueNumber, change);
+    }
+
+    @Override
     public List<IssueComment> comments(int issueNumber) {
         List<IssueComment> comments = new ArrayList<>();
         for (JsonNode item : readAllPagesConditionally(repositoryPath + "/issues/" + issueNumber
@@ -128,6 +154,18 @@ public final class HttpGitHubClient implements GitHubClient {
                     item.path("body").asText("")));
         }
         return comments;
+    }
+
+    /** GitHub gives the permission "write" for the role maintain, and "read" for the role triage. */
+    @Override
+    public boolean hasWriteAccess(String login) {
+        String path = repositoryPath + "/collaborators/" + encode(login) + "/permission";
+        HttpResponse<String> response = sendRaw("GET", path, null);
+        if (response.statusCode() == 404) {
+            return false;
+        }
+        requireSuccess("GET", path, response);
+        return WRITE_PERMISSIONS.contains(parse(response.body()).path("permission").asText());
     }
 
     @Override
@@ -195,21 +233,21 @@ public final class HttpGitHubClient implements GitHubClient {
 
     /** The caller knows the labels of the issue, so the client does not read the issue again. */
     @Override
-    public void setColumn(Issue issue, String column) {
-        String wantedLabel = ColumnLabels.labelName(column);
-        if (!columnLabels.isCreated(wantedLabel)) {
-            ensureLabel(wantedLabel, ColumnLabels.colorOf(column), ColumnLabels.describe(column));
-            columnLabels.rememberCreated(wantedLabel);
+    public void setStage(Issue issue, String stage) {
+        String wantedLabel = StageLabels.labelName(stage);
+        if (!stageLabels.isCreated(wantedLabel)) {
+            ensureLabel(wantedLabel, StageLabels.colorOf(stage), StageLabels.describe(stage));
+            stageLabels.rememberCreated(wantedLabel);
         }
-        for (String label : columnLabels.findPossibleColumnLabels(issue)) {
+        for (String label : stageLabels.findPossibleStageLabels(issue)) {
             if (!label.equals(wantedLabel)) {
                 removeLabel(issue.number(), label);
             }
         }
-        if (!columnLabels.isSurelyOnTheIssue(issue, wantedLabel)) {
+        if (!stageLabels.isSurelyOnTheIssue(issue, wantedLabel)) {
             addLabel(issue.number(), wantedLabel);
         }
-        columnLabels.remember(issue.number(), wantedLabel);
+        stageLabels.remember(issue.number(), wantedLabel);
     }
 
     @Override
@@ -240,6 +278,29 @@ public final class HttpGitHubClient implements GitHubClient {
         }
         requireSuccess("GET", path, response);
         return Optional.of(parse(response.body()).path("commit").path("sha").asText()).filter(sha -> !sha.isBlank());
+    }
+
+    @Override
+    public boolean createBranch(String branch, String commit) {
+        String path = repositoryPath + "/git/refs";
+        Map<String, String> reference = new LinkedHashMap<>();
+        reference.put("ref", "refs/heads/" + branch);
+        reference.put("sha", commit);
+        HttpResponse<String> response = sendRaw("POST", path, reference);
+        if (response.statusCode() == 422) {
+            return false;
+        }
+        requireSuccess("POST", path, response);
+        return true;
+    }
+
+    @Override
+    public String pullRequestBase(int pullRequestNumber) {
+        JsonNode base = send("GET", repositoryPath + "/pulls/" + pullRequestNumber, null).path("base").path("ref");
+        if (!base.isTextual() || base.asText().isBlank()) {
+            throw new GitHubException("GitHub sent the pull request #" + pullRequestNumber + " without a base branch.");
+        }
+        return base.asText();
     }
 
     @Override
@@ -334,7 +395,16 @@ public final class HttpGitHubClient implements GitHubClient {
             assignees.add(assignee.path("login").asText());
         }
         return new Issue(item.path("number").asInt(), item.path("title").asText(), item.path("body").asText(""),
-                labels, assignees);
+                labels, assignees, findParentNumber(item));
+    }
+
+    /** GitHub does not send the letter case of the configured repository name, so the comparison ignores it. */
+    private Optional<Integer> findParentNumber(JsonNode item) {
+        Matcher matcher = PARENT_ISSUE_URL.matcher(item.path("parent_issue_url").asText(""));
+        if (!matcher.find() || !matcher.group(1).equalsIgnoreCase(repositoryPath)) {
+            return Optional.empty();
+        }
+        return Optional.of(Integer.parseInt(matcher.group(2)));
     }
 
     private PullRequest toPullRequest(JsonNode item) {

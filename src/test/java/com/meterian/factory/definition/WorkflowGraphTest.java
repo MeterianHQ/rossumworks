@@ -19,7 +19,7 @@ class WorkflowGraphTest {
 
     @Test
     void refusesAnUnreachableState() {
-        String securityScan = "    security-scan:\n      column: in-progress\n      on: { continue: blocked }\n";
+        String securityScan = "    security-scan:\n      condition: waiting\n      on: { continue: blocked }\n";
 
         assertRefused(DEFAULT_YAML.replace("    review:\n", securityScan + "    review:\n"),
                 "factory.yaml: no state goes to the state security-scan");
@@ -39,7 +39,7 @@ class WorkflowGraphTest {
 
     @Test
     void refusesAStateWithoutAPathToFinish() {
-        String reviewAgain = "    review-again:\n      column: in-review\n      on: { continue: review }\n";
+        String reviewAgain = "    review-again:\n      condition: waiting\n      on: { continue: review }\n";
         String yaml = DEFAULT_YAML
                 .replace("on: { approved: risk, rejected: implement }",
                         "on: { approved: review-again, rejected: review-again }")

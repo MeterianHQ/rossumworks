@@ -31,6 +31,9 @@ More than one person can run a factory on the same repository at the same time. 
 of their own account. The assignee of an issue decides which factory works on it. See
 [More than one factory](docs/multiple-factories.md).
 
+One person can also run several factories at the same time: a normal factory, and one factory for each large
+feature. See [A factory for one feature](#a-factory-for-one-feature).
+
 ### The Claude sessions
 
 The worker starts three types of `claude` session for an issue:
@@ -61,6 +64,18 @@ transitions, the prompts of the sessions, the build command, and the target bran
 
 You follow each issue on the board or on GitHub. You can block an issue. You can also talk to the agent of an
 issue in a live conversation: this is the **live mode**.
+
+### The comments on an issue
+
+To give the agent a fix or a decision, write a comment on the issue. The agent reads the comment at the start of
+its next session. The reviews and the risk check also read it. A comment does not start a session: for a blocked
+issue, write the comment first, and then click Continue. When the merge gate blocked the issue, open a live
+conversation, because Continue goes back to the merge gate and no agent reads the comment. The factory reads only
+the comments of users with write access to the repository. When you answer the agent in a live conversation, the
+factory writes your decisions as a comment on the issue. You can correct them with a new comment. See
+[The owner comments](docs/factory-definition.md#71-the-owner-comments).
+
+### Your own workflow
 
 You can change the workflow. See [Factory definition](docs/factory-definition.md).
 
@@ -104,10 +119,13 @@ The factory is now ready to work. When the worker starts, it writes the address 
 `The web page is at http://127.0.0.1:8090/`. Open this address in your browser. If you gave a password to
 `create`, the board asks for it once on each device.
 
-The board shows the columns of the workflow: Queued, In progress, In review, Waits for you, Blocked, and
-Done. Each issue of the factory is a card that moves from column to column. The column
-"Waits for you" holds the issues that need you, for example to approve a merge. The buttons on a card let you
-approve the merge, block the issue, or talk to its agent. Only the subscription has the live mode, so with an
+The board shows the columns of the workflow: Queued, In progress, In review, and Done. Each issue of the factory
+is a card that moves from column to column. A card whose work stopped stays in its column, and a badge tells why:
+"Waits for you", "Live", or "Blocked". The badge "Waits for you" shows on the issues that need you, for example to
+approve a merge. In `.factory/factory.yaml`, the `stage` of a state gives the column, and the `condition` of a state
+gives the badge. See [Factory definition](docs/factory-definition.md#9-the-stages-the-conditions-and-the-labels).
+
+The buttons on a card let you approve the merge, block the issue, or talk to its agent. Only the subscription has the live mode, so with an
 API key you cannot talk to the agent.
 
 To give the factory an issue, assign the issue to the GitHub account of the token, and add the label
@@ -139,20 +157,43 @@ A quick factory can find an issue that another factory started with another defi
 issue. Push Continue on its card to continue with the current definition, and keep the work. If this machine has
 no worktree of the issue, the worker makes it from the pushed branch, and builds and reviews the change again.
 
+## A factory for one feature
+
+A large feature needs many issues, and these issues must not reach `main` one by one. A **feature factory** takes only
+the direct sub-issues of one feature issue, and merges them into one long-lived branch. It can run at the same time as
+your normal factory:
+
+```bash
+.factory/run.sh --feature 170 --feature-branch feature/container-isolation
+```
+
+Before you start it, upgrade all the factories of the repository. See [A factory for one feature](docs/feature-factory.md).
+
+## Signed commits
+
+A rule of your repository can require a **signed commit**: a commit with the signature of a GPG or SSH key. Without
+a setting, the factory makes its commits as `rossumworks`, without a signature. When your git settings have a
+signing key, `create` shows your name, your email, and your key, and asks if the factory signs its commits with
+them. The answer goes in the section `commits` of `worker.yaml`. Without a terminal, give `--sign-commits`.
+
+See [Configuration](docs/configuration.md#the-signed-commits).
+
 ## Documents
 
 | Page | Read it when you want to |
 |---|---|
 | [Tutorial](docs/tutorial.md) | try the factory on a sample project |
 | [Getting started](docs/getting-started.md) | install the factory on a repository, and start the worker |
-| [Configuration](docs/configuration.md) | change `worker.yaml`: the limits, the build environment, and the retries; or run a quick factory with `run --defaults` |
+| [Configuration](docs/configuration.md) | change `worker.yaml`: the limits, the build environment, the signed commits, and the retries; or run a quick factory with `run --defaults` |
 | [Providers](docs/providers.md) | select the subscription or an API key, and set the daily budget |
 | [Issues and labels](docs/issues-and-labels.md) | give work to the factory, and control an issue with the labels |
 | [Live mode](docs/live-mode.md) | talk to the agent of an issue |
 | [Web page](docs/web-page.md) | use the board, its buttons, and Stop and Start |
+| [The factory on macOS](docs/macos.md) | run the worker on a Mac, and open the live mode in Terminal or iTerm |
 | [A worker on a cloud VM](docs/cloud-worker.md) | run the worker on a Linux VM in the cloud, and use it from your computer |
 | [More than one factory](docs/multiple-factories.md) | run more than one factory on one repository |
-| [Events](docs/events.md) | watch the worker from a script or a monitoring agent |
+| [A factory for one feature](docs/feature-factory.md) | work on a large feature on its own branch |
+| [Events](docs/events.md) | watch the worker from a script or a monitoring agent, or see the time and the cost of the issues |
 | [Factory definition](docs/factory-definition.md) | change the workflow, the prompts, the build, or the target branch of the merges |
 | [Legal considerations](docs/legal-considerations.md) | know the terms of Anthropic about the providers |
 | [FAQ](docs/faq.md) | find the answer to a frequent question |

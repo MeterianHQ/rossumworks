@@ -6,11 +6,14 @@ import com.meterian.factory.definition.WorkflowDefinition;
 import com.meterian.factory.github.GitHubClient;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.github.RequestLabels;
+import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.workflow.IssueDefinitionFacts;
 import com.meterian.factory.workflow.IssueText;
 import com.meterian.factory.workflow.StartAgainCheck;
 import com.meterian.factory.workflow.StatusPublisher;
+import com.meterian.factory.workflow.WorkspaceLayout;
+import java.util.Optional;
 
 /** The label factory:start-again, and the new record that removes it. */
 final class StartAgainRequests {
@@ -31,9 +34,11 @@ final class StartAgainRequests {
     private final DefinitionSource definitions;
     private final IssueDefinitionFacts facts;
     private final WorkerMove workerMove;
+    private final Optional<FeatureTarget> feature;
 
     StartAgainRequests(GitHubClient gitHub, StatusPublisher statusPublisher, DefinitionSource definitions,
-                       WorkerMove workerMove) {
+                       WorkerMove workerMove, Optional<FeatureTarget> feature) {
+        this.feature = feature;
         this.gitHub = gitHub;
         this.workerMove = workerMove;
         this.statusPublisher = statusPublisher;
@@ -55,7 +60,8 @@ final class StartAgainRequests {
 
     /**
      * A pull request that GitHub merged makes the issue go to the finish state, so the change never gets made again.
-     * A record whose definition does not load stays as it is.
+     * A record whose definition does not load stays as it is. The same applies to a record of another target branch
+     * while its old branch exists: {@link OtherTargetBlock} then writes the note that tells to delete the branch.
      */
     private IssueRecord createNextRecord(Issue issue, IssueRecord record) {
         WorkflowDefinition workflow;
@@ -70,9 +76,17 @@ final class StartAgainRequests {
         if (record.pullRequestNumber().map(gitHub::isMerged).orElse(false)) {
             return workerMove.moveTo(workflow, record, workflow.finishState()).withNote(MERGED_NOTE);
         }
-        return definitions.current()
-                .map(current -> createQueuedRecord(issue, record, current))
-                .orElseGet(() -> record.withNote(NO_CURRENT_VERSION_NOTE));
+        Optional<DefinitionVersion> current = definitions.current();
+        if (current.isEmpty()) {
+            return record.withNote(NO_CURRENT_VERSION_NOTE);
+        }
+        return hasTheBranchOfAnotherTarget(record) ? record : createQueuedRecord(issue, record, current.get());
+    }
+
+    /** The gatekeeper of this factory does not know the commits of the old branch, so it refuses to replace them. */
+    private boolean hasTheBranchOfAnotherTarget(IssueRecord record) {
+        return !record.feature().equals(feature)
+                && gitHub.findBranchHead(WorkspaceLayout.branch(record.issueNumber())).isPresent();
     }
 
     /**
@@ -85,7 +99,8 @@ final class StartAgainRequests {
         IssueRecord queued = IssueRecord.queued(issue.number(), workflow.start())
                 .withDefinitionVersion(current.identifier())
                 .withIssueTextHash(IssueText.computeHash(issue))
-                .withNote(STARTED_AGAIN_NOTE);
+                .withNote(STARTED_AGAIN_NOTE)
+                .withFeature(feature);
         workerMove.writeMoveOfAnotherState(workflow, record, queued);
         return record.statusCommentId().map(queued::withStatusComment).orElse(queued);
     }

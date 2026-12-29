@@ -7,8 +7,17 @@ Each person runs a worker with a GitHub token of their own account. The assignee
 factory works on it: each factory works only on the issues of the GitHub account of its token. A change of the
 assignee counts, also when another account makes it.
 
+One person can also run several factories with one account. See "Several factories of one person" below.
+
 In this page, the **earlier factory** is the factory that loses an issue, and the **new factory** is the factory
 of the new assignee.
+
+## Several factories of one person
+
+You can run one [normal factory](glossary.md) and several feature factories with the same GitHub account at the same
+time. Here the assignee does not select the factory: the parent of the issue selects it. Each feature factory takes
+only the direct sub-issues of its feature issue. The normal factory does not take them. See
+[A factory for one feature](feature-factory.md).
 
 ## How a factory takes an issue
 
@@ -117,6 +126,18 @@ continue. After the upgrade, assign the waiting issues, or set `only-assigned-is
 
 An older factory ignores the assignees. Thus upgrade all the factories of a repository at the same time.
 
+Before you start a [feature factory](feature-factory.md#upgrade-first), upgrade all the factories of the repository.
+An older factory takes the sub-issues of the feature, and it cannot read the status comments of a feature factory.
+
+After the agent reads an [owner comment](factory-definition.md#71-the-owner-comments), the status comment has the new
+key `lastReadCommentId`. An older factory cannot read this status comment, and it blocks the issue. Thus do not go back
+to an older version while such an issue is in work.
+
 Before the upgrade, look at the issues with the label `factory`. Assign them to the GitHub account of the token.
 
 The labels are always orders. See "Who can add a label" in [Issues and labels](issues-and-labels.md).
+
+The release 0.11.0 writes the status comment with the field `stage` in place of `column`. A factory of the
+release 0.10.0 or earlier cannot read this comment, and it cannot load a definition with `version: 2`. Thus, upgrade all
+the factories of the repository before one factory takes an issue of another factory. The new release reads the
+status comments and the definitions of the earlier releases.

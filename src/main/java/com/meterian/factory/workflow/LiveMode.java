@@ -28,6 +28,7 @@ final class LiveMode {
     private final PageRequests pageRequests;
     private final IssueEnvironment environment;
     private final LiveFileCollector fileCollector;
+    private final LiveDecisions liveDecisions;
 
     LiveMode(Git git, GitHubClient gitHub, LiveSessions liveSessions, PageRequests pageRequests,
              IssueEnvironment environment) {
@@ -37,6 +38,7 @@ final class LiveMode {
         this.gitHub = gitHub;
         this.liveSessions = liveSessions;
         this.pageRequests = pageRequests;
+        this.liveDecisions = new LiveDecisions(gitHub, environment.resultFiles());
     }
 
     /**
@@ -53,6 +55,10 @@ final class LiveMode {
                 () -> new LiveSession(git.headCommit(worktree), Optional.empty(), LivePlace.GITHUB_COMMENT));
         environment.prepare(worktree, new CommandContext(CommandType.LIVE_CONVERSATION, targetBranch));
         LivePlace place = pageRequests.takeEnterPlace(record.issueNumber());
+        if (record.live().isEmpty()) {
+            // Only a conversation with the owner gives decisions, so a file from before it does not count.
+            new FactoryFolder(environment.resultFiles(), worktree).deleteDecisions();
+        }
         String link = liveSessions.open(record.issueNumber(), record.sessionId(), worktree, allowedTools);
         postOpenComment(record.issueNumber(), worktree, link);
         IssueRecord opened = record.withLive(before.withLink(link).withPlace(place)).withNote(OPEN_NOTE);
@@ -74,6 +80,7 @@ final class LiveMode {
     void close(IssueRecord record, Path worktree) {
         liveSessions.close(record.issueNumber());
         environment.collect(worktree, CommandType.LIVE_CONVERSATION);
+        liveDecisions.post(record.issueNumber(), worktree);
         new FactoryFolder(environment.resultFiles(), worktree).deleteQuestion();
     }
 

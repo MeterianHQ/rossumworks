@@ -72,6 +72,11 @@ public final class ApiKeyProvider implements Provider {
     }
 
     @Override
+    public boolean paysEachSession() {
+        return true;
+    }
+
+    @Override
     public PhaseGuard createPhaseGuard(UsageTracker usageTracker, CostEvents costEvents, Clock clock)
             throws IOException {
         return new BudgetTracker(dailyBudgetUsd, costEvents, clock);

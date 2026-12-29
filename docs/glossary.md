@@ -11,16 +11,20 @@ When a new document needs a new term, add the term to this page first.
 | action | What the worker does in a state, for example `coding`, `build`, or `reviews`. An action ends with an event. See [Factory definition](factory-definition.md). |
 | agent | The `claude` session that writes the change of an issue. The worker uses the same agent again for each fix of the issue. |
 | allowed host | In the isolation mode `container`, a host that a container of the issue can connect to through the proxy, only on port 443. The hosts that `claude` needs are always allowed hosts. |
+| badge | The colored text at the top of a stopped card: "Waits for you", "Live", or "Blocked". See [Web page](web-page.md#the-stopped-cards). |
 | block state | The state where a blocked issue goes. In the default workflow, it is `blocked`. The error messages call it the block target. |
 | board | The web page of the worker. It shows each issue as a card. See [Web page](web-page.md). |
 | build command | The command that compiles and tests each change, in `build.command` of the definition. The exit code 0 means that the build passed. See [Factory definition](factory-definition.md). |
+| canary jar | The jar of the newest `main` that passes "Build and test". It is in the GitHub pre-release `canary`. It is not a release. See [Contributing](../CONTRIBUTING.md#the-canary-jar). |
 | card | One issue on the board. |
 | check run | A result of GitHub on a commit, for example a job of GitHub Actions. The merge gate reads the check runs that `merge.required-checks` names. It is not the tile "Last GitHub check" of the board, which gives the time of the last poll. See [Factory definition](factory-definition.md). |
 | coding agent | An AI program that writes code, for example Claude Code or Codex. Only [How this factory compares to others](comparison.md) uses it. |
 | collection | The step where the worker takes a new issue: it assigns the issue to its account, writes the status comment, and shows the card in Queued. You can pause it on the board. See [Web page](web-page.md#pause-the-collection-of-new-issues). |
+| condition | Why the work of an issue does not continue: `waiting`, `live`, or `blocked`. A state has a stage or a condition. See [Factory definition](factory-definition.md#9-the-stages-the-conditions-and-the-labels). |
 | console | The panel on the right of the board that shows the newest log events. It is closed until you click **Console**. See [Web page](web-page.md#the-console). |
 | container of the issue | In the isolation mode `container`, the Docker container where the sessions, the builds, and the live conversations of one issue run. This mode is not available yet. |
 | daily budget | With an API key, the maximum cost of one day, in `limits.daily-budget-usd`. See [Providers](providers.md). |
+| decisions comment | The comment that the worker writes on the issue at the end of a live conversation. It contains the decisions of the owner, and it is an owner comment. See [Factory definition](factory-definition.md#71-the-owner-comments). |
 | default mode | The mode of `run --defaults`. The worker uses the default values and reads no `worker.yaml`. Without `.factory` on the default branch, it uses the built-in definition. See [Configuration](configuration.md#the-default-mode). |
 | definition | The folder `.factory` of your repository, or the definition folder. It holds the workflow, the prompts, the build command, the target branch, and the allowed tools. See [Factory definition](factory-definition.md). |
 | definition copy | A copy of one version of the definition folder, in `<work folder>/definitions/<hash>/`. The worker writes it, and an issue reads its definition from it. |
@@ -30,6 +34,10 @@ When a new document needs a new term, add the term to this page first.
 | enter state | The state where an issue goes when you open the live mode. In the default workflow, it is `live`. The error messages call it the enter target. |
 | event | The result of an action, for example `passed` or `failed`. The workflow uses the event to select the next state. |
 | factory | All the parts together: the worker, the board, the gatekeeper, the definition, and the `claude` sessions. |
+| factory skill | The skill `/factory:how-the-factory-works` that tells the agent the rules of the factory in a live conversation. See [Live mode](live-mode.md#the-factory-skill). |
+| feature branch | The long-lived branch that receives the changes of one feature. See [A factory for one feature](feature-factory.md). |
+| feature factory | A factory that works only on the sub-issues of one feature issue. See [A factory for one feature](feature-factory.md). |
+| feature issue | The GitHub issue that is the parent of the sub-issues of one feature. It has the label `factory:feature`. |
 | gate | A check that each change must pass before the merge: the build command, the reviews, the risk check, and the merge gate. See [FAQ](faq.md). |
 | gatekeeper | A local git repository. Each push of the worker goes through it, and it forwards the push to GitHub only when the push is safe. See [More than one factory](multiple-factories.md). |
 | hidden entry | A file or a folder whose name starts with a dot, for example `.git`. The worker skips the hidden entries of the definition folder. |
@@ -43,8 +51,12 @@ When a new document needs a new term, add the term to this page first.
 | merge gate | The action `merge-gate`. It merges the change, or waits for your approval. See [Factory definition](factory-definition.md). |
 | native program | The program of the factory for one platform, for example `rossumworks-$VERSION-linux-x64`. GraalVM compiles it from the jar, so it needs no JDK. See [Getting started](getting-started.md). |
 | new issue | An issue with the label `factory` on which this factory has no record. |
+| normal factory | A factory without the option `--feature`. |
+| normal target branch | The branch in `merge.target-branch` of the definition, for example `main`. |
 | note | A short text that the worker writes in the status comment. The card shows the newest note. |
+| owner comment | A comment on the issue from a user with write access to the repository. A comment that a factory writes is not an owner comment, with the exception of the decisions comment. The agent, the reviews, and the risk check read the owner comments. See [Factory definition](factory-definition.md#71-the-owner-comments). |
 | paused entry | An entry into a state whose action started, and that a question of the agent or an Enter stops for a live conversation. The return with `continue` continues it, so the limit of the state does not count it again. See [Factory definition](factory-definition.md), section 8. |
+| phase | One run of `claude` in a session. The agent uses one session for all its phases. Each review and each risk check has its own session with one phase. |
 | previous | The last state with an action that does not wait for you. See [Factory definition](factory-definition.md). |
 | provider | The source of the access to Claude for the `claude` sessions, and of the payment: your Claude subscription, or an Anthropic API key. See [Providers](providers.md). |
 | proxy | In the isolation mode `container`, the program that lets a container of the issue connect only to the allowed hosts. |
@@ -53,19 +65,26 @@ When a new document needs a new term, add the term to this page first.
 | Remote Control | The function of Claude Code that opens a session on claude.ai. |
 | request label | A label that tells the factory what to do: `factory`, `factory:approve`, `factory:block`, `factory:enter`, or `factory:start-again`. See [Issues and labels](issues-and-labels.md). |
 | result file | A file of the folder `.factory-work` in the worktree, for example `question.md`, `description.md`, or `risk.json`. The agent and the worker use it to give text to each other. |
+| retrospective | The answers of the agent about its own work: its hardest decision, the alternatives that it rejected, and what it is least confident about. The action `retrospective` asks for them in the session of the agent, and writes them in the pull request. See [Factory definition](factory-definition.md), section 6.6. |
 | review | A `claude` session that checks the change of the agent. Each review is a new session. |
+| review note | Information of a review for the owner. It does not block the merge, and it is not a note of the status comment. |
+| review result | What one review gives at its end: the verdict, the findings, and the review notes. |
 | review round | One run of all the reviews of the workflow. |
 | reviews approved tree | The git tree hash of the last review round where all the reviews approved. The next review round reads only the difference after it. It is not the tree that you approve for the merge. See [Factory definition](factory-definition.md), section 7. |
 | risk check | A `claude` session that gives the risk of the change (low, medium, or high), and tells if the change is small. |
 | session | A conversation with `claude`. The worker can continue the session of the agent. |
+| signed commit | A commit with the signature of a GPG, SSH, or X.509 key. The section `commits` of `worker.yaml` gives the key of the factory. See [Configuration](configuration.md). |
 | slot | A place for one card in work. A card in Queued, a card in Done, and a blocked card hold no slot. `limits.parallel-issues` gives the number of slots. See [Configuration](configuration.md). |
 | snapshot | A git commit of all the files of a worktree, without the files that git ignores. A transfer uses it. It is not a commit of the branch of the issue. |
+| stage | How far the work of an issue is, for example `in-progress`. Several states can have the same stage. The board shows each stage as a column. See [Factory definition](factory-definition.md#9-the-stages-the-conditions-and-the-labels). |
 | start state | The first state of the workflow. In the default workflow, it is `prepare`. |
 | state | One step of the workflow. An issue is always in one state. |
+| statistics | The time and the cost of each action of each issue. The command `stats` prints them. See [Events](events.md#the-statistics). |
 | status comment | The comment that the worker writes on each issue. It holds the state of the issue in the workflow. |
 | takeover | The moment when the factory of a new assignee starts its work on an issue. See [More than one factory](multiple-factories.md). |
-| target branch | The branch that the pull requests of the factory merge into: `merge.target-branch` in `.factory/factory.yaml`. |
+| target branch | The branch that the pull requests of the factory merge into: `merge.target-branch` in `.factory/factory.yaml`. In a feature factory, it is the feature branch. |
 | task | One unit of work that a tool gets, for example an issue, a ticket, a prompt, or a specification. Only [How this factory compares to others](comparison.md) uses it. |
+| stopped card | A card of an issue whose state has a condition. The card stays in the column where its work stopped. See [Web page](web-page.md#the-stopped-cards). |
 | text-change state | The state where an issue goes when its text changed. In the default workflow, it is `text-changed`. |
 | transfer | In the isolation mode `container`, the copy of the files of an issue between the worktree and the container of the issue. |
 | transfer marker | A file in the work folder that tells which command changes the files in the container of an issue. The worker deletes it when the files are in the worktree. |

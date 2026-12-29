@@ -1,32 +1,41 @@
 package com.meterian.factory.definition;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-/** Reads a state of the workflow: its column, its action, its limit, and its next states. */
+/** Reads a state of the workflow: its stage, its condition, its action, its limit, and its next states. */
 final class StateReader {
 
-    private static final Set<String> STATE_KEYS = Set.of("column", "action", "limit", "on");
+    private static final Set<String> COMMON_KEYS = Set.of("action", "limit", "on");
     private static final Set<String> LIMIT_KEYS = Set.of("entries", "then");
     private static final int MINIMUM_ENTRIES = 1;
 
+    private final StateFormat format;
     private final ActionReader actionReader;
 
-    StateReader(ActionReader actionReader) {
+    StateReader(StateFormat format, ActionReader actionReader) {
+        this.format = format;
         this.actionReader = actionReader;
     }
 
-    StateDefinition read(String name, DefinitionNode state) throws DefinitionException {
+    StateDefinition read(String name, DefinitionNode state, String blockTarget) throws DefinitionException {
         if (!state.isObject()) {
             throw DefinitionNode.createFailure("the state " + name + " must be a section");
         }
-        refuseUnknownKey(name, state, STATE_KEYS, "");
-        String column = readColumn(name, state);
+        refuseUnknownKey(name, state, findAllowedKeys(), "");
         Optional<ActionDefinition> action = readAction(name, state);
         Optional<LimitDefinition> limit = readLimit(name, state);
-        return new StateDefinition(name, column, action, limit, readNextStates(state));
+        StatePlace place = format.readPlace(name, state, action.map(ActionDefinition::type), blockTarget);
+        return new StateDefinition(name, place.stage(), place.condition(), action, limit, readNextStates(state));
+    }
+
+    private Set<String> findAllowedKeys() {
+        Set<String> allowedKeys = new HashSet<>(COMMON_KEYS);
+        allowedKeys.addAll(format.placeKeys());
+        return allowedKeys;
     }
 
     /** Refuses a key outside the allowed keys. The message names the key relative to the state. */
@@ -37,25 +46,6 @@ final class StateReader {
             throw DefinitionNode.createFailure(
                     "the state " + stateName + " has the unknown key " + keyPrefix + unknownKey.get());
         }
-    }
-
-    private static String readColumn(String stateName, DefinitionNode state) throws DefinitionException {
-        String column = state.findText("column")
-                .orElseThrow(() -> DefinitionNode.createFailure("the state " + stateName + " has no column"));
-        if (ColumnNames.QUEUED.equals(column)) {
-            throw DefinitionNode.createFailure("the state " + stateName
-                    + " has the column queued, which the factory keeps for new issues");
-        }
-        if (!ColumnNames.isValid(column)) {
-            throw DefinitionNode.createFailure("the state " + stateName + " has the column " + column
-                    + "; a column has only small letters, digits, and hyphens");
-        }
-        if (!ColumnNames.fitsInALabel(column)) {
-            throw DefinitionNode.createFailure("the state " + stateName + " has the column " + column
-                    + "; a column has " + ColumnNames.MAXIMUM_LENGTH
-                    + " characters or less, because a GitHub label has 50 characters or less");
-        }
-        return column;
     }
 
     private Optional<ActionDefinition> readAction(String stateName, DefinitionNode state)

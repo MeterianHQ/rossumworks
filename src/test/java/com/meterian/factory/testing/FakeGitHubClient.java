@@ -10,14 +10,16 @@ import com.meterian.factory.github.GitHubException;
 import com.meterian.factory.github.GitHubRateLimitException;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.github.IssueComment;
+import com.meterian.factory.github.IssueKind;
 import com.meterian.factory.github.MergeOutcome;
 import com.meterian.factory.github.PullRequest;
-import com.meterian.factory.state.ColumnLabels;
+import com.meterian.factory.state.StageLabels;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -26,6 +28,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** An in-memory GitHub for the workflow tests. All methods are thread safe. */
 public final class FakeGitHubClient implements GitHubClient {
@@ -33,12 +36,18 @@ public final class FakeGitHubClient implements GitHubClient {
     private final Map<Integer, Issue> issues = new TreeMap<>();
     private final Map<Integer, Set<String>> labels = new TreeMap<>();
     private final Set<Integer> closedIssues = new HashSet<>();
+    private final List<Integer> closedByTheFactory = new ArrayList<>();
+    private final Map<Integer, Integer> parents = new TreeMap<>();
+    private final Map<String, String> createdBranches = new TreeMap<>();
+    private boolean refusesTheBranchCreation;
+    private boolean failsTheNextClose;
     private final Map<Integer, Set<String>> assignees = new TreeMap<>();
     private final Map<Integer, List<AssignmentEvent>> assignmentEventsByIssue = new TreeMap<>();
     private final Set<String> createdLabels = new LinkedHashSet<>();
     private final Map<Integer, List<IssueComment>> commentsByIssue = new TreeMap<>();
     private final List<PullRequest> pullRequests = new ArrayList<>();
     private final Set<Integer> mergedPullRequests = new HashSet<>();
+    private final Set<Integer> closedPullRequests = new HashSet<>();
     private final Deque<MergeOutcome> mergeOutcomes = new ArrayDeque<>();
     private final List<Integer> squashMergeCalls = new ArrayList<>();
     private final List<String> squashMergeShas = new ArrayList<>();
@@ -58,6 +67,7 @@ public final class FakeGitHubClient implements GitHubClient {
     private boolean answersAnOldPullRequestHead;
     private String authenticatedLogin = "factory-bot";
     private long nextCommentId = 1000;
+    private final Set<String> loginsWithWriteAccess = new HashSet<>();
     private long nextAssignmentEventId = 1;
     private int assignmentEventReads;
     private final Map<Integer, Integer> commentReadsByIssue = new TreeMap<>();
@@ -79,6 +89,8 @@ public final class FakeGitHubClient implements GitHubClient {
     private RuntimeException removeLabelFailureAfterTheMerge;
     private RuntimeException nextRemoveLabelFailure;
     private boolean failsTheNextIssueList;
+    private final Set<String> labelsWithAFailingList = new HashSet<>();
+    private final Map<String, Issue> outdatedIssueByLabel = new HashMap<>();
     private boolean failsTheNextPullRequestBodyEdit;
     private Runnable pullRequestBodyEditAction = () -> { };
     private Runnable squashMergeAction = () -> { };
@@ -98,8 +110,46 @@ public final class FakeGitHubClient implements GitHubClient {
     }
 
     /** A person closes the issue. The list of the open issues then does not show it. */
-    public synchronized void closeIssue(int number) {
+    public synchronized void closeIssueByAPerson(int number) {
         closedIssues.add(number);
+    }
+
+    public synchronized void reopenIssue(int number) {
+        closedIssues.remove(number);
+    }
+
+    /** The issue is a sub-issue of the parent. */
+    public synchronized void setParent(int issueNumber, int parentNumber) {
+        parents.put(issueNumber, parentNumber);
+    }
+
+    public synchronized void removeParent(int issueNumber) {
+        parents.remove(issueNumber);
+    }
+
+    /** The next closeIssue throws a GitHubException, as a lost connection does. */
+    public synchronized void failTheNextClose() {
+        failsTheNextClose = true;
+    }
+
+    /** The issues that closeIssue closed, in order. */
+    public synchronized List<Integer> closedByTheFactory() {
+        return List.copyOf(closedByTheFactory);
+    }
+
+    /** GitHub refuses each new branch, as it does for a name that it does not accept. */
+    public synchronized void refuseTheBranchCreation() {
+        refusesTheBranchCreation = true;
+    }
+
+    /** The commit of each branch that createBranch created. */
+    public synchronized Map<String, String> createdBranches() {
+        return Map.copyOf(createdBranches);
+    }
+
+    /** A person changes the base branch of the pull request. */
+    public synchronized void changeBaseByAPerson(int pullRequestNumber, String branch) {
+        baseBranches.put(pullRequestNumber, branch);
     }
 
     /** A person edits the title and the body of the issue. */
@@ -146,24 +196,33 @@ public final class FakeGitHubClient implements GitHubClient {
         assigningAction = action;
     }
 
+    public synchronized void giveWriteAccess(String login) {
+        loginsWithWriteAccess.add(login);
+    }
+
+    @Override
+    public synchronized boolean hasWriteAccess(String login) {
+        return loginsWithWriteAccess.contains(login);
+    }
+
     public synchronized long addCommentBy(int issueNumber, String author, String body) {
         long id = nextCommentId++;
         commentsByIssue.get(issueNumber).add(new IssueComment(id, author, body));
         return id;
     }
 
-    /** The column of the one column label of the issue. Empty when the issue has no column label or several. */
-    public synchronized Optional<String> columnOf(int issueNumber) {
-        Set<String> columnLabels = columnLabelsOf(issueNumber);
-        if (columnLabels.size() != 1) {
+    /** The stage of the one stage label of the issue. Empty when the issue has no stage label or several. */
+    public synchronized Optional<String> stageOf(int issueNumber) {
+        Set<String> stageLabels = stageLabelsOf(issueNumber);
+        if (stageLabels.size() != 1) {
             return Optional.empty();
         }
-        String label = columnLabels.iterator().next();
-        return Optional.of(label.substring(ColumnLabels.labelName("").length()));
+        String label = stageLabels.iterator().next();
+        return Optional.of(label.substring(StageLabels.labelName("").length()));
     }
 
-    public synchronized Set<String> columnLabelsOf(int issueNumber) {
-        return labels.get(issueNumber).stream().filter(ColumnLabels::isColumnLabel)
+    public synchronized Set<String> stageLabelsOf(int issueNumber) {
+        return labels.get(issueNumber).stream().filter(StageLabels::isStageLabel)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
@@ -339,6 +398,23 @@ public final class FakeGitHubClient implements GitHubClient {
         failsTheNextIssueList = true;
     }
 
+    /** The next openIssuesWithLabel of this label throws a GitHubException, as a lost connection does. */
+    public synchronized void failTheNextListOf(String label) {
+        labelsWithAFailingList.add(label);
+    }
+
+    /**
+     * The next openIssuesWithLabel of this label also gives this issue with the label, also when the issue is closed.
+     * GitHub gives such a list when the poll reads it before the end of the work.
+     */
+    public synchronized void showInTheNextListOf(String label, int issueNumber) {
+        Issue issue = issue(issueNumber);
+        Set<String> outdatedLabels = new HashSet<>(issue.labels());
+        outdatedLabels.add(label);
+        outdatedIssueByLabel.put(label, new Issue(issue.number(), issue.title(), issue.body(),
+                Set.copyOf(outdatedLabels), issue.assignees(), issue.parentNumber()));
+    }
+
     /** The comments of the issue throw an IllegalStateException, as an unexpected defect does. */
     public synchronized void failTheCommentsOf(int issueNumber) {
         issuesWithFailingComments.add(issueNumber);
@@ -355,8 +431,13 @@ public final class FakeGitHubClient implements GitHubClient {
             failsTheNextIssueList = false;
             throw new IllegalStateException("A defect in the list of the issues");
         }
-        return issues.keySet().stream().filter(number -> !closedIssues.contains(number))
-                .filter(number -> labels.get(number).contains(label)).map(this::issue).toList();
+        if (labelsWithAFailingList.remove(label)) {
+            throw new GitHubException("GitHub answered 502 for GET /issues?labels=" + label);
+        }
+        Stream<Issue> outdatedIssues = Stream.ofNullable(outdatedIssueByLabel.remove(label));
+        Stream<Issue> openIssues = issues.keySet().stream().filter(number -> !closedIssues.contains(number))
+                .filter(number -> labels.get(number).contains(label)).map(this::issue);
+        return Stream.concat(openIssues, outdatedIssues).toList();
     }
 
     @Override
@@ -366,7 +447,28 @@ public final class FakeGitHubClient implements GitHubClient {
             throw new GitHubException("GitHub answered 404 for GET /issues/" + number);
         }
         return new Issue(issue.number(), issue.title(), issue.body(), Set.copyOf(labels.get(number)),
-                Set.copyOf(assignees.get(number)));
+                Set.copyOf(assignees.get(number)), Optional.ofNullable(parents.get(number)));
+    }
+
+    @Override
+    public synchronized IssueKind findIssueKind(int number) {
+        if (pullRequests.stream().anyMatch(pullRequest -> pullRequest.number() == number)) {
+            return IssueKind.PULL_REQUEST;
+        }
+        if (!issues.containsKey(number)) {
+            return IssueKind.MISSING;
+        }
+        return closedIssues.contains(number) ? IssueKind.CLOSED_ISSUE : IssueKind.OPEN_ISSUE;
+    }
+
+    @Override
+    public synchronized void closeIssue(int issueNumber) {
+        if (failsTheNextClose) {
+            failsTheNextClose = false;
+            throw new GitHubException("GitHub answered 502 for PATCH /issues/" + issueNumber);
+        }
+        closedIssues.add(issueNumber);
+        closedByTheFactory.add(issueNumber);
     }
 
     @Override
@@ -465,11 +567,11 @@ public final class FakeGitHubClient implements GitHubClient {
     }
 
     @Override
-    public synchronized void setColumn(Issue issue, String column) {
-        String wantedLabel = ColumnLabels.labelName(column);
-        labels.get(issue.number()).removeIf(label -> ColumnLabels.isColumnLabel(label) && !label.equals(wantedLabel));
+    public synchronized void setStage(Issue issue, String stage) {
+        String wantedLabel = StageLabels.labelName(stage);
+        labels.get(issue.number()).removeIf(label -> StageLabels.isStageLabel(label) && !label.equals(wantedLabel));
         if (!createdLabels.contains(wantedLabel)) {
-            ensureLabel(wantedLabel, ColumnLabels.colorOf(column), ColumnLabels.describe(column));
+            ensureLabel(wantedLabel, StageLabels.colorOf(stage), StageLabels.describe(stage));
         }
         addLabel(issue.number(), wantedLabel);
     }
@@ -479,6 +581,7 @@ public final class FakeGitHubClient implements GitHubClient {
         return pullRequests.stream()
                 .filter(pullRequest -> pullRequest.headBranch().equals(headBranch))
                 .filter(pullRequest -> !mergedPullRequests.contains(pullRequest.number()))
+                .filter(pullRequest -> !closedPullRequests.contains(pullRequest.number()))
                 .findFirst();
     }
 
@@ -509,6 +612,12 @@ public final class FakeGitHubClient implements GitHubClient {
         branchHeads.put(branch, commit);
     }
 
+    /** A person deletes the branch in the repository. GitHub then closes its open pull request. */
+    public synchronized void deleteBranchByAPerson(String branch) {
+        openPullRequest(branch).map(PullRequest::number).ifPresent(closedPullRequests::add);
+        TemporaryRepository.run(pullRequestRepository, "update-ref", "-d", "refs/heads/" + branch);
+    }
+
     private Optional<String> readBranchHead(String branch) {
         if (branchHeads.containsKey(branch)) {
             return Optional.of(branchHeads.get(branch));
@@ -530,6 +639,38 @@ public final class FakeGitHubClient implements GitHubClient {
         return readBranchHead(branch);
     }
 
+    @Override
+    public synchronized boolean createBranch(String branch, String commit) {
+        if (refusesTheBranchCreation || readBranchHead(branch).isPresent() || !writeBranch(branch, commit)) {
+            return false;
+        }
+        createdBranches.put(branch, commit);
+        return true;
+    }
+
+    /** With a repository, the branch is in the repository only, so that a later push moves its head. */
+    private boolean writeBranch(String branch, String commit) {
+        if (pullRequestRepository == null) {
+            branchHeads.put(branch, commit);
+            return true;
+        }
+        try {
+            TemporaryRepository.run(pullRequestRepository, "update-ref", "refs/heads/" + branch, commit);
+            return true;
+        } catch (GitException refusedBranch) {
+            return false;
+        }
+    }
+
+    @Override
+    public synchronized String pullRequestBase(int pullRequestNumber) {
+        String base = baseBranches.get(pullRequestNumber);
+        if (base == null) {
+            throw new GitHubException("GitHub sent the pull request #" + pullRequestNumber + " without a base branch.");
+        }
+        return base;
+    }
+
     /** A person merges an open pull request on GitHub, outside the factory. */
     public synchronized void mergeByAPerson(int pullRequestNumber) {
         mergedPullRequests.add(pullRequestNumber);
@@ -540,6 +681,7 @@ public final class FakeGitHubClient implements GitHubClient {
         int number = nextPullRequestNumber++;
         pullRequests.add(new PullRequest(number, "https://github.test/pull/" + number, branch, ""));
         mergedPullRequests.add(number);
+        baseBranches.put(number, "main");
         return number;
     }
 

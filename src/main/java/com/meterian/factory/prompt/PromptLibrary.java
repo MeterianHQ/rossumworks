@@ -62,6 +62,11 @@ public final class PromptLibrary {
         return render("risk", texts.risk(), Map.of("issue", IssueFence.fence(issue), "base", base));
     }
 
+    /** The questions to the agent about its own work. The session of the agent has the details. */
+    public String retrospective() {
+        return render("retrospective", texts.retrospective(), Map.of());
+    }
+
     private static String fenceEarlierFindings(List<Finding> earlierFindings) {
         return earlierFindings.isEmpty() ? "" : FindingsFence.fence(earlierFindings);
     }

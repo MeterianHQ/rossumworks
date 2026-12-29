@@ -230,7 +230,7 @@ public final class WorktreeTransfer {
     private String commitTree(Path worktree, String tree, Set<String> parents, String message) {
         List<String> arguments = new ArrayList<>(List.of("commit-tree", tree, "-m", message));
         parents.forEach(parent -> arguments.addAll(List.of("-p", parent)));
-        return git.run(worktree, ProcessGit.withIdentity(arguments.toArray(String[]::new))).trim();
+        return git.run(worktree, git.withIdentity(arguments.toArray(String[]::new))).trim();
     }
 
     private static String useTemporaryIndex(Function<Path, String> action) {

@@ -67,6 +67,13 @@ public final class FakeAgentRunner implements AgentRunner {
         return this;
     }
 
+    /** The session changes nothing, and its last message is the text. */
+    public synchronized FakeAgentRunner thenAnswer(String text) {
+        phases.add(new ScriptedPhase(request -> {
+        }, new SessionReport(true, text, Optional.of("none"), Optional.empty(), List.of())));
+        return this;
+    }
+
     /** The last scripted phase does its action, but its session does not end with success. */
     public synchronized FakeAgentRunner thatFails() {
         ScriptedPhase last = phases.removeLast();

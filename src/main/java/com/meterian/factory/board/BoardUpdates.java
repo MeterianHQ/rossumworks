@@ -24,6 +24,10 @@ public interface BoardUpdates {
         @Override
         public void recordRequestChange() {
         }
+
+        @Override
+        public void recordLabelRemoved(int issueNumber, String label) {
+        }
     };
 
     void recordPoll(List<Issue> labeledIssues);
@@ -35,4 +39,7 @@ public interface BoardUpdates {
 
     /** A request outside the board changed, so the page must show its waiting state now. */
     void recordRequestChange();
+
+    /** Removes the label from the card at once, so the card shows no request that the worker refused. */
+    void recordLabelRemoved(int issueNumber, String label);
 }

@@ -1,20 +1,29 @@
 package com.meterian.factory.usage;
 
+import com.meterian.factory.environment.CommandType;
+import com.meterian.factory.environment.CommandContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.meterian.factory.agent.PhaseRequest;
 import com.meterian.factory.agent.SessionReport;
 import com.meterian.factory.agent.UsageWindow;
+import com.meterian.factory.state.ActionType;
 import com.meterian.factory.testing.MutableClock;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class UsageTrackerTest {
+
+    private static final PhaseRequest REQUEST = new PhaseRequest(7, ActionType.CODING, UUID.randomUUID(), true,
+            Path.of("."), "Fix it", List.of(), new CommandContext(CommandType.CODING_SESSION, "main"));
 
     private static final Instant NOW = Instant.parse("2026-11-01T10:00:00Z");
 
@@ -25,7 +34,7 @@ class UsageTrackerTest {
     void recordsTheUsageWindowsOfASession() {
         UsageWindow full = new UsageWindow("five_hour", 0.95, NOW.plus(Duration.ofHours(1)), "allowed", NOW);
 
-        tracker.recordSession(7, new SessionReport(true, "ok", Optional.of("none"), Optional.empty(), List.of(full)));
+        tracker.recordSession(REQUEST, new SessionReport(true, "ok", Optional.of("none"), Optional.empty(), List.of(full)));
 
         assertEquals(Optional.of(NOW.plus(Duration.ofHours(1))), tracker.resumesAt());
         assertEquals("usage limit", tracker.waitReason());

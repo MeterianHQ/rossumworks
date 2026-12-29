@@ -28,6 +28,8 @@ To set the password yourself:
    `The web page is at http://127.0.0.1:8090/`. An address that is not a loopback address also gives a warning
    about plain HTTP.
 
+A [feature factory](feature-factory.md) does not use the port of `worker.yaml`. It gets a free port at each start.
+
 `worker.yaml` holds only the hash, never the password. When the port is in use, the worker stops with the exit
 code 1.
 
@@ -51,6 +53,9 @@ Without a terminal, `create` needs the password in `FACTORY_WEB_PASSWORD`, or `-
 With a password, the board asks for it once on each device. A correct password gives a session cookie for 30
 days. The board, its cards, and its updates all need the login.
 
+Each [feature factory](feature-factory.md) has its own cookie name. So a login to its board does not end the login of
+the board of the normal factory.
+
 After 5 wrong passwords, the worker refuses all logins for 15 minutes, also with the correct password.
 
 ## What the board shows
@@ -61,25 +66,32 @@ The header shows the health of the worker:
 
 - The time when the worker started, and the time of its last poll.
 - The number of slots in use, and the number of all the slots. See [Configuration](configuration.md).
+- The totals of the [stopped cards](#the-stopped-cards), for example "2 wait for you, 1 live, 1 blocked".
 - The isolation mode: how the worker isolates the agent. See [Configuration](configuration.md).
 - With the subscription, each usage window with its percent. The tooltip tells the time of the value.
   A phone shows no tooltip.
 - With an API key, the cost of today against the daily budget. See [Providers](providers.md).
 - The two controls: the [collection](glossary.md) of new issues, and the state of the factory.
+- In a [feature factory](feature-factory.md), the feature issue and the feature branch, next to the name of the
+  repository. The title of the browser tab also shows the number of the feature issue.
 
 When `.factory` of your default branch does not load, a warning line at the top of the board gives the reason.
 
+In a feature factory, the warning line can also tell that the feature issue is closed, or that it does not have the
+label `factory:feature`.
+
 ### The columns
 
-The board has the column Queued, and then the columns of the workflow, in the order of their first use in
-`.factory/factory.yaml`. For the default workflow, the columns are Queued, In progress, In review, Waits for
-you, Blocked, and Done.
+The board has the column Queued, and then one column for each stage of the workflow, in the order of their first use in
+`.factory/factory.yaml`. For the default workflow, the columns are Queued, In progress, In review, and Done.
+
+A state with a condition, for example `blocked`, has no column. See [The stopped cards](#the-stopped-cards).
 
 The board shows the columns of the newest version of `.factory` that loads. A card whose column is not in that
 version goes to an extra column at the end. The column of the
 state with the action `finish` keeps the 20 newest cards. In the default workflow, it is Done.
 
-On a narrow screen, the columns go one under the other, and "Waits for you" is at the top.
+On a narrow screen, the columns go one under the other.
 The two controls of the header then have their own row, with large buttons.
 
 ### The cards
@@ -89,18 +101,51 @@ A card shows:
 - The issue and its state, and a link to the pull request.
 - The result of each review. At the start of a review round, all the results go gray. Each result gets its
   color when its review ends.
+  Each review name is a link to its [review results](#the-review-results).
 - How many times the issue entered each state with a limit, and the limit. For example, "implement 1/3".
 - The result of the risk check, in one line. The reasons are in the status comment.
 - How much of its context window the agent uses.
 - The newest note of the status comment.
 - For a card in Done, the date when the work ended.
 
-A card in a state with the action `approval` or `conversation` waits for you. See
-[Factory definition](factory-definition.md). It shows the reason and the
-Remote Control link.
+### The stopped cards
+
+When the work on an issue stops, the card stays in the column where the work stopped. It goes to the top of the
+column. The card shows the state where the work stopped, a badge, and the reason. The border of the card has the
+color of the badge.
+
+| Badge | Color | Condition of the state |
+|---|---|---|
+| Waits for you | yellow | `waiting` |
+| Live | blue | `live`. The card also shows the Remote Control link. |
+| Blocked | red | `blocked` |
+
+The [definition](factory-definition.md#9-the-stages-the-conditions-and-the-labels) gives the condition of each state.
+
+The GitHub label and the status comment do not follow this rule. For example, a card with the badge "Blocked" can be
+in the column In review. The issue then has the label `factory:is:blocked`.
+
+When the definition of the issue does not load, the board does not know the column where the work stopped. The card
+then goes to an extra column at the end, for example Blocked. It keeps its badge, and the header counts it.
+
+### The updates of the board
 
 The board changes when the state of an issue changes. You do not need to load the page again. The board has a
 dark theme.
+
+### The review results
+
+A click on a review name of a card opens the page `/reviews/<issue number>` in a new tab. The page shows the verdict,
+the findings, and the review notes of each review, with the newest review round first. It shows the 10 newest rounds.
+
+- You can read a result as soon as its review ends. Load the page again to see a new result.
+- A round that stopped early shows only the reviews that ended.
+- The file `<work folder>/review-results/issue-<N>.jsonl` has the results of all the rounds. The worker does not
+  delete it, also after the issue is done.
+- The page has no results of the reviews that ended before this function existed.
+
+> **Warning.** A finding can describe a security problem of your code. Without a password, each device that can reach
+> the address of the board can read it.
 
 ### The console
 
@@ -110,7 +155,7 @@ or the reason of a block. The newest line is at the end.
 
 - The console is closed until you click the button. A reload of the page keeps it open. A new tab starts with the
   console closed.
-- A move has the color of its new column. A block and an error are red. A question and a wait are yellow.
+- A move has the color of its new [stage](glossary.md): yellow for `waiting` and `live`, and red for `blocked`. A block and an error are red. A question and a wait are yellow.
 - When the end of the list is in view, the console follows the new lines. When you scroll up, it does not move.
 - The console shows the 200 newest lines, also after a restart of the worker. The file `events.jsonl` has all the
   lines.
@@ -143,7 +188,7 @@ shows the state from the last poll of the worker.
   the button shows "…".
 - The card shows a blue line, for example "Approval sent. The worker takes it in a few seconds." This line
   replaces the reason of the wait. It goes away when the status comment shows the effect of the request. For
-  example, the line of Block stays until the card moves to the column of the block state.
+  example, the line of Block stays until the card gets the badge "Blocked".
 - Until the worker acts on the request, the card is gray, and all its buttons are disabled.
 
 The same blue line shows for `/factory:continue` in a live conversation. It also shows for a label that you
@@ -226,7 +271,7 @@ While the collection is paused:
   a person assigns to the account of the token, and an issue with a record of another factory only.
 - The worker does not assign a new issue to its account, so another factory can take the issue.
 - One exception: the worker blocks a new issue that has the label `factory:block` and is assigned to the account of
-  the token. It writes the status comment and shows the card in Blocked, but no agent starts.
+  the token. It writes the status comment and shows the card with the badge "Blocked", but no agent starts.
 - An issue with a status comment of this factory is not new. For example, another account owned the issue for some
   time. When the issue has no assignee again, the worker takes it back.
 - A card whose takeover still waits for a free slot goes away, because this factory has no record on the issue.
@@ -248,6 +293,8 @@ A pause stays after a restart of the worker. The marker file is `<work folder>/c
 - The board uses plain HTTP. On the LAN, another device can read the password and the cookie.
 - A restart of the worker asks for the password again. It also removes the cards in Done.
 - The lock after 5 wrong passwords is for the whole worker, not for one device.
+- A browser sends the cookies of one address to all its ports. Two normal factories at one address, or two feature
+  factories with the same feature number, use the same cookie name, so a login to one board ends the login of the other.
 - If GitHub does not show a new label at the early poll, a button has its effect after one poll interval at most.
 - A browser opens about 6 connections to one address. With many tabs of the board in one browser, the board can
   stop its updates, and the page and the buttons can fail.

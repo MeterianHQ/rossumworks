@@ -10,7 +10,7 @@ import com.meterian.factory.board.CollectionSwitch;
 import com.meterian.factory.board.FactorySwitch;
 import com.meterian.factory.board.FactoryState;
 import com.meterian.factory.configuration.FactoryConfiguration;
-import com.meterian.factory.definition.ColumnNames;
+import com.meterian.factory.definition.StageNames;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.state.LivePlace;
 import com.meterian.factory.usage.ContextTracker;
@@ -18,6 +18,7 @@ import com.meterian.factory.usage.PhaseGuard;
 import com.meterian.factory.usage.UsageTracker;
 import com.meterian.factory.workflow.IssueDefinitionFacts;
 import com.meterian.factory.workflow.PageRequests;
+import com.meterian.factory.workflow.WorkStop;
 import com.meterian.factory.workflow.WorkspaceLayout;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -47,7 +48,7 @@ public final class PageModelSource {
     private final FactoryConfiguration configuration;
     private final DefinitionLookup definitions;
     private final IssueDefinitionFacts facts;
-    private final Supplier<Optional<String>> definitionWarning;
+    private final Supplier<Optional<String>> warning;
     private final IntSupplier usedSlots;
     private final IntSupplier runningWork;
     private final Clock clock;
@@ -57,7 +58,7 @@ public final class PageModelSource {
             LiveContextReader liveContexts, LiveSessions liveSessions, boolean liveModeAvailable,
             PageRequests pageRequests,
             WorkspaceLayout layout, FactoryConfiguration configuration, DefinitionLookup definitions,
-            Supplier<Optional<String>> definitionWarning, IntSupplier usedSlots, IntSupplier runningWork,
+            Supplier<Optional<String>> warning, IntSupplier usedSlots, IntSupplier runningWork,
             Clock clock) {
         this.board = board;
         this.factorySwitch = factorySwitch;
@@ -73,7 +74,7 @@ public final class PageModelSource {
         this.configuration = configuration;
         this.definitions = definitions;
         this.facts = new IssueDefinitionFacts(definitions);
-        this.definitionWarning = definitionWarning;
+        this.warning = warning;
         this.usedSlots = usedSlots;
         this.runningWork = runningWork;
         this.clock = clock;
@@ -88,19 +89,20 @@ public final class PageModelSource {
         BoardSnapshot snapshot = board.snapshot();
         return new PageModel(snapshot, clock.instant(), usedSlots.getAsInt(),
                 configuration.limits().parallelIssues(), readLimits(snapshot), readReviewNames(snapshot),
-                readIssuesInBlockTarget(snapshot),
+                readIssuesInBlockTarget(snapshot), readStops(snapshot),
                 configuration.isolationMode(), configuration.limits().pollInterval(), usage.windows(),
                 guard.resumesAt(), guard.findBudgetStatus(), readContexts(snapshot), readContinueRequests(snapshot),
                 readRememberedLabels(snapshot), readEnterPlaces(snapshot), configuration.repository().fullName(),
-                viewerOnThisMachine, liveModeAvailable, definitionWarning.get(),
+                viewerOnThisMachine, liveModeAvailable, warning.get(),
                 FactoryState.find(factorySwitch.isStopRequested(), runningWork.getAsInt()),
-                collectionSwitch.isPaused(), readColumns());
+                collectionSwitch.isPaused(), readColumns(), configuration.feature());
     }
 
+    /** The board shows one column for each stage. */
     private List<String> readColumns() {
         List<String> columns = new ArrayList<>();
-        columns.add(ColumnNames.QUEUED);
-        definitions.findCurrentColumns().stream().filter(column -> !columns.contains(column)).forEach(columns::add);
+        columns.add(StageNames.QUEUED);
+        definitions.findCurrentStages().stream().filter(stage -> !columns.contains(stage)).forEach(columns::add);
         return columns;
     }
 
@@ -125,6 +127,14 @@ public final class PageModelSource {
                 .filter(card -> facts.isInBlockTarget(card.record()))
                 .map(IssueCard::issueNumber)
                 .collect(Collectors.toSet());
+    }
+
+    private Map<Integer, WorkStop> readStops(BoardSnapshot snapshot) {
+        Map<Integer, WorkStop> stopsByIssue = new HashMap<>();
+        for (IssueCard card : snapshot.cards()) {
+            facts.findStop(card.record()).ifPresent(stop -> stopsByIssue.put(card.issueNumber(), stop));
+        }
+        return stopsByIssue;
     }
 
     private Map<Integer, ContextUsage> readContexts(BoardSnapshot snapshot) {

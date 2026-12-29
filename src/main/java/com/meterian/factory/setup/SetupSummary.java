@@ -1,5 +1,6 @@
 package com.meterian.factory.setup;
 
+import com.meterian.factory.git.CommitIdentity;
 import com.meterian.factory.usage.DollarAmount;
 import java.nio.file.Path;
 import java.util.Map;
@@ -41,7 +42,8 @@ final class SetupSummary {
                 + "Terminal command: " + settings.terminalCommand().map(command -> String.join(" ", command))
                         .orElse("none") + '\n'
                 + "JAVA_HOME: " + settings.javaHome().orElse("not set") + '\n'
-                + "Provider: " + describeProvider(settings.provider()) + '\n';
+                + "Provider: " + describeProvider(settings.provider()) + '\n'
+                + "Commits: " + settings.commitIdentity().orElse(CommitIdentity.FACTORY).describe() + '\n';
     }
 
     private static String describeProvider(ProviderChoice provider) {

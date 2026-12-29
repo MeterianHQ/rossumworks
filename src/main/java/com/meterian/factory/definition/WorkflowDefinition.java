@@ -69,8 +69,15 @@ public record WorkflowDefinition(String start, OnAnyState onAnyState, Map<String
                 .orElseThrow(() -> new IllegalStateException("The workflow has no state with the action finish."));
     }
 
-    /** The distinct columns, in the order of their first use in the YAML. */
-    public List<String> columns() {
-        return states.values().stream().map(StateDefinition::column).distinct().toList();
+    /**
+     * The distinct stages of the states that work, in the order of their first use in the YAML. A stopped issue stays
+     * in the stage of its work, so the stages of the other states are not here.
+     */
+    public List<String> workStages() {
+        return states.values().stream()
+                .filter(state -> !state.waitsForYou())
+                .map(StateDefinition::stage)
+                .distinct()
+                .toList();
     }
 }

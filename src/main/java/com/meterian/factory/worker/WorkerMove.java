@@ -18,7 +18,7 @@ final class WorkerMove {
     }
 
     IssueRecord moveTo(WorkflowDefinition workflow, IssueRecord record, StateDefinition state) {
-        IssueRecord moved = record.withMove(state.name(), state.actionType(), state.column());
+        IssueRecord moved = record.withMove(state.name(), state.actionType(), state.stage());
         writeMoveOfAnotherState(workflow, record, moved);
         return moved;
     }

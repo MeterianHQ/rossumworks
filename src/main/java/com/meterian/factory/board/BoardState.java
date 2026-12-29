@@ -92,6 +92,20 @@ public final class BoardState implements BoardUpdates {
         markChanged();
     }
 
+    @Override
+    public synchronized void recordLabelRemoved(int issueNumber, String label) {
+        IssueCard card = cardsByNumber.get(issueNumber);
+        if (card == null) {
+            return;
+        }
+        pageLabelsByNumber.getOrDefault(issueNumber, new HashMap<>()).remove(label);
+        Set<String> labels = new HashSet<>(card.labels());
+        labels.remove(label);
+        cardsByNumber.put(issueNumber,
+                new IssueCard(issueNumber, card.title(), labels, card.record(), card.doneAt()));
+        markChanged();
+    }
+
     public synchronized BoardSnapshot snapshot() {
         List<IssueCard> openCards = cardsByNumber.values().stream().filter(card -> card.doneAt().isEmpty()).toList();
         Stream<IssueCard> doneCards = cardsByNumber.values().stream()

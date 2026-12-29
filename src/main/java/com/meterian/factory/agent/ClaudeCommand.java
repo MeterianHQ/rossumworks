@@ -33,6 +33,10 @@ public final class ClaudeCommand {
     public static final String HUMAN_LANGUAGE_RULE = "When you write to a human, write in Simplified Technical "
             + "English (ASD-STE100): short sentences, active voice, simple tenses, and one word for one thing.";
 
+    /** The option --tools does not remove the MCP tools, so a second option removes the MCP servers. */
+    private static final List<String> READ_ONLY_ARGUMENTS =
+            List.of("--tools", "Read,Glob,Grep", "--strict-mcp-config");
+
     private ClaudeCommand() {
     }
 
@@ -53,6 +57,9 @@ public final class ClaudeCommand {
         arguments.addAll(List.of("--permission-mode", "acceptEdits"));
         arguments.addAll(humanLanguageArguments());
         arguments.addAll(providerArguments);
+        if (request.readOnly()) {
+            arguments.addAll(READ_ONLY_ARGUMENTS);
+        }
         arguments.add("--allowedTools");
         arguments.addAll(request.allowedTools());
         arguments.add("--disallowedTools");

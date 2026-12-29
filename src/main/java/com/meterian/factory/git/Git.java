@@ -71,6 +71,9 @@ public interface Git {
     /** Returns the hashes of the parents of the commit, the first parent first. */
     List<String> parentsOf(Path worktree, String commit);
 
+    /** Returns the full message of the commit: the title and the body. */
+    String messageOf(Path worktree, String commit);
+
     /** True when the history of the commit contains the ancestor. */
     boolean isAncestor(Path worktree, String ancestor, String commit);
 
@@ -102,4 +105,7 @@ public interface Git {
 
     /** Sets the URL of the remote. It adds the remote or replaces the URL. */
     void setRemote(Path repository, String name, String url);
+
+    /** Returns a Git that makes each commit with the identity, and signs it when the identity has a signing key. */
+    Git withCommitIdentity(CommitIdentity identity);
 }

@@ -44,7 +44,7 @@ class MainRecordReaderTest {
 
         assertThat(record.state()).isEqualTo("implement");
         assertThat(record.action()).contains(ActionType.CODING);
-        assertThat(record.column()).isEqualTo("in-progress");
+        assertThat(record.stage()).isEqualTo("in-progress");
         assertThat(record.previousState()).contains("implement");
         assertThat(record.entries()).isEqualTo(Map.of("implement", 3));
         assertThat(record.pendingPrompt()).contains(PendingPrompt.IMPLEMENT);
@@ -90,7 +90,7 @@ class MainRecordReaderTest {
 
         assertThat(record.state()).isEqualTo("waits-for-approval");
         assertThat(record.action()).contains(ActionType.APPROVAL);
-        assertThat(record.column()).isEqualTo("waits-for-you");
+        assertThat(record.stage()).isEqualTo("waits-for-you");
         assertThat(record.previousState()).contains("merge");
         assertThat(record.entries()).isEqualTo(Map.of("implement", 2));
         assertThat(record.reviews()).containsEntry("correctness", Verdict.APPROVE)
@@ -105,7 +105,7 @@ class MainRecordReaderTest {
 
         assertThat(record.state()).isEqualTo("blocked");
         assertThat(record.action()).isEmpty();
-        assertThat(record.column()).isEqualTo("blocked");
+        assertThat(record.stage()).isEqualTo("blocked");
         assertThat(record.previousState()).contains("review");
         assertThat(record.entries()).isEqualTo(Map.of("implement", 4));
     }
@@ -133,7 +133,7 @@ class MainRecordReaderTest {
 
         assertThat(record.state()).isEqualTo("prepare");
         assertThat(record.action()).contains(ActionType.PREPARE);
-        assertThat(record.column()).isEqualTo("queued");
+        assertThat(record.stage()).isEqualTo("queued");
         assertThat(record.entries()).isEmpty();
     }
 
@@ -160,7 +160,7 @@ class MainRecordReaderTest {
 
         assertThat(record.state()).isEqualTo("blocked");
         assertThat(record.previousState()).contains("review");
-        assertThat(record.column()).isEqualTo("blocked");
+        assertThat(record.stage()).isEqualTo("blocked");
         assertThat(record.action()).isEmpty();
         assertThat(record.entries()).isEqualTo(Map.of("implement", 4));
         assertThat(record.pendingPrompt()).isEmpty();

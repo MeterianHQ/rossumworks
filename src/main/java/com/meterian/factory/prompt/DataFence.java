@@ -11,7 +11,8 @@ final class DataFence {
 
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final List<String> MARKER_NAMES =
-            List.of("issue-textstart", "issue-textend", "findingsstart", "findingsend");
+            List.of("issue-textstart", "issue-textend", "findingsstart", "findingsend",
+                    "owner-commentsstart", "owner-commentsend");
 
     private DataFence() {
     }

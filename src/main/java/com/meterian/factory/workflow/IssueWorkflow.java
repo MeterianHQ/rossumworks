@@ -63,6 +63,7 @@ public final class IssueWorkflow {
     private final IssueTextCheck issueTextCheck;
     private final LiveMode liveMode;
     private final LiveFileCollector liveFileCollector;
+    private final LiveDecisions liveDecisions;
     private final LiveRecordPublisher livePublisher;
     private final UnknownSessionCloser unknownSessionCloser;
     private final OnAnyStateMoves onAnyStateMoves;
@@ -116,6 +117,7 @@ public final class IssueWorkflow {
         StatusPublisher statusPublisher = new StatusPublisher(gitHub, workerLogin, definitions, board, lostIssues);
         this.issueTextCheck = new IssueTextCheck(ownerApproval);
         PhaseRunner phaseRunner = new PhaseRunner(agentRunner, guard, contexts, events);
+        this.liveDecisions = new LiveDecisions(gitHub, environment.resultFiles());
         this.liveMode = new LiveMode(git, gitHub, liveSessions, pageRequests, environment);
         this.liveFileCollector = new LiveFileCollector(environment);
         this.livePublisher = new LiveRecordPublisher(statusPublisher, liveSessions, liveFileCollector, layout);
@@ -125,7 +127,7 @@ public final class IssueWorkflow {
                 new ForwardCheckFailure(statusPublisher, retrySettings.forwardChecks(), ownershipGuard);
         this.services = new ActionServices(configuration, gitHub, git, buildRunner, mergeRetryDelay, ownerApproval,
                 statusPublisher, forwardCheckFailure, phaseRunner, liveMode, liveSessions, reviewNotesToPublish,
-                retrySettings, ownershipGuard, events, clock, environment);
+                retrySettings, ownershipGuard, new OwnerComments(gitHub, workerLogin), events, clock, environment);
     }
 
     /** The review notes go to the pull request only after the record of their round is on GitHub. */
@@ -164,7 +166,7 @@ public final class IssueWorkflow {
         return switch (action.get()) {
             case FINISH, APPROVAL -> true;
             case CONVERSATION -> record.live().isPresent();
-            case PREPARE, CODING, BUILD, REVIEWS, RISK, MERGE_GATE -> false;
+            case PREPARE, CODING, BUILD, REVIEWS, RISK, RETROSPECTIVE, MERGE_GATE -> false;
         };
     }
 
@@ -190,7 +192,7 @@ public final class IssueWorkflow {
         return switch (action.get()) {
             case APPROVAL -> !record.actionStarted() || ownerApproval.isGiven(issue);
             case CONVERSATION -> record.live().isEmpty() || isContinueRequested(record);
-            case PREPARE, CODING, BUILD, REVIEWS, RISK, MERGE_GATE, FINISH -> true;
+            case PREPARE, CODING, BUILD, REVIEWS, RISK, RETROSPECTIVE, MERGE_GATE, FINISH -> true;
         };
     }
 
@@ -333,7 +335,7 @@ public final class IssueWorkflow {
                     + ": it has no state " + record.state() + ". Add the label factory:start-again.");
         }
         IssueRecord adopted = record.withDefinitionVersion(current.get().identifier())
-                .withMove(state.name(), state.actionType(), state.column())
+                .withMove(state.name(), state.actionType(), state.stage())
                 .withNewestNote("The worker continues the issue with the current definition " + currentText
                         + ", because the definition " + shortenVersionOf(record) + " of the issue does not load.");
         return runActionAndCatchFailures(issue, adopted, actionSetOf(adopted));
@@ -478,6 +480,7 @@ public final class IssueWorkflow {
         }
         liveSessions.close(record.issueNumber());
         liveFileCollector.collectAfterTheClose(layout.worktree(record.issueNumber()));
+        liveDecisions.post(record.issueNumber(), layout.worktree(record.issueNumber()));
         return record.withoutLive();
     }
 

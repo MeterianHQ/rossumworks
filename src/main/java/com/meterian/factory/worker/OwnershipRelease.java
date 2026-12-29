@@ -5,6 +5,7 @@ import com.meterian.factory.state.ActionType;
 import com.meterian.factory.state.HandOver;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.StatusComment;
+import com.meterian.factory.workflow.FactoryComment;
 import com.meterian.factory.workflow.StatusPublisher;
 import java.util.Optional;
 
@@ -22,7 +23,7 @@ final class OwnershipRelease {
     }
 
     /**
-     * Does nothing when the factory has no record, already released the issue, or merged the change. The column
+     * Does nothing when the factory has no record, already released the issue, or merged the change. The stage
      * label belongs to the new owner, so the release writes only the own status comment and the stop comment.
      */
     void release(int issueNumber) {
@@ -32,7 +33,7 @@ final class OwnershipRelease {
         }
         IssueRecord released = ownRecord.get().withHandOver(HandOver.RELEASED).withNote(createStopNote());
         statusPublisher.publishToTheStatusComment(issueNumber, ownRecord.get(), released);
-        gitHub.createComment(issueNumber, createStopComment());
+        gitHub.createComment(issueNumber, FactoryComment.renderStop(workerLogin));
     }
 
     private static boolean isInTheFinishState(IssueRecord record) {
@@ -45,10 +46,5 @@ final class OwnershipRelease {
 
     private String createStopNote() {
         return "The factory of " + workerLogin + " stops work: the issue has a new assignee.";
-    }
-
-    private String createStopComment() {
-        return "The factory of `" + workerLogin + "` stops work on this issue, because the issue has a new assignee."
-                + " The branch and the pull request stay. The factory of the new assignee continues the work.";
     }
 }
