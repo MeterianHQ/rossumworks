@@ -9,14 +9,21 @@ const { FakeDocument, ELEMENT_NODE, TEXT_NODE, CARD_HEIGHT, LIST_HEIGHT } = requ
 
 const PAGE_SCRIPT = path.join(__dirname, "..", "..", "main", "resources", "web", "page.js");
 
-/** The factory action is "stop" for a running factory and "start" for a stopped factory. */
-function renderHeader(lastCheck, factoryAction) {
-    const action = factoryAction || "stop";
-    const buttonText = action === "stop" ? "Stop" : "Start";
+function renderHeader(lastCheck) {
     return "<header class=\"topbar\"><div class=\"health\"><div class=\"tile\"><span class=\"tile-label\">"
-            + "Last GitHub check</span><span class=\"tile-value\">" + lastCheck + "</span></div></div>"
-            + "<div class=\"factory-state state-running\"><form method=\"post\" action=\"/factory/" + action
-            + "\" data-key=\"factory-" + action + "\"><button>" + buttonText + "</button></form></div></header>";
+            + "Last GitHub check</span><span class=\"tile-value\">" + lastCheck + "</span></div></div></header>";
+}
+
+/** The factory action is "stop" for a running factory and "start" for a stopped factory. */
+function renderSettings(factoryAction, collectionAction) {
+    const buttonText = factoryAction === "stop" ? "Stop" : "Start";
+    return "<header class=\"topbar\"></header><main class=\"settings\"><h1>Settings</h1><div class=\"panels\">"
+            + "<section class=\"panel\"><h2>Factory</h2><div class=\"panel-row\">"
+            + "<form method=\"post\" action=\"/factory/" + factoryAction + "\" data-key=\"factory-" + factoryAction
+            + "\"><button>" + buttonText + "</button></form></div>"
+            + "<div class=\"panel-row\"><form method=\"post\" action=\"/collection/" + collectionAction
+            + "\" data-key=\"collection-" + collectionAction + "\"><button class=\"switch\"></button></form></div>"
+            + "</section></div></main>";
 }
 
 function renderForm(issueNumber, action) {
@@ -40,8 +47,8 @@ function renderColumn(column, cards) {
 }
 
 /** The warnings are the paragraphs between the header and the columns, for example the old check. */
-function renderBoard(lastCheck, columns, warnings, factoryAction) {
-    return renderHeader(lastCheck, factoryAction) + (warnings || "") + "<main class=\"columns\">" + columns.join("")
+function renderBoard(lastCheck, columns, warnings) {
+    return renderHeader(lastCheck) + (warnings || "") + "<main class=\"columns\">" + columns.join("")
             + "</main>";
 }
 
@@ -288,13 +295,25 @@ test("the button of an action that stays keeps the focus when an earlier action 
 });
 
 test("the Stop button that becomes Start does not keep the focus", async () => {
-    const columns = [renderColumn("queued", renderCards([1]))];
-    const page = openPage(renderBoard("10:00", columns, "", "stop"));
-    page.board.querySelector("header.topbar").querySelector("button").focus();
+    const page = openPage(renderSettings("stop", "pause"), "/settings/content");
+    page.board.querySelector("main.settings").querySelector("button").focus();
 
-    await sendBoardEvent(page, renderBoard("10:00", columns, "", "start"));
+    await sendBoardEvent(page, renderSettings("start", "pause"));
 
-    assert.match(page.board.querySelector("header.topbar").textContent, /Start/);
+    assert.match(page.board.querySelector("main.settings").textContent, /Start/);
+    assertSameNode(page.document.activeElement, page.document.body, "The focus");
+});
+
+test("the switch of the collection that becomes the other switch does not keep the focus", async () => {
+    const page = openPage(renderSettings("stop", "pause"), "/settings/content");
+    const form = page.board.querySelectorAll("form").find((candidate) =>
+            candidate.getAttribute("data-key") === "collection-pause");
+    form.querySelector("button.switch").focus();
+
+    await sendBoardEvent(page, renderSettings("stop", "resume"));
+
+    const keys = page.board.querySelectorAll("form").map((candidate) => candidate.getAttribute("data-key"));
+    assert.ok(keys.includes("collection-resume") && !keys.includes("collection-pause"));
     assertSameNode(page.document.activeElement, page.document.body, "The focus");
 });
 
@@ -431,6 +450,12 @@ test("the console page reads its content and the new lines at each event", async
     assert.strictEqual(list.children.length, 3);
 });
 
+test("the Console page starts at the end of the lines", () => {
+    const page = openPage(renderConsolePage(renderConsoleLines([1, 2, 3, 4, 5, 6])), "/console/content");
+
+    assert.strictEqual(findConsoleList(page).scrollTop, 6 * CARD_HEIGHT);
+});
+
 test("the console follows the new lines when its end is in view", async () => {
     const page = await openConsolePage([1, 2, 3, 4, 5]);
     const list = findConsoleList(page);
@@ -451,7 +476,7 @@ test("the console does not move when the user reads the older lines", async () =
     assert.strictEqual(list.scrollTop, 150 - CARD_HEIGHT);
 });
 
-test("the Stop form of the factory asks for a confirm", async () => {
+test("the Stop form of the factory asks for a confirm", () => {
     const form = "<form method=\"post\" action=\"/factory/stop\" data-key=\"factory-stop\" "
             + "class=\"confirm-stop-factory\"><button>Stop</button></form>";
     const page = openPage(form, "/settings/content");
@@ -460,6 +485,7 @@ test("the Stop form of the factory asks for a confirm", async () => {
 
     assert.deepStrictEqual(page.confirmQuestions,
             ["Stop the factory? Each issue in work ends its current action, and then stops."]);
+    assert.ok(page.board.querySelector("button").classList.contains("busy"));
 });
 
 function serialize(node) {

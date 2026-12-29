@@ -1,6 +1,6 @@
 "use strict";
 
-// Updates the board when the worker sends the event "board". The forms work also without this script.
+// Updates the open page when the worker sends the event "board". The forms work also without this script.
 (function () {
     var RECONNECT_DELAY_MILLISECONDS = 5000;
     var CONSOLE_LINES_ADDRESS = "/console/lines";
@@ -44,7 +44,7 @@
         }
     }
 
-    // A column and a card have the attribute data-key. A node without a key matches by its tag.
+    // A column, a card, and a form of the Settings page have the attribute data-key. A node without a key matches by its tag.
     function readKey(node) {
         return node.nodeType === Node.ELEMENT_NODE ? node.getAttribute("data-key") : null;
     }
@@ -194,6 +194,7 @@
         return document.getElementById("console-content") !== null;
     }
 
+    // The two answers can come in any order, because the content does not change the lines of the console.
     function refreshPage() {
         readHtml(readContentAddress(), updateBoard);
         if (hasConsole()) {
@@ -281,7 +282,7 @@
         }
     }
 
-    // A page from the history of the browser shows the board again, without the busy buttons.
+    // A page from the history of the browser shows the page again, without the busy buttons.
     function refreshPageFromHistory(event) {
         if (event.persisted) {
             refreshPage();
