@@ -37,6 +37,8 @@ class BoardPageTest {
     private static final Duration POLL_INTERVAL = Duration.ofSeconds(60);
     private static final String NEW_TAB = "\" target=\"_blank\" rel=\"noopener noreferrer\">";
     private static final String LINK = "https://claude.ai/code/session_abc123";
+    private static final BoardViewSelection CLASSIC = new BoardViewSelection(BoardView.CLASSIC, BoardView.CLASSIC,
+            false);
 
     private final BoardPage page = new BoardPage(ZoneId.of("Europe/Rome"));
 
@@ -862,9 +864,6 @@ class BoardPageTest {
         assertThat(html).doesNotContain("console").doesNotContain("workspace");
     }
 
-    private static final BoardViewSelection CLASSIC = new BoardViewSelection(BoardView.CLASSIC, BoardView.CLASSIC,
-            false);
-
     @Test
     void classicShowsTheColumnsWaitsForYouAndBlockedBeforeDone() {
         String html = page.renderBoard(model(List.of()), CLASSIC);
@@ -917,5 +916,13 @@ class BoardPageTest {
         assertThat(page.renderPage(model(List.of()), fromAddress))
                 .contains("<div id=\"board\" data-source=\"/board?view=classic\">");
         assertThat(page.renderPage(model(List.of()), CLASSIC)).contains("<div id=\"board\" data-source=\"/board\">");
+    }
+
+    @Test
+    void classicPutsABlockedCardInBlockedWithItsBadge() {
+        String html = page.renderBoard(model(List.of(card(record(5, "blocked")))), CLASSIC);
+
+        String column = html.substring(html.indexOf("data-key=\"view:blocked\""), html.indexOf("data-key=\"done\""));
+        assertThat(column).contains("data-key=\"5\"").contains("<span class=\"badge\">");
     }
 }
