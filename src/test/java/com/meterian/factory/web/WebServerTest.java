@@ -392,6 +392,58 @@ class WebServerTest {
     }
 
     @Test
+    void theFormOfTheBoardViewSetsTheCookieAndGoesBackToTheSettings() {
+        HttpResponse<String> answer = postForm("/board-view", logIn(), "view=classic");
+
+        assertThat(answer.statusCode()).isEqualTo(303);
+        assertThat(answer.headers().firstValue("Location")).contains("/settings");
+        assertThat(answer.headers().firstValue("Set-Cookie"))
+                .contains("board-view=classic; Max-Age=31536000; Path=/; HttpOnly; SameSite=Strict");
+    }
+
+    @Test
+    void theFormOfTheBoardViewRefusesAnUnknownViewAGetAnotherOriginAndNoLogin() {
+        assertThat(postForm("/board-view", logIn(), "view=other").statusCode()).isEqualTo(400);
+        assertThat(postForm("/board-view", logIn(), "").statusCode()).isEqualTo(400);
+        assertThat(postForm("/board-view", Optional.empty(), "view=classic").statusCode()).isEqualTo(401);
+        assertThat(post("/board-view", logIn(), "https://other.example").statusCode()).isEqualTo(403);
+        assertThat(get("/board-view", logIn()).statusCode()).isEqualTo(405);
+        assertThat(postForm("/board-views", logIn(), "view=classic").statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void theParameterViewHasPriorityOverTheCookieAndAnUnknownValueGivesStages() {
+        String session = logIn().orElseThrow();
+        Optional<String> classicCookie = Optional.of(session + "; board-view=classic");
+
+        assertThat(get("/board", classicCookie).body()).contains("data-key=\"view:blocked\"");
+        assertThat(get("/board?view=stages", classicCookie).body()).doesNotContain("data-key=\"view:blocked\"");
+        assertThat(get("/board?view=other", classicCookie).body()).doesNotContain("data-key=\"view:blocked\"");
+        assertThat(get("/board?view=classic", Optional.of(session)).body()).contains("data-key=\"view:blocked\"");
+        assertThat(get("/?view=classic", Optional.of(session)).body())
+                .contains("data-source=\"/board?view=classic\"").contains("data-key=\"view:blocked\"");
+    }
+
+    @Test
+    void twoBrowsersWithTwoCookiesSeeTwoViewsOfTheSameBoardAtTheSameTime() {
+        String session = logIn().orElseThrow();
+
+        String classicBoard = get("/board", Optional.of(session + "; board-view=classic")).body();
+        String stagesBoard = get("/board", Optional.of(session + "; board-view=stages")).body();
+
+        assertThat(classicBoard).contains("data-key=\"view:waits-for-you\"");
+        assertThat(stagesBoard).doesNotContain("data-key=\"view:waits-for-you\"");
+    }
+
+    @Test
+    void theSettingsPageSelectsTheViewOfTheCookie() {
+        String session = logIn().orElseThrow();
+
+        assertThat(get("/settings", Optional.of(session + "; board-view=classic")).body())
+                .contains("<option value=\"classic\" selected>Classic</option>");
+    }
+
+    @Test
     void approveAddsExactlyOneLabel() {
         recordCard(mergeWaitsForApproval());
 
