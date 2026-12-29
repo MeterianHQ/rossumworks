@@ -12,7 +12,7 @@ import java.util.concurrent.CompletableFuture;
  */
 final class ErrorOutput {
 
-    private static final int MAXIMUM_BYTES = 4_000;
+    static final int MAXIMUM_BYTES = 4_000;
 
     private final CompletableFuture<String> text;
 

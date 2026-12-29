@@ -58,12 +58,12 @@ public final class UsageSessionContainer implements UsageProbe.SessionProcess {
      * Runs claude auth status in the volume of claude. A session at the usage limit also fails, so only this command
      * tells that the login is missing.
      *
-     * @return the answer of claude, or the error of the command, when claude has no login
+     * @return the answer of claude, or the failure of the command with this answer, when claude has no login
      */
     public Optional<String> findMissingLogin() {
         remove();
         try {
-            String answer = docker.run(createRunCommand(List.of(), LOGIN_STATUS_ARGUMENTS)).strip();
+            String answer = docker.runWithOutputInFailure(createRunCommand(List.of(), LOGIN_STATUS_ARGUMENTS)).strip();
             return NO_LOGIN.matcher(answer).find() ? Optional.of(answer) : Optional.empty();
         } catch (DockerException exception) {
             return Optional.of(exception.getMessage());

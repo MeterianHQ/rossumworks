@@ -162,7 +162,9 @@ With the subscription, you log in one time:
    `docker run -it` command with the image, the volume, and the network of the proxy.
 2. Run this command. `claude` starts in a container.
 3. Log in to `claude` with the procedure that it shows. Then close `claude`.
-4. Start the worker again.
+4. Make sure that `claude` is closed. While it is open, its container stays in the start network, and the worker
+   stops at the next start. The message then gives the name of the container. The worker does not stop or remove it.
+5. Start the worker again.
 
 After the check of the login, the worker runs a **usage session** in a container of the image. It reads the usage
 windows. The usage session is in the **start network**, so it uses the proxy as the containers of the issues do.

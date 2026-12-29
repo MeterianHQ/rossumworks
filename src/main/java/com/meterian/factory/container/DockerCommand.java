@@ -8,6 +8,7 @@ import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -48,18 +49,39 @@ public final class DockerCommand {
      * @throws DockerException when the command fails, with the message of Docker
      */
     String run(List<String> arguments) {
+        return run(arguments, (outputFile, errorOutput) -> errorOutput.readText());
+    }
+
+    /**
+     * The same as run, but the message of a failure also has the start of the standard output. It is for a program
+     * that writes its answer there and then ends with an exit code that is not 0.
+     */
+    String runWithOutputInFailure(List<String> arguments) {
+        return run(arguments,
+                (outputFile, errorOutput) -> readStart(outputFile) + "\n" + errorOutput.readText());
+    }
+
+    private String run(List<String> arguments, FailureText failureText) {
         Path outputFile = null;
         try {
             outputFile = Files.createTempFile("factory-docker", ".out");
             Process process = start(arguments, outputFile);
             ErrorOutput errorOutput = ErrorOutput.readFrom(process);
             waitForTheEnd(process, arguments);
-            verifySuccess(process, arguments, errorOutput);
+            if (process.exitValue() != 0) {
+                throw createFailure(arguments, failureText.read(outputFile, errorOutput));
+            }
             return Files.readString(outputFile);
         } catch (IOException exception) {
             throw createStartFailure(arguments, exception);
         } finally {
             deleteQuietly(outputFile);
+        }
+    }
+
+    private static String readStart(Path outputFile) throws IOException {
+        try (InputStream output = Files.newInputStream(outputFile)) {
+            return new String(output.readNBytes(ErrorOutput.MAXIMUM_BYTES), StandardCharsets.UTF_8);
         }
     }
 
@@ -170,9 +192,12 @@ public final class DockerCommand {
 
     private static void verifySuccess(Process process, List<String> arguments, ErrorOutput errorOutput) {
         if (process.exitValue() != 0) {
-            throw new DockerException("The command " + describe(arguments) + " failed: "
-                    + CodeText.format(errorOutput.readText()));
+            throw createFailure(arguments, errorOutput.readText());
         }
+    }
+
+    private static DockerException createFailure(List<String> arguments, String text) {
+        return new DockerException("The command " + describe(arguments) + " failed: " + CodeText.format(text));
     }
 
     /** Names only the command: the options contain paths of the machine, and a note can show the message. */
@@ -188,5 +213,12 @@ public final class DockerCommand {
         } catch (IOException ignored) {
             // The file is in the temporary folder.
         }
+    }
+
+    /** Selects the text of a failed command that its message shows. */
+    @FunctionalInterface
+    private interface FailureText {
+
+        String read(Path outputFile, ErrorOutput errorOutput) throws IOException;
     }
 }

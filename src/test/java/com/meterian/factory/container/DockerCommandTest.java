@@ -39,6 +39,38 @@ class DockerCommandTest {
                 .hasMessage("The command docker container run failed: ` Cannot connect to the Docker daemon. `");
     }
 
+    /** The standard output can come from the agent, and a note can show the message. */
+    @Test
+    void aFailureOfRunDoesNotShowTheStandardOutput() throws Exception {
+        FakeDocker docker = new FakeDocker(directory);
+        docker.answer("container run", "the answer\n");
+        docker.fail("container run", "the error\n");
+
+        assertThatThrownBy(() -> docker.command().run(List.of("container", "run")))
+                .hasMessage("The command docker container run failed: ` the error `");
+    }
+
+    @Test
+    void runWithOutputInFailureShowsTheStandardOutputAndTheErrorOutput() throws Exception {
+        FakeDocker docker = new FakeDocker(directory);
+        docker.answer("container run", "the answer\n");
+        docker.fail("container run", "the error\n");
+
+        assertThatThrownBy(() -> docker.command().runWithOutputInFailure(List.of("container", "run")))
+                .isInstanceOf(DockerException.class)
+                .hasMessage("The command docker container run failed: ` the answer the error `");
+    }
+
+    @Test
+    void runWithOutputInFailureShowsOnlyTheStartOfALargeOutput() throws Exception {
+        FakeDocker docker = new FakeDocker(directory);
+        docker.answer("container exec", "a".repeat(10_000_000));
+        docker.fail("container exec", "");
+
+        assertThatThrownBy(() -> docker.command().runWithOutputInFailure(List.of("container", "exec")))
+                .satisfies(DockerCommandTest::verifyShortMessage);
+    }
+
     @Test
     void aMissingProgramGivesAMessage() {
         DockerCommand command = new DockerCommand(directory.resolve("missing").toString(), Duration.ofSeconds(5));
