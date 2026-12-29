@@ -92,7 +92,7 @@ When a new document needs a new term, add the term to this page first.
 | transfer | In the isolation mode `container`, the copy of the files of an issue between the worktree and the container of the issue. |
 | transfer marker | A file in the work folder that tells which command changes the files in the container of an issue. The worker deletes it when the files are in the worktree. |
 | type of tool | One of four architectures of the tools that give work to AI coding agents: workflow-driven, swarm-driven, backlog-driven, or specification-driven. Only [How this factory compares to others](comparison.md) uses it. |
-| usage session | A very short `claude` session at the start of the worker. It reads the usage windows of the subscription. In the isolation mode `container`, it also proves that `claude` has a login in the volume of claude. |
+| usage session | A very short `claude` session at the start of the worker. It reads the usage windows of the subscription. |
 | usage window | A period of time, for example one week, with a limit on the use of the subscription. The worker reads the percent that you used. |
 | volume of claude | In the isolation mode `container`, the Docker volume with the login and the settings of `claude` for the containers of one repository. Each container has it at `/claude`. |
 | work folder | The folder of the worker, in `work-directory` of `worker.yaml`. The default is `~/.rossumworks/<owner>-<name>`. |

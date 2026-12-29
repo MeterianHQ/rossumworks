@@ -208,8 +208,9 @@ The worker then removes each container of the work folder that has no worktree.
   `info/attributes` of its clone: `* -text -eol -working-tree-encoding -filter -ident`. Thus git writes the bytes of
   git in the worktrees of the worker, with no conversion of the line ends, no change of the encoding, and no filter.
   A transfer then cannot make files that are larger than its size limit. A filter of Git LFS also does not run: the
-  worktree has the pointer files. In the mode `same-user`, the worker removes this rule at start. The other lines of
-  the file stay.
+  worktree has the pointer files.
+
+  In the mode `same-user`, the worker removes this rule at start. The other lines of the file stay.
 - **The worktrees:** each worktree keeps the isolation mode of its creation. When you change `isolation.mode`, the
   worker does not start while a worktree has the other mode. The message names the issues. Finish these issues with
   the old mode, or remove their worktrees with `git worktree remove`.
@@ -269,7 +270,8 @@ docker image rm $(docker image ls --quiet rossumworks-proxy)
 ```
 
 The filter ends with the hash of 12 characters. Thus it does not find the container of an issue of a repository
-with `-proxy-` in its name. The next start builds the image again with the new base image.
+with `-proxy-` in its name. The next start builds the image again with the new base image. The worker builds
+without the cache of Docker, so the build also installs the newest package of `tinyproxy`.
 
 ## Remove the Docker objects of the factory
 

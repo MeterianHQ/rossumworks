@@ -60,7 +60,7 @@ class IssueContainersTest {
         createContainers().prepare(7, false);
 
         assertThat(changingCommands())
-                .anyMatch(command -> command.startsWith("image build --quiet --tag " + ProxyImage.name()))
+                .anyMatch(command -> command.startsWith("image build --quiet --no-cache --tag " + ProxyImage.name()))
                 .anyMatch(command -> command.startsWith("container run --detach --pull never --name " + proxy))
                 .last().isEqualTo("network connect --alias factory-proxy " + NAME + " " + proxy);
     }

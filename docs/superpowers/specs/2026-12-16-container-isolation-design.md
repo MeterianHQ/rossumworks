@@ -241,9 +241,10 @@ worktree without this file has the mode `same-user`. The worker refuses to start
 message names the issues, and tells the owner to finish them or to delete their worktrees. My call.
 
 The agent can write `.gitattributes`. With `working-tree-encoding` or a filter, git writes files in the worktree of
-the host that are larger than the bundle, so the size limit of 500 MB does not limit the disk. Thus, in the mode
-`container`, the worker writes `* -text -eol -working-tree-encoding -filter -ident` in `info/attributes` of its
-clone. This file wins over each `.gitattributes`, also in the linked worktrees. Each worktree then gets the bytes of
+the host that are larger than the bundle. Then the size limit of 500 MB does not limit the disk.
+
+Thus, in the mode `container`, the worker writes `* -text -eol -working-tree-encoding -filter -ident` in
+`info/attributes` of its clone. This file wins over each `.gitattributes`, also in the linked worktrees. Each worktree then gets the bytes of
 git. In the mode `same-user`, the worker removes this rule at start.
 
 ## The result files
@@ -294,8 +295,8 @@ prefix.
 container is gone.
 
 - **Subscription:** the owner logs in one time. The document gives the `docker run -it` command with the image and
-  the volume. At start, the worker runs its usage session in a container. When `claude` has no login, the worker
-  stops and prints the command.
+  the volume. At start, the worker runs `claude auth status` in a container. When `claude` has no login, the worker
+  stops and prints the command. Then the worker runs its usage session in a container.
 - **API key:** the worker writes the two files of `<work folder>/credentials` into the volume at start, with the
   paths of the container. The commands of a session do not change.
 
@@ -395,8 +396,10 @@ isolation:
 The image must have `bash`, `sh`, `git`, `claude`, `tmux`, `jq`, `setsid`, `kill`, `sleep`, the build tools of the
 project, and a user that is not root. The transfers also need `id`, `env`, `mktemp`, `find`, `grep`, `head`, `tail`,
 `dirname`, `cp`, `cat`, `rm`, `mv`, `chmod`, `mkdir`, and the absolute paths `/bin/mkdir` and `/bin/chmod`. The user
-of the image must own `/claude`. A folder `/workspace` must not exist, or root or the user of the image must own it:
-the container has no capability, so root cannot change the folder of a third user. The image must not contain a
+of the image must own `/claude`.
+
+A folder `/workspace` must not exist, or root or the user of the image must own it.
+The container has no capability, so root cannot change the folder of a third user. The image must not contain a
 credential. The document gives an example Dockerfile for a Maven project.
 
 ### The checks at start
@@ -417,8 +420,8 @@ With `container`, the worker stops at start when one of these checks fails. Each
    with the mounts. The mounts use `bind-recursive=readonly`, which needs Docker 25 and Linux 5.12.
 7. Each worktree has the isolation mode of the configuration.
 
-An old Docker accepts the gateway mode `isolated` and does not apply it. Thus check 1 proves the effect: the
-worker starts the proxy in the start network `rossumworks-<owner>-<name>-start-<hash>`, and checks that the bridge
+An old Docker accepts the gateway mode `isolated` and does not apply it. Thus check 1 proves the effect. The
+worker starts the proxy in the start network `rossumworks-<owner>-<name>-start-<hash>`. Then it checks that the bridge
 `br-<12 characters of the network ID>` has no IPv4 address on this machine. A bridge that the worker cannot find
 also stops the start, for example with Docker Desktop or the rootless mode. The usage session and the login of
 `claude` also use the start network.

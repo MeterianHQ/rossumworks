@@ -563,7 +563,7 @@ public final class Main {
         return new SameUserEnvironment(claudeHome, configuration.liveDirectory(), System.getenv());
     }
 
-    /** Only the isolation mode container has containers. The usage session at the start proves the login. */
+    /** Only the isolation mode container has containers. */
     private static Optional<ContainerEnvironment> createContainerEnvironment(FactoryConfiguration configuration,
             IntPredicate hasOpenLiveConversation) {
         return configuration.containerSettings().map(settings -> new ContainerEnvironment(new DockerCommand(),

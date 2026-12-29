@@ -92,11 +92,6 @@ public final class UsageProbe {
 
     /** Returns the usage windows of the session, or an empty list when the probe fails. */
     public List<UsageWindow> readUsageWindows() {
-        return readUsageWindowsOfAWorkingSession().orElse(List.of());
-    }
-
-    /** Returns the usage windows of the session, or nothing when the session does not work with the subscription. */
-    private Optional<List<UsageWindow>> readUsageWindowsOfAWorkingSession() {
         Path workingDirectory = null;
         try {
             workingDirectory = Files.createTempDirectory("factory-usage-probe");
@@ -111,7 +106,7 @@ public final class UsageProbe {
         }
     }
 
-    private Optional<List<UsageWindow>> runSession(Path workingDirectory) throws IOException, InterruptedException {
+    private List<UsageWindow> runSession(Path workingDirectory) throws IOException, InterruptedException {
         Process process = startProcess(workingDirectory);
         writePrompt(process);
         CompletableFuture<Optional<SessionReport>> session = CompletableFuture.supplyAsync(
@@ -119,10 +114,9 @@ public final class UsageProbe {
         try {
             Optional<SessionReport> report = session.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
             boolean ended = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
-            if (report.isEmpty() || !ended || process.exitValue() != 0) {
-                return refuse("The usage probe session did not end with success.");
-            }
-            return acceptReport(report.get());
+            return report.filter(found -> ended && process.exitValue() == 0)
+                    .map(this::acceptReport)
+                    .orElseGet(() -> refuse("The usage probe session did not end with success."));
         } catch (TimeoutException exception) {
             return refuse("The usage probe session did not end in " + timeout.toSeconds() + " s.");
         } catch (ExecutionException exception) {
@@ -166,7 +160,7 @@ public final class UsageProbe {
         }
     }
 
-    private Optional<List<UsageWindow>> acceptReport(SessionReport report) {
+    private List<UsageWindow> acceptReport(SessionReport report) {
         if (!report.apiKeySource().equals(Optional.of(NO_API_KEY))) {
             return refuse("The usage probe session did not use the subscription. Its credential source: "
                     + report.apiKeySource().orElse("unknown") + ".");
@@ -176,12 +170,12 @@ public final class UsageProbe {
         }
         LOGGER.log(System.Logger.Level.INFO, "The usage probe read " + report.usageWindows().size()
                 + " usage windows.");
-        return Optional.of(report.usageWindows());
+        return report.usageWindows();
     }
 
-    private static Optional<List<UsageWindow>> refuse(String message) {
+    private static List<UsageWindow> refuse(String message) {
         LOGGER.log(System.Logger.Level.WARNING, message + " The page shows the usage after the first agent session.");
-        return Optional.empty();
+        return List.of();
     }
 
     private static void deleteQuietly(Path directory) {
