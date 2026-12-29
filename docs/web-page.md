@@ -87,6 +87,9 @@ The header is one line at the top of each page. It shows:
   value. A phone shows no tooltip.
 - With an API key, the cost of today against the daily budget. See [Providers](providers.md).
 
+On a narrow screen, the header does not show the feature and the names of the usage windows. The title of the
+browser tab shows the feature issue, and the settings page shows each usage window with its name.
+
 The header shows no usage when the worker has no usage window and no budget. A click on the state or on the usage
 opens the settings page.
 
@@ -259,7 +262,7 @@ The header shows the state of the factory. The panel Factory of the settings pag
 | Running | Green | The worker starts and moves the issues. At least one issue is in work. |
 | Polling | Blue | The factory runs, and no issue is in work. The worker polls GitHub and waits for work. |
 | Stopping | Yellow | You clicked **Stop**. At least one issue is still in work. |
-| Stopped | Red | You clicked **Stop**, and no issue is in work. |
+| Stopped | Grey | You clicked **Stop**, and no issue is in work. |
 
 **Stop** asks for a confirmation first. After **Stop** or **Start**, the browser shows the settings page.
 

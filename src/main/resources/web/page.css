@@ -266,7 +266,7 @@ button {
 }
 
 .state-stopped {
-    --factory-state-color: var(--red);
+    --factory-state-color: var(--grey);
 }
 
 .state-polling {
@@ -1204,6 +1204,12 @@ button {
 
     .topbar {
         flex-wrap: wrap;
+    }
+
+    /* The tab title shows the feature issue, and the Settings page names the usage windows. */
+    .feature,
+    .usage-name {
+        display: none;
     }
 
     .usage-summary {
