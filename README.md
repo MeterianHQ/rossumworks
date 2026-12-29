@@ -178,6 +178,18 @@ them. The answer goes in the section `commits` of `worker.yaml`. Without a termi
 
 See [Configuration](docs/configuration.md#the-signed-commits).
 
+## The isolation modes
+
+The **isolation mode** tells where the sessions, the builds, and the live conversations run. You set it in
+`isolation.mode` of `worker.yaml`.
+
+| Mode | Where the agent runs | What it needs |
+|---|---|---|
+| `same-user` (the default) | On your machine, as your user, in the worktree of the issue | Nothing more |
+| `container` | In a Docker container for each issue, without your credentials, with a filter of the network | Linux, Docker 28 or later, and an image with the tools of your build |
+
+See [Container isolation](docs/container-isolation.md).
+
 ## Documents
 
 | Page | Read it when you want to |
@@ -188,6 +200,7 @@ See [Configuration](docs/configuration.md#the-signed-commits).
 | [Providers](docs/providers.md) | select the subscription or an API key, and set the daily budget |
 | [Issues and labels](docs/issues-and-labels.md) | give work to the factory, and control an issue with the labels |
 | [Live mode](docs/live-mode.md) | talk to the agent of an issue |
+| [Container isolation](docs/container-isolation.md) | run the agent of each issue in a Docker container |
 | [Web page](docs/web-page.md) | use the board, its buttons, and Stop and Start |
 | [The factory on macOS](docs/macos.md) | run the worker on a Mac, and open the live mode in Terminal or iTerm |
 | [A worker on a cloud VM](docs/cloud-worker.md) | run the worker on a Linux VM in the cloud, and use it from your computer |

@@ -1,5 +1,7 @@
 package com.meterian.factory.usage;
 
+import com.meterian.factory.environment.CommandType;
+import com.meterian.factory.environment.CommandContext;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meterian.factory.agent.PhaseRequest;
@@ -34,7 +36,7 @@ class BudgetTrackerTest {
 
     private static PhaseRequest requestOf(int issueNumber) {
         return new PhaseRequest(issueNumber, ActionType.CODING, UUID.randomUUID(), true, Path.of("."), "Fix it",
-                List.of());
+                List.of(), new CommandContext(CommandType.CODING_SESSION, "main"));
     }
 
     private static SessionReport reportWithCost(String cost) {

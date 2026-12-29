@@ -1,5 +1,6 @@
 package com.meterian.factory.workflow;
 
+import com.meterian.factory.environment.ResultFiles;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -34,13 +35,14 @@ final class PullRequestDescription {
     private PullRequestDescription() {
     }
 
-    static String bodyFor(int issueNumber, Path worktree) {
-        return bodyIfDescribed(issueNumber, worktree).orElseGet(() -> buildBody(issueNumber, FALLBACK));
+    static String bodyFor(int issueNumber, ResultFiles resultFiles, Path worktree) {
+        return bodyIfDescribed(issueNumber, resultFiles, worktree)
+                .orElseGet(() -> buildBody(issueNumber, FALLBACK));
     }
 
     /** The body, or empty when the agent wrote no usable description. */
-    static Optional<String> bodyIfDescribed(int issueNumber, Path worktree) {
-        String text = AgentTextFile.read(worktree.resolve(ScratchFolder.NAME).resolve("description.md")).strip();
+    static Optional<String> bodyIfDescribed(int issueNumber, ResultFiles resultFiles, Path worktree) {
+        String text = AgentTextFile.read(resultFiles, worktree, "description.md").strip();
         if (text.isEmpty()) {
             return Optional.empty();
         }

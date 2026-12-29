@@ -63,6 +63,24 @@ public final class ProcessGit implements Git {
         return new ProcessGit(process, networkTimeout, otherIdentity);
     }
 
+    /**
+     * For the worktrees of the isolation mode container. On the host, a symbolic link of the change is a small text
+     * file. In git, it stays a link. Thus no link of the agent points to a file of the host.
+     */
+    public static ProcessGit createWithoutSymbolicLinks() {
+        return new ProcessGit(new GitProcess(Map.of()).withSetting("core.symlinks=false"), NETWORK_TIMEOUT,
+                CommitIdentity.FACTORY);
+    }
+
+    /** Uses this file in place of the index of the worktree. */
+    ProcessGit withIndexFile(Path indexFile) {
+        return new ProcessGit(process.withIndexFile(indexFile), networkTimeout, identity);
+    }
+
+    ProcessGit withSetting(String setting) {
+        return new ProcessGit(process.withSetting(setting), networkTimeout, identity);
+    }
+
     @Override
     public void fetch(Path repository, String remote, String branch) {
         runOverTheNetwork(repository, "fetch", remote, branch);
@@ -337,6 +355,16 @@ public final class ProcessGit implements Git {
         return requireSuccess(arguments, execute(directory, arguments)).outputText();
     }
 
+    /** The size of all the files of the commit in a worktree. A sum over the maximum is not complete. */
+    long sumFileSizes(Path repository, String commit, long maximumBytes) {
+        return process.readOutput(repository, TreeSizeReader.createArguments(commit),
+                new TreeSizeReader(maximumBytes));
+    }
+
+    boolean succeeds(Path directory, String... arguments) {
+        return execute(directory, arguments).exitCode() == 0;
+    }
+
     private byte[] runForBytes(Path directory, String... arguments) {
         return requireSuccess(arguments, execute(directory, arguments)).output();
     }
@@ -368,7 +396,7 @@ public final class ProcessGit implements Git {
         return Files.exists(worktree.resolve(run(worktree, "rev-parse", "--git-path", name).trim()));
     }
 
-    private String[] withIdentity(String... arguments) {
+    String[] withIdentity(String... arguments) {
         List<String> all = new ArrayList<>(identity.gitOptions());
         all.addAll(List.of(arguments));
         return all.toArray(String[]::new);

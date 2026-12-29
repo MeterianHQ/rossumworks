@@ -26,7 +26,8 @@ class SelfCheckTest {
 
         assertThat(outputText()).isEqualTo(String.join(System.lineSeparator(),
                 "ok: version", "ok: definition", "ok: status comment", "ok: findings", "ok: events", "ok: live files",
-                "ok: gatekeeper", "ok: password", "ok: board", "The self-check passed.") + System.lineSeparator());
+                "ok: gatekeeper", "ok: proxy", "ok: password", "ok: board", "The self-check passed.")
+                + System.lineSeparator());
         assertThat(exitCode).isEqualTo(0);
     }
 

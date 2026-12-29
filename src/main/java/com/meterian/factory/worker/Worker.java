@@ -11,6 +11,7 @@ import com.meterian.factory.definition.DefinitionSource;
 import com.meterian.factory.definition.DefinitionVersion;
 import com.meterian.factory.definition.StateDefinition;
 import com.meterian.factory.definition.WorkflowDefinition;
+import com.meterian.factory.environment.ResultFiles;
 import com.meterian.factory.events.FactoryVersion;
 import com.meterian.factory.events.WorkerEvents;
 import com.meterian.factory.feature.FeatureScope;
@@ -135,14 +136,14 @@ public final class Worker {
                   DefinitionSource definitions, PhaseStopper phaseStopper, PageRequests pageRequests,
                   String workerLogin, ExecutorService executor, LiveSessions liveSessions, Clock clock,
                   BoardUpdates board, FactorySwitch factorySwitch, CollectionSwitch collectionSwitch,
-                  LostIssues lostIssues, WorkerEvents events) {
+                  LostIssues lostIssues, WorkerEvents events, ResultFiles resultFiles) {
         this.configuration = configuration;
         this.events = events;
         this.gitHub = gitHub;
         this.workflow = workflow;
         this.definitions = definitions;
         this.phaseStopper = phaseStopper;
-        this.liveDecisions = new LiveDecisions(gitHub);
+        this.liveDecisions = new LiveDecisions(gitHub, resultFiles);
         this.pageRequests = pageRequests;
         this.workerLogin = workerLogin;
         this.executor = executor;
@@ -152,7 +153,7 @@ public final class Worker {
         this.lostIssues = lostIssues;
         this.layout = new WorkspaceLayout(configuration.workDirectory());
         this.statusPublisher = new StatusPublisher(gitHub, workerLogin, definitions, board, lostIssues);
-        this.onAnyStateMoves = new OnAnyStateMoves(definitions, layout, events);
+        this.onAnyStateMoves = new OnAnyStateMoves(definitions, layout, events, resultFiles);
         this.workerMove = new WorkerMove(new MoveReport(events));
         this.restartPreparation = new RestartPreparation(gitHub, layout, definitions, workerMove);
         this.enterRequests = new EnterRequests(gitHub, workflow, board, pageRequests);
@@ -1027,6 +1028,7 @@ public final class Worker {
         synchronized (this) {
             blockedIssues.remove(issueNumber);
         }
+        phaseStopper.releaseBlock(issueNumber);
     }
 
     /** Exactly one of requestBlock and releaseIssue sees the other, so the block is written once. */
@@ -1039,8 +1041,10 @@ public final class Worker {
             cardSlots.forget(issueNumber);
             isRunning = issuesInWork.contains(issueNumber);
         }
-        phaseStopper.stopIssue(issueNumber);
-        if (!isRunning) {
+        if (isRunning) {
+            phaseStopper.stopIssueInWork(issueNumber);
+        } else {
+            phaseStopper.stopIssue(issueNumber);
             finishBlock(issueNumber, Optional.empty(), Optional.empty());
         }
     }
@@ -1116,6 +1120,7 @@ public final class Worker {
             synchronized (this) {
                 blockedIssues.remove(issueNumber);
             }
+            phaseStopper.releaseBlock(issueNumber);
         }
     }
 

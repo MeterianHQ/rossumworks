@@ -3,6 +3,9 @@ package com.meterian.factory.workflow;
 import com.meterian.factory.agent.AgentException;
 import com.meterian.factory.agent.CredentialMismatchException;
 import com.meterian.factory.agent.SessionReport;
+import com.meterian.factory.environment.CommandContext;
+import com.meterian.factory.environment.CommandType;
+import com.meterian.factory.environment.ResultFiles;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.prompt.Finding;
 import com.meterian.factory.prompt.OwnerCommentsFence;
@@ -31,12 +34,14 @@ final class RiskAction implements Action {
         if (!services.phaseRunner().mayStartPhase()) {
             return ActionResult.stay(record);
         }
-        new FactoryFolder(worktree).deleteRiskResult();
+        ResultFiles resultFiles = services.environment().resultFiles();
+        new FactoryFolder(resultFiles, worktree).deleteRiskResult();
         String prompt = OwnerCommentsFence.appendForCheck(version.prompts().risk(issue),
                 services.ownerComments().readAll(issue.number()));
         String headCommit = services.git().headCommit(worktree);
         SessionReport report = services.phaseRunner()
-                .runInNewSession(record.issueNumber(), ActionType.RISK, worktree, prompt, version.allowedTools());
+                .runInNewSession(record.issueNumber(), ActionType.RISK, worktree, prompt, version.allowedTools(),
+                        new CommandContext(CommandType.CHECK_SESSION, version.mergeTargetBranch()));
         if (services.git().hasUncommittedChanges(worktree)
                 || !services.git().headCommit(worktree).equals(headCommit)) {
             return ActionResult.block(record, "The risk session changed the files.");
@@ -47,7 +52,7 @@ final class RiskAction implements Action {
         if (!report.success()) {
             return reviewSessionRetry.retryReviewRound(record);
         }
-        RiskResult risk = RiskResultReader.read(worktree);
+        RiskResult risk = RiskResultReader.read(resultFiles, worktree);
         IssueRecord assessed = record.withoutFailedReviewRounds().withRisk(risk.risk(), risk.small(), risk.reasons());
         return ActionResult.endWithFindings(assessed, "assessed", List.of(describeRisk(risk)));
     }

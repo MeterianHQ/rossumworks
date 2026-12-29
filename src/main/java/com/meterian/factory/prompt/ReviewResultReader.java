@@ -1,8 +1,8 @@
 package com.meterian.factory.prompt;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.meterian.factory.environment.ResultFiles;
 import com.meterian.factory.state.Verdict;
-import com.meterian.factory.workflow.ScratchFolder;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,9 +21,8 @@ public final class ReviewResultReader {
         return "review-" + reviewName + ".json";
     }
 
-    public static ReviewResult read(Path worktree, String reviewName) {
-        Path file = worktree.resolve(ScratchFolder.NAME).resolve(fileNameOf(reviewName));
-        return ResultFileReader.readObject(file)
+    public static ReviewResult read(ResultFiles resultFiles, Path worktree, String reviewName) {
+        return ResultFileReader.readObject(resultFiles, worktree, fileNameOf(reviewName))
                 .flatMap(ReviewResultReader::parseReviewResult)
                 .orElseGet(ReviewResultReader::createRejectResult);
     }

@@ -1,5 +1,6 @@
 package com.meterian.factory.agent;
 
+import com.meterian.factory.environment.LiveConversations;
 import java.io.File;
 import java.io.IOException;
 import java.time.Duration;
@@ -17,19 +18,22 @@ public final class TerminalWindow {
     private static final Duration OPEN_WAIT = Duration.ofSeconds(5);
     private static final String FAILURE_PREFIX = "The terminal window did not open: ";
 
+    private final LiveConversations conversations;
     private final List<String> terminalCommand;
     private final String tmuxServer;
     private final Map<String, String> parentEnvironment;
 
-    public TerminalWindow(List<String> terminalCommand, String tmuxServer, Map<String, String> parentEnvironment) {
+    public TerminalWindow(LiveConversations conversations, List<String> terminalCommand, String tmuxServer,
+            Map<String, String> parentEnvironment) {
+        this.conversations = conversations;
         this.terminalCommand = List.copyOf(terminalCommand);
         this.tmuxServer = tmuxServer;
         this.parentEnvironment = Map.copyOf(parentEnvironment);
     }
 
     /** A terminal that still runs after the wait is the open window. Nothing stops it. */
-    public void open(String sessionName) throws LiveSessionException {
-        Process process = startTerminal(sessionName);
+    public void open(int issueNumber, String sessionName) throws LiveSessionException {
+        Process process = startTerminal(issueNumber, sessionName);
         try {
             if (process.waitFor(OPEN_WAIT.toMillis(), TimeUnit.MILLISECONDS) && process.exitValue() != 0) {
                 throw new LiveSessionException(FAILURE_PREFIX + "the terminal command ended with the exit code "
@@ -41,8 +45,8 @@ public final class TerminalWindow {
         }
     }
 
-    private Process startTerminal(String sessionName) throws LiveSessionException {
-        ProcessBuilder builder = new ProcessBuilder(createCommand(sessionName));
+    private Process startTerminal(int issueNumber, String sessionName) throws LiveSessionException {
+        ProcessBuilder builder = new ProcessBuilder(createCommand(issueNumber, sessionName));
         builder.environment().clear();
         builder.environment().putAll(ClaudeCommand.environment(parentEnvironment));
         builder.redirectInput(ProcessBuilder.Redirect.from(new File("/dev/null")));
@@ -55,9 +59,9 @@ public final class TerminalWindow {
         }
     }
 
-    private List<String> createCommand(String sessionName) {
+    private List<String> createCommand(int issueNumber, String sessionName) {
         List<String> command = new ArrayList<>(terminalCommand);
-        command.addAll(List.of("tmux", "-L", tmuxServer, "attach", "-t", sessionName));
+        command.addAll(conversations.createAttachCommand(issueNumber, tmuxServer, sessionName));
         return command;
     }
 }

@@ -1,23 +1,25 @@
 package com.meterian.factory.agent;
 
 import com.meterian.factory.configuration.ClaudeSettings;
-import com.meterian.factory.process.ProcessGroup;
-import com.meterian.factory.process.ProcessGroupLauncher;
+import com.meterian.factory.environment.CommandInput;
+import com.meterian.factory.environment.IssueCommand;
+import com.meterian.factory.environment.IssueEnvironment;
+import com.meterian.factory.environment.RunningCommand;
 import com.meterian.factory.provider.Provider;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.IntConsumer;
 
 public final class ClaudeAgentRunner implements AgentRunner {
@@ -30,30 +32,28 @@ public final class ClaudeAgentRunner implements AgentRunner {
     private final ClaudeSettings settings;
     private final Clock clock;
     private final Provider provider;
-    private final Map<String, String> parentEnvironment;
+    private final IssueEnvironment environment;
     private final IntConsumer afterRegistration;
-    private final Path claudeHome;
-    private final ProcessGroupLauncher processGroupLauncher = ProcessGroupLauncher.createForThisSystem();
-    private final Map<Integer, Run> runs = new ConcurrentHashMap<>();
+    private final Map<Integer, RunningCommand> runs = new ConcurrentHashMap<>();
+    private final Set<Integer> refusedIssues = ConcurrentHashMap.newKeySet();
     private volatile boolean refusesNewPhases;
 
-    public ClaudeAgentRunner(ClaudeSettings settings, Clock clock, Path claudeHome, Provider provider) {
-        this(settings, clock, claudeHome, provider, System.getenv(), issueNumber -> { });
+    public ClaudeAgentRunner(ClaudeSettings settings, Clock clock, Provider provider, IssueEnvironment environment) {
+        this(settings, clock, provider, environment, issueNumber -> { });
     }
 
-    ClaudeAgentRunner(ClaudeSettings settings, Clock clock, Path claudeHome, Provider provider,
-            Map<String, String> parentEnvironment, IntConsumer afterRegistration) {
-        this.claudeHome = claudeHome;
+    ClaudeAgentRunner(ClaudeSettings settings, Clock clock, Provider provider, IssueEnvironment environment,
+            IntConsumer afterRegistration) {
         this.settings = settings;
         this.clock = clock;
         this.provider = provider;
-        this.parentEnvironment = parentEnvironment;
+        this.environment = environment;
         this.afterRegistration = afterRegistration;
     }
 
     @Override
     public SessionReport runPhase(PhaseRequest request) throws AgentException, CredentialMismatchException {
-        Run run = new Run();
+        RunningCommand run = new RunningCommand(environment, request.workingDirectory(), request.context().type());
         if (runs.putIfAbsent(request.issueNumber(), run) != null) {
             throw new AgentException("An agent session already runs for the issue " + request.issueNumber() + ".");
         }
@@ -62,26 +62,86 @@ public final class ClaudeAgentRunner implements AgentRunner {
             if (refusesNewPhases) {
                 throw new PhaseRefusedException(STOPPING_TEXT);
             }
+            // The same order as the stop: a refusePhasesOf after this check always sees the run, and stops it.
+            if (refusedIssues.contains(request.issueNumber())) {
+                return createStoppedReport();
+            }
             afterRegistration.accept(request.issueNumber());
-            run.attach(startProcess(request));
-            return readSession(request, run);
+            return runInEnvironment(request, run);
         } finally {
             runs.remove(request.issueNumber());
-            run.end();
         }
+    }
+
+    /**
+     * The close ends the process and then collects the files, also when the session failed or stopped. The first
+     * exception wins when the close also fails, as in a try with resources.
+     */
+    private SessionReport runInEnvironment(PhaseRequest request, RunningCommand run)
+            throws AgentException, CredentialMismatchException {
+        environment.prepare(request.workingDirectory(), request.context());
+        SessionReport report;
+        try {
+            run.attach(startProcess(request));
+            report = readSession(request, run);
+        } catch (Throwable failure) {
+            closeAfterAFailure(run, failure);
+            throw failure;
+        }
+        collectFiles(run, report);
+        // The check after the close: a stop during the collect is not lost.
+        return run.isStopRequested() ? createUnsuccessfulReport(report, true) : report;
+    }
+
+    private static void closeAfterAFailure(RunningCommand run, Throwable failure) {
+        try {
+            run.close();
+        } catch (RuntimeException exception) {
+            failure.addSuppressed(exception);
+        }
+    }
+
+    /** The session ended, so its report goes with the failure of the collect: the guard must count the session. */
+    private static void collectFiles(RunningCommand run, SessionReport report) {
+        try {
+            run.close();
+        } catch (UncheckedIOException exception) {
+            throw new UncollectedSessionException(report, exception);
+        }
+    }
+
+    /** The usage and the cost of the session stay in the report. */
+    private static SessionReport createUnsuccessfulReport(SessionReport report, boolean stopped) {
+        return new SessionReport(false, report.resultText(), report.apiKeySource(),
+                report.contextUsage(), report.usageWindows(), stopped, report.costUsd(), report.claudeVersion());
     }
 
     @Override
     public void stopPhase(int issueNumber) {
-        Run run = runs.get(issueNumber);
+        RunningCommand run = runs.get(issueNumber);
         if (run != null) {
             run.requestStop();
         }
     }
 
+    /** The caller stops the running phase after this call. */
+    @Override
+    public void refusePhasesOf(int issueNumber) {
+        refusedIssues.add(issueNumber);
+    }
+
+    @Override
+    public void acceptPhasesOf(int issueNumber) {
+        refusedIssues.remove(issueNumber);
+    }
+
+    private static SessionReport createStoppedReport() {
+        return new SessionReport(false, STOPPED_TEXT, Optional.empty(), Optional.empty(), List.of(), true);
+    }
+
     @Override
     public boolean hasSavedSession(UUID sessionId, Path worktree) {
-        return Files.isRegularFile(ClaudeSessionFile.locate(claudeHome, sessionId, worktree));
+        return environment.sessionFiles().isSaved(sessionId, worktree);
     }
 
     @Override
@@ -91,9 +151,9 @@ public final class ClaudeAgentRunner implements AgentRunner {
 
     private Process startProcess(PhaseRequest request) throws AgentException {
         List<String> command = ClaudeCommand.arguments(settings, request, provider.phaseArguments());
-        ProcessBuilder builder = processGroupLauncher.prepare(command, ClaudeCommand.environment(parentEnvironment));
-        builder.directory(request.workingDirectory().toFile());
-        builder.redirectInput(ProcessBuilder.Redirect.PIPE);
+        ProcessBuilder builder = environment.createProcess(
+                new IssueCommand(request.context().type(), request.workingDirectory(), command, Map.of(),
+                        CommandInput.FROM_WORKER));
         try {
             Process process = builder.start();
             logStandardError(process, request.issueNumber());
@@ -115,7 +175,7 @@ public final class ClaudeAgentRunner implements AgentRunner {
         });
     }
 
-    private SessionReport readSession(PhaseRequest request, Run run)
+    private SessionReport readSession(PhaseRequest request, RunningCommand run)
             throws AgentException, CredentialMismatchException {
         StreamEventParser parser = new StreamEventParser(clock);
         try (BufferedReader reader = new BufferedReader(
@@ -128,7 +188,7 @@ public final class ClaudeAgentRunner implements AgentRunner {
             return buildReport(run, parser);
         } catch (IOException exception) {
             if (run.isStopRequested()) {
-                return new SessionReport(false, STOPPED_TEXT, Optional.empty(), Optional.empty(), List.of(), true);
+                return createStoppedReport();
             }
             throw new AgentException("The claude output cannot be read: " + exception.getMessage(), exception);
         } catch (InterruptedException exception) {
@@ -137,7 +197,7 @@ public final class ClaudeAgentRunner implements AgentRunner {
         }
     }
 
-    private void verifyCredential(StreamEventParser parser, Run run) throws CredentialMismatchException {
+    private void verifyCredential(StreamEventParser parser, RunningCommand run) throws CredentialMismatchException {
         Optional<String> source = parser.apiKeySource();
         if (source.isEmpty()) {
             return;
@@ -145,12 +205,21 @@ public final class ClaudeAgentRunner implements AgentRunner {
         try {
             provider.verifyCredentialSource(source.get());
         } catch (CredentialMismatchException exception) {
-            run.end();
+            endAfterAFailure(run, exception);
             throw exception;
         }
     }
 
-    private SessionReport buildReport(Run run, StreamEventParser parser)
+    /** The mismatch must stop the worker, also when the end of the process fails. */
+    private static void endAfterAFailure(RunningCommand run, Exception failure) {
+        try {
+            run.end();
+        } catch (RuntimeException exception) {
+            failure.addSuppressed(exception);
+        }
+    }
+
+    private SessionReport buildReport(RunningCommand run, StreamEventParser parser)
             throws InterruptedException, CredentialMismatchException {
         int exitCode = run.process().waitFor();
         SessionReport report = parser.report();
@@ -158,12 +227,7 @@ public final class ClaudeAgentRunner implements AgentRunner {
             throw new CredentialMismatchException(UNKNOWN_SOURCE_MESSAGE);
         }
         provider.verifyFinishedSession(report);
-        if (run.isStopRequested() || (report.success() && exitCode != 0)) {
-            return new SessionReport(false, report.resultText(), report.apiKeySource(),
-                    report.contextUsage(), report.usageWindows(), run.isStopRequested(), report.costUsd(),
-                    report.claudeVersion());
-        }
-        return report;
+        return report.success() && exitCode != 0 ? createUnsuccessfulReport(report, false) : report;
     }
 
     private void logStandardError(Process process, int issueNumber) {
@@ -175,42 +239,5 @@ public final class ClaudeAgentRunner implements AgentRunner {
                 LOGGER.log(System.Logger.Level.WARNING, "The claude error output cannot be read.", exception);
             }
         });
-    }
-
-    private static final class Run {
-
-        private final AtomicBoolean ended = new AtomicBoolean();
-        private volatile Process process;
-        private volatile boolean stopRequested;
-
-        synchronized void attach(Process startedProcess) {
-            process = startedProcess;
-            startedProcess.onExit().thenRun(this::end);
-            if (stopRequested) {
-                end();
-            }
-        }
-
-        synchronized void requestStop() {
-            stopRequested = true;
-            if (process != null) {
-                end();
-            }
-        }
-
-        Process process() {
-            return process;
-        }
-
-        boolean isStopRequested() {
-            return stopRequested;
-        }
-
-        void end() {
-            if (process == null || !ended.compareAndSet(false, true)) {
-                return;
-            }
-            ProcessGroup.terminate(process);
-        }
     }
 }

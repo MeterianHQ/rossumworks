@@ -18,3 +18,12 @@ updates:
       day: "monday"
     allow:
       - dependency-name: "org.apache.maven.plugins:*"
+
+  # The base image of the proxy of the isolation mode container. A new tag or
+  # digest changes the files of the proxy image. Its name then changes, so
+  # each worker builds it again.
+  - package-ecosystem: "docker"
+    directory: "/src/main/resources/proxy"
+    schedule:
+      interval: "weekly"
+      day: "monday"

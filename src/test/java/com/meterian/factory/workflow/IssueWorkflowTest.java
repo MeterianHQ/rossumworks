@@ -19,6 +19,7 @@ import com.meterian.factory.configuration.FactoryConfiguration;
 import com.meterian.factory.configuration.IsolationMode;
 import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.configuration.WorkerLimits;
+import com.meterian.factory.container.DockerException;
 import com.meterian.factory.git.Gatekeeper;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.ProcessGit;
@@ -36,6 +37,8 @@ import com.meterian.factory.definition.DefinitionLoader;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.DefinitionVersion;
 import com.meterian.factory.definition.FactoryDefinition;
+import com.meterian.factory.environment.CommandContext;
+import com.meterian.factory.environment.CommandType;
 import com.meterian.factory.ownership.LostIssues;
 import com.meterian.factory.ownership.OwnershipGuard;
 import com.meterian.factory.ownership.OwnershipLostException;
@@ -62,6 +65,7 @@ import com.meterian.factory.testing.FakeAgentRunner;
 import com.meterian.factory.testing.FakeGitHubClient;
 import com.meterian.factory.testing.FakeLiveSessions;
 import com.meterian.factory.testing.MutableClock;
+import com.meterian.factory.testing.RecordingEnvironment;
 import com.meterian.factory.usage.ContextTracker;
 import com.meterian.factory.usage.UsageTracker;
 import java.io.IOException;
@@ -104,13 +108,21 @@ class IssueWorkflowTest {
     private final FakeGitHubClient gitHub = new FakeGitHubClient();
     private final FakeAgentRunner agent = new FakeAgentRunner();
     private final UsageTracker usage = new UsageTracker(0.90, Clock.systemUTC());
-    private final BuildRunner buildRunner = new BuildRunner();
     private final FakeLiveSessions liveSessions = new FakeLiveSessions();
     private final PageRequests pageRequests = new PageRequests(Clock.systemUTC());
     private final MutableClock clock = new MutableClock(Instant.parse("2026-11-28T10:00:00Z"));
     private Path origin;
     private Path clone;
     private Path githubRepository;
+    private RecordingEnvironment environment;
+    private BuildRunner buildRunner;
+
+    @BeforeEach
+    void createTheEnvironment() {
+        environment = new RecordingEnvironment(
+                RecordingEnvironment.createSameUser(temporaryDirectory, System.getenv()));
+        buildRunner = new BuildRunner(environment);
+    }
 
     @BeforeEach
     void createRepositoriesAndIssue() {
@@ -166,7 +178,8 @@ class IssueWorkflowTest {
                                          OwnershipGuard ownershipGuard) {
         FactoryConfiguration configuration = new FactoryConfiguration(createRepositoryName(),
                 temporaryDirectory.resolve("work"), temporaryDirectory.resolve("gatekeeper.git"),
-                temporaryDirectory.resolve("live"), WorkerLimits.createDefaults(), Map.of(),
+                temporaryDirectory.resolve("live"), WorkerLimits.createDefaults(),
+                Map.of("TOOL_OF_THE_MACHINE", "/opt/tool"),
                 IsolationMode.SAME_USER, ClaudeSettings.createDefaults(), Optional.empty(),
                 FactoryConfiguration.DEFAULT_TERMINAL_COMMAND, false);
         DefinitionLookup withTheBuildOfTheTest = new DefinitionLookup() {
@@ -185,7 +198,7 @@ class IssueWorkflowTest {
                 buildRunner, Duration.ZERO, usage,
                 new WorkspaceLayout(temporaryDirectory.resolve("work")), WORKER_LOGIN, liveSessions,
                 BoardUpdates.IGNORED, new ContextTracker(), pageRequests, retries, ownershipGuard, new LostIssues(),
-                events.workerEvents(), clock);
+                events.workerEvents(), environment, clock);
     }
 
     private IssueRecord advanceUntilWaiting(IssueWorkflow workflow, IssueRecord start) throws CredentialMismatchException {
@@ -293,6 +306,113 @@ class IssueWorkflowTest {
         assertThat(run(githubRepository, "branch", "--list", "factory/issue-7")).contains("factory/issue-7");
         assertThat(gitHub.pullRequests()).hasSize(1);
         assertThat(worktree()).doesNotExist();
+    }
+
+    /** The states are prepare, implement, build, review, risk, merge, and done. The fake agent runs no process. */
+    @Test
+    void removesTheEnvironmentAtTheStartAndAtTheEndAndRecoversItBeforeTheOtherActions()
+            throws CredentialMismatchException {
+        agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true);
+
+        advanceUntilWaiting(createWorkflow("true"), queuedRecord());
+
+        assertThat(environment.steps()).containsExactly(
+                "remove issue-7",
+                "recover issue-7",
+                "recover issue-7", "prepare-BUILD-main issue-7", "create-process issue-7", "stop issue-7",
+                "collect-BUILD issue-7",
+                "recover issue-7",
+                "recover issue-7",
+                "recover issue-7",
+                "remove issue-7");
+    }
+
+    @Test
+    void theBuildGetsTheVariablesOfTheMachine() throws CredentialMismatchException {
+        agent.thenChangeFile();
+
+        IssueRecord record = advanceUntilState(createWorkflow("test \"$TOOL_OF_THE_MACHINE\" = /opt/tool"),
+                queuedRecord(), "review");
+
+        assertThat(record.state()).isEqualTo("review");
+    }
+
+    /** A path of the machine is wrong in a container. */
+    @Test
+    void anEnvironmentCanIgnoreTheBuildVariablesOfTheMachine() throws CredentialMismatchException {
+        environment.ignoreBuildVariablesOfTheMachine();
+        agent.thenChangeFile();
+
+        IssueRecord record = advanceUntilState(createWorkflow("test -z \"$TOOL_OF_THE_MACHINE\""),
+                queuedRecord(), "review");
+
+        assertThat(record.state()).isEqualTo("review");
+    }
+
+    @Test
+    void aStartFromTheBeginningDiscardsTheFilesThatTheRecoverCannotBring() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord prepared = workflow.advance(queuedRecord());
+        environment.failTheNextRecover();
+        assertThat(workflow.advance(prepared).state()).isEqualTo("blocked");
+        environment.failTheNextRecover();
+
+        IssueRecord startedAgain = workflow.advance(queuedRecord());
+
+        assertThat(startedAgain.state()).isEqualTo("implement");
+        assertThat(environment.steps()).endsWith("remove issue-7");
+    }
+
+    @Test
+    void theFinishActionDiscardsTheFilesThatTheRecoverCannotBring() throws CredentialMismatchException {
+        agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true);
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord merged = advanceUntilState(workflow, queuedRecord(), "done");
+        environment.failTheNextRecover();
+
+        workflow.advance(merged);
+
+        assertThat(worktree()).doesNotExist();
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain("factory");
+    }
+
+    @Test
+    void eachSessionTellsItsTypeAndItsTargetBranchToTheEnvironment() throws CredentialMismatchException {
+        agent.thenChangeFile().thenApproveAllReviews().thenAssessRisk("low", true);
+
+        advanceUntilWaiting(createWorkflow("true"), queuedRecord());
+
+        List<CommandContext> contexts = agent.requests().stream().map(PhaseRequest::context).toList();
+        assertThat(contexts.getFirst()).isEqualTo(new CommandContext(CommandType.CODING_SESSION, "main"));
+        assertThat(contexts.subList(1, contexts.size())).hasSize(5)
+                .containsOnly(new CommandContext(CommandType.CHECK_SESSION, "main"));
+    }
+
+    @Test
+    void aReviewTellsTheReviewsApprovedTreeToTheEnvironment() throws CredentialMismatchException {
+        agent.thenChangeFile().thenApproveAllReviews();
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord built = workflow.advance(workflow.advance(workflow.advance(queuedRecord())));
+        String approvedTree = run(worktree(), "rev-parse", "HEAD^{tree}");
+
+        workflow.advance(built.withReviewsApprovedTree(approvedTree));
+
+        assertThat(agent.requests().getLast().context())
+                .isEqualTo(new CommandContext(CommandType.CHECK_SESSION, "main", Optional.of(approvedTree)));
+    }
+
+    @Test
+    void aNoteOfTheEnvironmentGoesToTheRecordAndTheNewestNoteStays() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord prepared = workflow.advance(queuedRecord()).withNote("The newest note.");
+        environment.addNote("The last work is lost.");
+        agent.thenChangeFile();
+
+        IssueRecord implemented = workflow.advance(prepared);
+
+        assertThat(implemented.notes()).contains("The last work is lost.");
+        assertThat(implemented.newestNote()).contains("The newest note.");
+        assertThat(readRecordFromGitHub()).isEqualTo(implemented);
     }
 
     @Test
@@ -3079,6 +3199,50 @@ class IssueWorkflowTest {
 
         assertThat(liveSessions.isOpen(ISSUE)).isFalse();
         assertThat(readRecordFromGitHub().live()).isEmpty();
+        assertThat(environment.uncollectedCommand()).isEmpty();
+    }
+
+    @Test
+    void aFailureThatClosesTheConversationCollectsItsFiles() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord live = workflow.enter(waitForApprovalOfAMediumRisk(workflow));
+        liveSessions.requestContinue(ISSUE);
+        environment.failTheNextRecover();
+
+        IssueRecord blocked = workflow.advance(live);
+
+        assertThat(blocked.state()).isEqualTo("blocked");
+        assertThat(liveSessions.isOpen(ISSUE)).isFalse();
+        assertThat(environment.uncollectedCommand()).isEmpty();
+    }
+
+    @Test
+    void aFailedCollectAfterAFailureStillBlocksTheIssue() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord live = workflow.enter(waitForApprovalOfAMediumRisk(workflow));
+        liveSessions.requestContinue(ISSUE);
+        environment.failEachCollect();
+
+        IssueRecord blocked = workflow.advance(live);
+
+        assertThat(blocked.state()).isEqualTo("blocked");
+        assertThat(blocked.live()).isEmpty();
+        assertThat(blocked.newestNote().orElseThrow()).contains("the transfer failed");
+        assertThat(environment.steps()).filteredOn("collect-LIVE_CONVERSATION issue-7"::equals).hasSize(2);
+    }
+
+    @Test
+    void theFilesOfAnUnknownConversationAreCollectedAfterItsClose() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord live = workflow.enter(waitForApprovalOfAMediumRisk(workflow));
+        int stepsBefore = environment.steps().size();
+        liveSessions.whenClosing(() -> environment.recordStep("close", worktree()));
+
+        workflow.advance(live.withoutLive());
+
+        assertThat(environment.steps().subList(stepsBefore, environment.steps().size())).containsExactly(
+                "close issue-7", "collect-LIVE_CONVERSATION issue-7", "recover issue-7",
+                "prepare-LIVE_CONVERSATION-main issue-7");
     }
 
     @Test
@@ -3222,6 +3386,49 @@ class IssueWorkflowTest {
         assertThat(liveSessions.isOpen(ISSUE)).isFalse();
         assertThat(agent.requests()).hasSize(1);
         assertThat(implemented.state()).isEqualTo("build");
+    }
+
+    private static final String DOCKER_MESSAGE = "The command docker container ls failed: ` Cannot connect `";
+
+    @Test
+    void aDockerThatDoesNotAnswerBlocksTheIssueWithItsMessage() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord prepared = workflow.advance(queuedRecord());
+        List<String> stepsBefore = List.copyOf(environment.steps());
+        liveSessions.failEveryIsOpenOf(ISSUE, new DockerException(DOCKER_MESSAGE));
+
+        IssueRecord blocked = workflow.advance(prepared);
+
+        assertThat(blocked.state()).isEqualTo("blocked");
+        assertThat(blocked.newestNote()).hasValueSatisfying(note -> assertThat(note).endsWith(DOCKER_MESSAGE));
+        assertThat(readRecordFromGitHub()).isEqualTo(blocked);
+        assertThat(agent.requests()).isEmpty();
+        assertThat(environment.steps()).isEqualTo(stepsBefore);
+    }
+
+    @Test
+    void aDockerThatDoesNotAnswerNeverBlocksAMergedIssue() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord merged = RecordStates.move(queuedRecord(), "done");
+        liveSessions.failEveryIsOpenOf(ISSUE, new DockerException(DOCKER_MESSAGE));
+
+        IssueRecord noted = workflow.advance(merged);
+
+        assertThat(noted.state()).isEqualTo("done");
+        assertThat(noted.notes()).anySatisfy(note -> assertThat(note).contains("The change is merged."));
+        assertThat(workflow.advance(noted)).isEqualTo(noted);
+    }
+
+    @Test
+    void aTmuxThatCannotReadTheSessionKeepsTheRecord() throws CredentialMismatchException {
+        IssueWorkflow workflow = createWorkflow("true");
+        IssueRecord prepared = workflow.advance(queuedRecord());
+        liveSessions.failEveryIsOpenOf(ISSUE);
+
+        IssueRecord refused = workflow.advance(prepared);
+
+        assertThat(refused).isEqualTo(prepared);
+        assertThat(agent.requests()).isEmpty();
     }
 
     @Test

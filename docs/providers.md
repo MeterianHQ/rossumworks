@@ -22,7 +22,8 @@ One factory uses one provider for all its sessions. You select it in `worker.yam
 
 ## The subscription
 
-- Log in with `claude`.
+- Log in with `claude`. In the isolation mode `container`, log in with the `docker run` command of
+  [Container isolation](container-isolation.md#the-login-of-claude).
 - Do not set `ANTHROPIC_API_KEY`. If it is set, the worker does not start.
 - Each successful session must report its **usage windows**: how much of the subscription you used in a period,
   for example one week. Only the subscription reports them. A successful session without them stops the factory.
@@ -59,6 +60,10 @@ the file tools of the agent at this folder. They do not stop every command, for 
 the file.
 
 When you change the provider back to `subscription`, the worker deletes the folder `credentials` at start.
+
+In the isolation mode `container`, the worker writes the two files in `/claude/credentials` of the volume of
+claude, and not in the work folder. Each container then has them. The agent of each container can read the key.
+With `subscription`, the worker deletes `/claude/credentials` at start.
 
 ### The daily budget
 

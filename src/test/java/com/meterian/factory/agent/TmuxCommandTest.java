@@ -2,6 +2,7 @@ package com.meterian.factory.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.meterian.factory.environment.SameUserLiveConversations;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -22,9 +23,10 @@ class TmuxCommandTest {
     @Test
     void eachCommandNamesTheServer() throws Exception {
         Path arguments = directory.resolve("arguments.txt");
-        TmuxCommand tmux = new TmuxCommand(tmuxThatWritesItsArguments(arguments).toString(), TmuxCommand.FACTORY_SERVER);
+        TmuxCommand tmux = new TmuxCommand(new SameUserLiveConversations(System.getenv()),
+                tmuxThatWritesItsArguments(arguments).toString(), TmuxCommand.FACTORY_SERVER);
 
-        tmux.run("has-session", "-t", "=factory-issue-7");
+        tmux.run(7, "has-session", "-t", "=factory-issue-7");
 
         assertThat(Files.readAllLines(arguments))
                 .containsExactly("-L", "rossumworks", "has-session", "-t", "=factory-issue-7");

@@ -27,6 +27,15 @@ the workflow Build always runs these tests. To run the tests of `page.js` alone,
 node --test src/test/javascript/page.test.js
 ```
 
+The integration tests of the containers need Docker 28 or later. Their names end with `DockerTest`, and
+`./mvnw verify` runs them. The first run downloads a small base image. A build without Docker skips these
+tests. When the variable `FACTORY_DOCKER_TESTS` has the value `required`, a missing Docker is a failure. The
+workflow Build sets this variable. To run these tests alone, use this command:
+
+```
+FACTORY_DOCKER_TESTS=required ./mvnw test -Dtest='*DockerTest'
+```
+
 The workflow [Build](.github/workflows/build.yml) runs the same build for each pull request and for each push
 to `main`. It also checks the workflow files with `actionlint`.
 
@@ -167,7 +176,7 @@ gets a new design file. Read the design of a feature before you change it.
 |---|---|---|
 | [Security](.github/workflows/security.yml) | After each push to `main`, and each Monday | Scans the dependencies with Meterian. The run fails when a score is below its threshold. |
 | [Autofix](.github/workflows/autofix.yml) | Each day | Opens a pull request with the Meterian dependency fixes. |
-| [Dependabot](.github/dependabot.yml) | Each week | Updates the GitHub actions and the Maven build plugins. Meterian owns the other dependencies. |
+| [Dependabot](.github/dependabot.yml) | Each week | Updates the GitHub actions, the Maven build plugins, and the base image of the proxy in `src/main/resources/proxy/Dockerfile`. Meterian owns the other dependencies. |
 
 The two Meterian workflows need the Actions secret `METERIAN_API_TOKEN`. Autofix also needs the repository
 setting "Allow GitHub Actions to create and approve pull requests".

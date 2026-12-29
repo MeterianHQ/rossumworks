@@ -28,7 +28,8 @@ final class BuildAction implements Action {
         String treeHash = services.git().treeHashOf(worktree, headCommit);
         Optional<Integer> exitCode = Optional.empty();
         if (!isBuiltWithALostForward(record, treeHash)) {
-            BuildOutcome outcome = services.buildRunner().run(worktree, version.build());
+            BuildOutcome outcome =
+                    services.buildRunner().run(worktree, version.mergeTargetBranch(), version.build());
             exitCode = outcome.exitCode();
             if (outcome.stopped()) {
                 return ActionResult.stay(record);

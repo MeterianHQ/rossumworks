@@ -3,6 +3,9 @@ package com.meterian.factory.workflow;
 import com.meterian.factory.agent.AgentException;
 import com.meterian.factory.agent.CredentialMismatchException;
 import com.meterian.factory.agent.SessionReport;
+import com.meterian.factory.environment.CommandContext;
+import com.meterian.factory.environment.CommandType;
+import com.meterian.factory.environment.ResultFiles;
 import com.meterian.factory.github.GitHubException;
 import com.meterian.factory.github.GitHubRateLimitException;
 import com.meterian.factory.github.Issue;
@@ -69,11 +72,16 @@ final class ReviewRound {
     private final StatusPublisher statusPublisher;
     private final PromptLibrary prompts;
     private final List<String> allowedTools;
+    private final String targetBranch;
+    private final ResultFiles resultFiles;
     private final ReviewResultsStore reviewResults;
     private final Clock clock;
 
     ReviewRound(PhaseRunner phaseRunner, StatusPublisher statusPublisher, PromptLibrary prompts,
-                List<String> allowedTools, ReviewResultsStore reviewResults, Clock clock) {
+                List<String> allowedTools, String targetBranch, ResultFiles resultFiles,
+                ReviewResultsStore reviewResults, Clock clock) {
+        this.targetBranch = targetBranch;
+        this.resultFiles = resultFiles;
         this.phaseRunner = phaseRunner;
         this.statusPublisher = statusPublisher;
         this.prompts = prompts;
@@ -103,7 +111,7 @@ final class ReviewRound {
             if (!report.success()) {
                 return Outcome.failedSession(reviewed);
             }
-            ReviewResult result = ReviewResultReader.read(worktree, reviewName);
+            ReviewResult result = ReviewResultReader.read(resultFiles, worktree, reviewName);
             Verdict verdict = judge(result, treeHash);
             List<Finding> rejection = verdict == Verdict.REJECT ? describeRejection(result, treeHash) : List.of();
             reviewResults.append(issue.number(), new RecordedReview(clock.instant(), roundStart, reviewName, verdict,
@@ -143,9 +151,10 @@ final class ReviewRound {
     private SessionReport runReview(Issue issue, String reviewName, Path worktree, ReviewScope scope,
                                     List<IssueComment> ownerComments)
             throws AgentException, CredentialMismatchException {
-        new FactoryFolder(worktree).deleteReviewResult(reviewName);
+        new FactoryFolder(resultFiles, worktree).deleteReviewResult(reviewName);
         String prompt = OwnerCommentsFence.appendForCheck(prompts.review(reviewName, issue, scope), ownerComments);
-        return phaseRunner.runInNewSession(issue.number(), ActionType.REVIEWS, worktree, prompt, allowedTools);
+        return phaseRunner.runInNewSession(issue.number(), ActionType.REVIEWS, worktree, prompt, allowedTools,
+                new CommandContext(CommandType.CHECK_SESSION, targetBranch, scope.reviewsApprovedTree()));
     }
 
     private static Verdict judge(ReviewResult result, String treeHash) {

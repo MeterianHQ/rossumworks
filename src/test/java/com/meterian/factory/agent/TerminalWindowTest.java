@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.meterian.factory.environment.SameUserLiveConversations;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,7 +29,7 @@ class TerminalWindowTest {
         Path arguments = temporaryDirectory.resolve("arguments.txt");
         Path terminal = writeFakeTerminal("printf '%s\\n' \"$@\" > '" + arguments + "'\n");
 
-        windowFor(List.of(terminal.toString(), "--")).open(SESSION_NAME);
+        windowFor(List.of(terminal.toString(), "--")).open(7, SESSION_NAME);
 
         assertThat(Files.readAllLines(arguments))
                 .containsExactly("--", "tmux", "-L", "factory-test", "attach", "-t", "factory-issue-7");
@@ -38,7 +39,7 @@ class TerminalWindowTest {
     void aMissingProgramGivesALiveSessionException() {
         TerminalWindow window = windowFor(List.of(temporaryDirectory.resolve("missing").toString()));
 
-        assertThatThrownBy(() -> window.open(SESSION_NAME))
+        assertThatThrownBy(() -> window.open(7, SESSION_NAME))
                 .isInstanceOf(LiveSessionException.class)
                 .hasMessageStartingWith(FAILURE_PREFIX);
     }
@@ -47,7 +48,7 @@ class TerminalWindowTest {
     void anExitCodeThatIsNotZeroGivesALiveSessionException() throws Exception {
         TerminalWindow window = windowFor(List.of(writeFakeTerminal("exit 3\n").toString()));
 
-        assertThatThrownBy(() -> window.open(SESSION_NAME))
+        assertThatThrownBy(() -> window.open(7, SESSION_NAME))
                 .isInstanceOf(LiveSessionException.class)
                 .hasMessageStartingWith(FAILURE_PREFIX)
                 .hasMessageContaining("3");
@@ -58,13 +59,13 @@ class TerminalWindowTest {
         TerminalWindow window = windowFor(List.of(writeFakeTerminal("exec sleep 30\n").toString()));
         long start = System.nanoTime();
 
-        assertThatCode(() -> window.open(SESSION_NAME)).doesNotThrowAnyException();
+        assertThatCode(() -> window.open(7, SESSION_NAME)).doesNotThrowAnyException();
 
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(10));
     }
 
     private TerminalWindow windowFor(List<String> terminalCommand) {
-        return new TerminalWindow(terminalCommand, TMUX_SERVER, Map.of());
+        return new TerminalWindow(new SameUserLiveConversations(Map.of()), terminalCommand, TMUX_SERVER, Map.of());
     }
 
     private Path writeFakeTerminal(String body) throws IOException {

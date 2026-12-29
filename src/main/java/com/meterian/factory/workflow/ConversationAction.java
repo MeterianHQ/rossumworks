@@ -45,7 +45,8 @@ final class ConversationAction implements Action {
 
     private ActionResult open(IssueRecord record, Path worktree) {
         try {
-            return ActionResult.stay(services.liveMode().open(record, worktree, version.allowedTools()));
+            return ActionResult.stay(services.liveMode().open(record, worktree, version.allowedTools(),
+                    version.mergeTargetBranch()));
         } catch (LiveSessionException | GitException exception) {
             return ActionResult.block(record, NOT_OPEN_REASON + exception.getMessage());
         }

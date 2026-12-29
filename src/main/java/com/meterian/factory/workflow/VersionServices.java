@@ -10,6 +10,7 @@ import com.meterian.factory.prompt.PromptTexts;
 import com.meterian.factory.reviews.ReviewResultsStore;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The helpers of one definition version. They use the merge target, the prompts, the build, and the allowed tools
@@ -26,20 +27,22 @@ record VersionServices(PromptLibrary prompts, BuildSettings build, List<String> 
         String mergeTargetBranch = definition.mergeTargetBranch();
         Path clone = configuration.cloneDirectory();
         Path gatekeeperDirectory = configuration.gatekeeperDirectory().toAbsolutePath();
-        BuildSettings build = BuildSettings.combine(definition.build(), configuration.buildEnvironment());
+        Map<String, String> machineVariables = services.environment().usesBuildVariablesOfTheMachine()
+                ? configuration.buildEnvironment() : Map.of();
+        BuildSettings build = BuildSettings.combine(definition.build(), machineVariables);
         PromptLibrary prompts = new PromptLibrary(PromptTexts.from(definition), mergeTargetBranch);
         Merger merger = new Merger(services.git(), services.gitHub(), services.buildRunner(), clone,
                 mergeTargetBranch, build, gatekeeperDirectory, services.mergeRetryDelay(), services.ownershipGuard(),
                 definition.requiredChecks());
         return new VersionServices(prompts, build, definition.allowedTools(), mergeTargetBranch, merger,
                 new ConflictResolution(services.git(), mergeTargetBranch),
-                new IssueWorkspace(configuration, services.git(), mergeTargetBranch),
+                new IssueWorkspace(configuration, services.git(), mergeTargetBranch, services.environment()),
                 new PullRequestPublisher(services.gitHub(), services.git(), mergeTargetBranch, gatekeeperDirectory,
-                        services.ownershipGuard(), services.events()),
+                        services.ownershipGuard(), services.events(), services.environment().resultFiles()),
                 new ReviewedCommit(services.git(), clone, mergeTargetBranch),
                 new ReviewRound(services.phaseRunner(), services.statusPublisher(), prompts,
-                        definition.allowedTools(), new ReviewResultsStore(configuration.workDirectory()),
-                        services.clock()));
+                        definition.allowedTools(), mergeTargetBranch, services.environment().resultFiles(),
+                        new ReviewResultsStore(configuration.workDirectory()), services.clock()));
     }
 
     String mergeTargetReference() {
