@@ -31,12 +31,13 @@ class SettingsPageTest {
     }
 
     @Test
-    void theContentStartsWithTheHeaderAndHasFourPanels() {
+    void theContentStartsWithTheHeaderAndHasFivePanels() {
         String html = page.renderContent(new PageModelBuilder().build());
 
         assertThat(html).startsWith("<header class=\"topbar\">");
         assertThat(html).containsSubsequence("<main class=\"settings\"><h1>Settings</h1><div class=\"panels\">",
-                "<h2>Factory</h2>", "<h2>Worker</h2>", "<h2>Capacity</h2>", "<h2>About</h2>");
+                "<h2>Factory</h2>", "<h2>Board view</h2>", "<h2>Worker</h2>", "<h2>Capacity</h2>",
+                "<h2>About</h2>");
     }
 
     @Test
@@ -148,5 +149,35 @@ class SettingsPageTest {
                         + "target=\"_blank\" rel=\"noopener noreferrer\">github.com/MeterianHQ/rossumworks</a></dd>")
                 .contains("The name comes from R.U.R. (Rossum&#39;s Universal Robots), the play by Karel Čapek "
                         + "from 1920.");
+    }
+
+    @Test
+    void theBoardViewPanelHasASelectWithEachViewAndTheButtonApply() {
+        String html = page.renderContent(new PageModelBuilder().build());
+
+        assertThat(html).contains("<section class=\"panel\"><h2>Board view</h2>"
+                + "<form method=\"post\" action=\"/board-view\" data-key=\"board-view\" class=\"panel-row\">"
+                + "<label for=\"board-view\">View of the board</label>"
+                + "<select id=\"board-view\" name=\"view\">"
+                + "<option value=\"stages\" selected>Stages</option>"
+                + "<option value=\"classic\">Classic</option>"
+                + "</select><button>Apply</button></form></section>");
+    }
+
+    @Test
+    void theSelectedOptionIsTheViewOfTheCookieAndNotTheViewOfTheAddress() {
+        BoardViewSelection selection = new BoardViewSelection(BoardView.STAGES, BoardView.CLASSIC, true);
+
+        String html = page.renderContent(new PageModelBuilder().build(), selection);
+
+        assertThat(html).contains("<option value=\"stages\">Stages</option>")
+                .contains("<option value=\"classic\" selected>Classic</option>");
+    }
+
+    @Test
+    void theBoardViewPanelComesAfterTheFactoryPanel() {
+        String html = page.renderContent(new PageModelBuilder().build());
+
+        assertThat(html).containsSubsequence("<h2>Factory</h2>", "<h2>Board view</h2>", "<h2>Worker</h2>");
     }
 }

@@ -47,6 +47,7 @@ public final class SettingsPage {
         StringBuilder html = new StringBuilder(header.render(model))
                 .append("<main class=\"settings\"><h1>Settings</h1><div class=\"panels\">");
         appendFactoryPanel(html, model);
+        appendBoardViewPanel(html, selection.saved());
         appendWorkerPanel(html, model);
         appendCapacityPanel(html, model);
         appendAboutPanel(html);
@@ -86,6 +87,24 @@ public final class SettingsPage {
                 .append("\" data-key=\"collection-").append(action).append("\">")
                 .append("<button class=\"switch\" role=\"switch\" aria-checked=\"").append(!paused)
                 .append("\" aria-labelledby=\"collection-label\" aria-describedby=\"collection-note\"></button></form></div>");
+    }
+
+    /**
+     * The options come from BoardView, so a new view needs no change here. The button Apply sends the form: a change
+     * of the selection alone does nothing, so the arrow keys do not send a request at each view.
+     */
+    private static void appendBoardViewPanel(StringBuilder html, BoardView saved) {
+        html.append("<section class=\"panel\"><h2>Board view</h2>")
+                .append("<form method=\"post\" action=\"").append(BoardViewHandler.ADDRESS)
+                .append("\" data-key=\"board-view\" class=\"panel-row\">")
+                .append("<label for=\"board-view\">View of the board</label>")
+                .append("<select id=\"board-view\" name=\"").append(BoardViewSelection.PARAMETER_NAME).append("\">");
+        for (BoardView view : BoardView.values()) {
+            html.append("<option value=\"").append(view.value()).append('"')
+                    .append(view == saved ? " selected" : "").append('>')
+                    .append(Html.escape(view.displayName())).append("</option>");
+        }
+        html.append("</select><button>Apply</button></form></section>");
     }
 
     private void appendWorkerPanel(StringBuilder html, PageModel model) {
