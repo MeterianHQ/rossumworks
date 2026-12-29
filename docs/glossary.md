@@ -14,6 +14,7 @@ When a new document needs a new term, add the term to this page first.
 | badge | The colored text at the top of a stopped card: "Waits for you", "Live", or "Blocked". See [Web page](web-page.md#the-stopped-cards). |
 | block state | The state where a blocked issue goes. In the default workflow, it is `blocked`. The error messages call it the block target. |
 | board | The web page of the worker. It shows each issue as a card. See [Web page](web-page.md). |
+| board view | A rule that puts the cards of the board in columns: Stages (the default) or Classic. Each browser keeps its own view. See [Web page](web-page.md#the-board-views). |
 | build command | The command that compiles and tests each change, in `build.command` of the definition. The exit code 0 means that the build passed. See [Factory definition](factory-definition.md). |
 | canary jar | The jar of the newest `main` that passes "Build and test". It is in the GitHub pre-release `canary`. It is not a release. See [Contributing](../CONTRIBUTING.md#the-canary-jar). |
 | card | One issue on the board. |

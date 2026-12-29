@@ -99,11 +99,12 @@ label `factory:feature`.
 
 ### The settings page
 
-The settings page has four panels:
+The settings page has five panels:
 
 | Panel | Content |
 |---|---|
 | Factory | The state of the factory with **Stop** or **Start**, and the switch "Collect new issues". |
+| Board view | The view of the board in this browser: Stages or Classic. See [The board views](#the-board-views). |
 | Worker | The time when the worker started, the time of its last poll, and the isolation mode. See [Configuration](configuration.md). |
 | Capacity | The number of slots in use and of all the slots, the totals of the [stopped cards](#the-stopped-cards), each usage window, and with an API key the cost of today. |
 | About | The version of RossumWorks, a link to its source on GitHub, and one line about the name. |
@@ -122,6 +123,33 @@ version goes to an extra column at the end. The column of the
 state with the action `finish` keeps the 20 newest cards. In the default workflow, it is Done.
 
 On a narrow screen, the columns go one under the other.
+
+### The board views
+
+Each person selects the view of the board on the settings page. A view puts the same cards in other columns. The
+work of the factory, the labels, and the status comments do not change.
+
+| View | Columns | Stopped cards |
+|---|---|---|
+| Stages (the default) | Queued and the stages. | In the column of their stage, with a badge. |
+| Classic | Queued, the stages, Waits for you, Blocked, and the last stage. | `waiting` and `live` go to Waits for you. `blocked` goes to Blocked. |
+
+In Classic, the columns Waits for you and Blocked come before the last stage of the workflow. For the default
+workflow, the columns are Queued, In progress, In review, Waits for you, Blocked, and Done. A stopped card keeps its
+badge, and it shows the stage where its work stopped, for example "Stopped in: In review".
+
+To select a view:
+
+1. Open the settings page.
+2. In the panel Board view, select the view.
+3. Click **Apply**.
+
+The browser keeps the view in the cookie `board-view` for one year. Each browser has its own view, so two people can
+see two views of the same board at the same time. An open board without `?view=` in its address changes to the new
+view at its next update.
+
+To open a view with a link, add `?view=classic` or `?view=stages` to the address of the board, for example
+`http://127.0.0.1:8090/?view=classic`. The link does not change the view of the cookie. An unknown value opens Stages.
 
 ### The cards
 
@@ -335,3 +363,5 @@ A pause stays after a restart of the worker. The marker file is `<work folder>/c
 - If GitHub does not show a new label at the early poll, a button has its effect after one poll interval at most.
 - A browser opens about 6 connections to one address. With many tabs of the board in one browser, the board can
   stop its updates, and the page and the buttons can fail.
+- A click on a card button such as Approve goes back to the board without the parameter `view`. Then the board
+  shows the view of the cookie.
