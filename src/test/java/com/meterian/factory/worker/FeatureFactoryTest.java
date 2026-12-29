@@ -1,5 +1,8 @@
 package com.meterian.factory.worker;
 
+import com.meterian.factory.workflow.LiveFileCollector;
+import com.meterian.factory.environment.SameUserEnvironment;
+import com.meterian.factory.environment.IssueEnvironment;
 import static com.meterian.factory.testing.DefinitionCommits.builtInWithBuild;
 import static com.meterian.factory.testing.DefinitionCommits.commitDefinition;
 import static com.meterian.factory.testing.DefinitionCommits.mainFileFor;
@@ -199,21 +202,24 @@ class FeatureFactoryTest {
         createCloneAndGatekeeper(configuration);
         WorkspaceLayout layout = new WorkspaceLayout(configuration.workDirectory());
         BoardState board = new BoardState(Clock.systemUTC());
-        BuildRunner buildRunner = new BuildRunner();
+        IssueEnvironment environment = new SameUserEnvironment(temporaryDirectory.resolve("claude-home"),
+                configuration.liveDirectory(), System.getenv());
+        BuildRunner buildRunner = new BuildRunner(environment);
         FakeLiveSessions liveSessions = new FakeLiveSessions();
         PageRequests pageRequests = new PageRequests(Clock.systemUTC());
         LostIssues lostIssues = new LostIssues();
         IssueWorkflow workflow = new IssueWorkflow(configuration, gitHub, git, agent, definitions, buildRunner,
                 Duration.ZERO, new UsageTracker(0.90, Clock.systemUTC()), layout, WORKER_LOGIN, liveSessions, board,
                 new ContextTracker(), pageRequests, RetrySettings.defaults(),
-                new GitHubOwnershipGuard(gitHub, WORKER_LOGIN), lostIssues, CollectedEvents.discarded());
+                new GitHubOwnershipGuard(gitHub, WORKER_LOGIN), lostIssues, CollectedEvents.discarded(), environment);
         FactorySwitch factorySwitch = new FactorySwitch(configuration.workDirectory());
         ExecutorService executor = Executors.newFixedThreadPool(configuration.limits().parallelIssues());
         executors.add(executor);
         Worker worker = new Worker(configuration, gitHub, workflow, definitions,
-                new PhaseStopper(agent, buildRunner, layout, liveSessions), pageRequests, WORKER_LOGIN, executor,
+                new PhaseStopper(agent, buildRunner, layout, liveSessions, new LiveFileCollector(environment)), pageRequests, WORKER_LOGIN, executor,
                 liveSessions, Clock.systemUTC(), board, factorySwitch,
-                new CollectionSwitch(configuration.workDirectory()), lostIssues, CollectedEvents.discarded());
+                new CollectionSwitch(configuration.workDirectory()), lostIssues, CollectedEvents.discarded(),
+                environment.resultFiles());
         return new Factory(worker, board, liveSessions, factorySwitch, pageRequests);
     }
 

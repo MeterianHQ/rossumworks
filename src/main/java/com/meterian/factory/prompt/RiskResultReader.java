@@ -1,8 +1,8 @@
 package com.meterian.factory.prompt;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.meterian.factory.environment.ResultFiles;
 import com.meterian.factory.state.RiskLevel;
-import com.meterian.factory.workflow.ScratchFolder;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,8 +14,8 @@ public final class RiskResultReader {
     private RiskResultReader() {
     }
 
-    public static RiskResult read(Path worktree) {
-        return ResultFileReader.readObject(worktree.resolve(ScratchFolder.NAME).resolve("risk.json"))
+    public static RiskResult read(ResultFiles resultFiles, Path worktree) {
+        return ResultFileReader.readObject(resultFiles, worktree, "risk.json")
                 .flatMap(RiskResultReader::parseRiskResult)
                 .orElseGet(RiskResultReader::createHighRiskResult);
     }

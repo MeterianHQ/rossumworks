@@ -2,6 +2,7 @@ package com.meterian.factory.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.meterian.factory.environment.SameUserSessionFiles;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -72,7 +73,7 @@ class LiveContextReaderTest {
     }
 
     private LiveContextReader reader() {
-        return new LiveContextReader(claudeHome);
+        return new LiveContextReader(new SameUserSessionFiles(claudeHome));
     }
 
     private void writeSessionFile(String content) throws IOException {

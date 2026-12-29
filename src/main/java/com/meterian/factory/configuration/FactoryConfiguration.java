@@ -1,5 +1,6 @@
 package com.meterian.factory.configuration;
 
+import com.meterian.factory.container.ContainerSettings;
 import com.meterian.factory.git.CommitIdentity;
 import com.meterian.factory.process.OperatingSystem;
 import com.meterian.factory.state.FeatureTarget;
@@ -11,8 +12,9 @@ import java.util.Optional;
 /**
  * The facts of this machine. The workflow, the build are in the folder .factory.
  *
- * @param feature        the work of a feature factory; empty in a normal factory
- * @param commitIdentity the author of the commits of the factory, and their signature
+ * @param feature           the work of a feature factory; empty in a normal factory
+ * @param commitIdentity    the author of the commits of the factory, and their signature
+ * @param containerSettings the image and the limits of the containers; present only in the isolation mode container
  */
 public record FactoryConfiguration(
         RepositoryName repository,
@@ -27,7 +29,8 @@ public record FactoryConfiguration(
         List<String> terminalCommand,
         boolean onlyAssignedIssues,
         Optional<FeatureTarget> feature,
-        CommitIdentity commitIdentity) {
+        CommitIdentity commitIdentity,
+        Optional<ContainerSettings> containerSettings) {
 
     public static final List<String> DEFAULT_TERMINAL_COMMAND =
             DefaultTerminalCommand.findFor(OperatingSystem.detect());
@@ -37,6 +40,23 @@ public record FactoryConfiguration(
     private static final String LIVE_FOLDER = "live";
     private static final String GATEKEEPER_FOLDER = "gatekeeper.git";
     private static final String FEATURE_SUFFIX = "-feature-";
+
+    public FactoryConfiguration {
+        if ((isolationMode == IsolationMode.CONTAINER) != containerSettings.isPresent()) {
+            throw new IllegalArgumentException("The isolation mode container needs the container settings, and only"
+                    + " this mode has them.");
+        }
+    }
+
+    /** The configuration of a factory in the isolation mode same-user. */
+    public FactoryConfiguration(RepositoryName repository, Path workDirectory, Path gatekeeperDirectory,
+                                Path liveDirectory, WorkerLimits limits, Map<String, String> buildEnvironment,
+                                IsolationMode isolationMode, ClaudeSettings claude, Optional<WebSettings> web,
+                                List<String> terminalCommand, boolean onlyAssignedIssues,
+                                Optional<FeatureTarget> feature, CommitIdentity commitIdentity) {
+        this(repository, workDirectory, gatekeeperDirectory, liveDirectory, limits, buildEnvironment, isolationMode,
+                claude, web, terminalCommand, onlyAssignedIssues, feature, commitIdentity, Optional.empty());
+    }
 
     /** The configuration of a normal factory. */
     public FactoryConfiguration(RepositoryName repository, Path workDirectory, Path gatekeeperDirectory,
@@ -80,7 +100,7 @@ public record FactoryConfiguration(
         return new FactoryConfiguration(repository, featureWorkDirectory,
                 defaultGatekeeperDirectory(featureWorkDirectory), defaultLiveDirectory(featureWorkDirectory), limits,
                 buildEnvironment, isolationMode, claude, web.map(WebSettings::withFreePort), terminalCommand,
-                onlyAssignedIssues, Optional.of(feature), commitIdentity);
+                onlyAssignedIssues, Optional.of(feature), commitIdentity, containerSettings);
     }
 
     public Path cloneDirectory() {

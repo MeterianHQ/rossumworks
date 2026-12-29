@@ -32,7 +32,10 @@ jobs:
           java-version: '21'
           cache: maven
 
+      # Without this variable, a missing Docker skips the integration tests of the containers.
       - name: Build and test
+        env:
+          FACTORY_DOCKER_TESTS: required
         run: ./mvnw -B -ntp verify
 
       # The job canary publishes this jar, so the canary jar is the jar that the tests used.

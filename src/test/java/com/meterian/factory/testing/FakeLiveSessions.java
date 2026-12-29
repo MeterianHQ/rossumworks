@@ -4,6 +4,7 @@ import com.meterian.factory.agent.LiveSessionException;
 import com.meterian.factory.agent.LiveSessions;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,7 +22,7 @@ public final class FakeLiveSessions implements LiveSessions {
     private final Set<Integer> openIssues = ConcurrentHashMap.newKeySet();
     private final Set<Integer> continueRequests = ConcurrentHashMap.newKeySet();
     private final List<Integer> openedTerminals = new CopyOnWriteArrayList<>();
-    private final Set<Integer> issuesWithAFailingIsOpen = ConcurrentHashMap.newKeySet();
+    private final Map<Integer, RuntimeException> isOpenFailures = new ConcurrentHashMap<>();
     private volatile LiveSessionException terminalFailure;
     private volatile boolean failsTheNextOpen;
     private volatile boolean failsTheNextClose;
@@ -48,8 +49,9 @@ public final class FakeLiveSessions implements LiveSessions {
 
     @Override
     public boolean isOpen(int issueNumber) {
-        if (issuesWithAFailingIsOpen.contains(issueNumber)) {
-            throw new IllegalStateException("tmux cannot read the session of issue " + issueNumber);
+        RuntimeException failure = isOpenFailures.get(issueNumber);
+        if (failure != null) {
+            throw failure;
         }
         return openIssues.contains(issueNumber);
     }
@@ -146,6 +148,11 @@ public final class FakeLiveSessions implements LiveSessions {
 
     /** Every isOpen of the issue throws, as tmux does when it cannot run. */
     public void failEveryIsOpenOf(int issueNumber) {
-        issuesWithAFailingIsOpen.add(issueNumber);
+        failEveryIsOpenOf(issueNumber,
+                new IllegalStateException("tmux cannot read the session of issue " + issueNumber));
+    }
+
+    public void failEveryIsOpenOf(int issueNumber, RuntimeException failure) {
+        isOpenFailures.put(issueNumber, failure);
     }
 }

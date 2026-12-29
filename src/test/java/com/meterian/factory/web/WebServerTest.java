@@ -15,6 +15,7 @@ import com.meterian.factory.configuration.WorkerLimits;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.BuiltInDefinition;
 import com.meterian.factory.configuration.WebSettings;
+import com.meterian.factory.environment.SameUserSessionFiles;
 import com.meterian.factory.events.ConsoleLines;
 import com.meterian.factory.github.GitHubException;
 import com.meterian.factory.github.Issue;
@@ -142,7 +143,8 @@ class WebServerTest {
                 ClaudeSettings.createDefaults(), Optional.empty(), FactoryConfiguration.DEFAULT_TERMINAL_COMMAND, false);
         UsageTracker usage = new UsageTracker(0.90, clock);
         return new PageModelSource(board, factorySwitch, collectionSwitch, usage, usage, new ContextTracker(),
-                new LiveContextReader(temporaryDirectory.resolve("claude-home")), liveSessions, true, pageRequests,
+                new LiveContextReader(new SameUserSessionFiles(temporaryDirectory.resolve("claude-home"))),
+                liveSessions, true, pageRequests,
                 new WorkspaceLayout(workDirectory), configuration,
                 DefinitionLookup.builtInOnly(BuiltInDefinition.load()), Optional::empty, () -> 1, () -> 1, clock);
     }

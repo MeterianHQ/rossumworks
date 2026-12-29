@@ -5,6 +5,7 @@
       {"pattern": "factory/.*"},
       {"pattern": "gatekeeper/.*"},
       {"pattern": "live/.*"},
+      {"pattern": "proxy/.*"},
       {"pattern": "setup/.*"},
       {"pattern": "web/.*"}
     ]

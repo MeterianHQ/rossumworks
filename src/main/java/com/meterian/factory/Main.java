@@ -1,7 +1,6 @@
 package com.meterian.factory;
 
 import com.meterian.factory.agent.ClaudeAgentRunner;
-import com.meterian.factory.agent.ContinueMarkerWatcher;
 import com.meterian.factory.agent.LiveContextReader;
 import com.meterian.factory.agent.LiveFiles;
 import com.meterian.factory.agent.LiveSessions;
@@ -15,8 +14,11 @@ import com.meterian.factory.configuration.ConfigurationException;
 import com.meterian.factory.configuration.ConfigurationLoader;
 import com.meterian.factory.configuration.ConfigurationReport;
 import com.meterian.factory.configuration.FactoryConfiguration;
+import com.meterian.factory.configuration.IsolationMode;
 import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.configuration.WebSettings;
+import com.meterian.factory.container.ContainerEnvironment;
+import com.meterian.factory.container.DockerCommand;
 import com.meterian.factory.definition.BuiltInDefinition;
 import com.meterian.factory.definition.DefinitionChoice;
 import com.meterian.factory.definition.DefinitionCopies;
@@ -25,6 +27,11 @@ import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.DefinitionSource;
 import com.meterian.factory.definition.FolderDefinitionVersions;
 import com.meterian.factory.definition.GitDefinitionVersions;
+import com.meterian.factory.environment.ContinueRequestWatcher;
+import com.meterian.factory.environment.IssueEnvironment;
+import com.meterian.factory.environment.LiveFolder;
+import com.meterian.factory.environment.SameUserEnvironment;
+import com.meterian.factory.environment.SessionFiles;
 import com.meterian.factory.events.ConsoleLines;
 import com.meterian.factory.events.EventLines;
 import com.meterian.factory.events.EventLinesFanOut;
@@ -81,6 +88,7 @@ import com.meterian.factory.web.login.PasswordRules;
 import com.meterian.factory.worker.PhaseStopper;
 import com.meterian.factory.worker.Worker;
 import com.meterian.factory.workflow.IssueWorkflow;
+import com.meterian.factory.workflow.LiveFileCollector;
 import com.meterian.factory.workflow.RetrySettings;
 import com.meterian.factory.workflow.PageRequests;
 import com.meterian.factory.workflow.WorkspaceLayout;
@@ -105,6 +113,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.IntPredicate;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
@@ -342,6 +352,7 @@ public final class Main {
             FactoryConfiguration configuration = options.feature()
                     .map(loaded.configuration()::forFeature)
                     .orElse(loaded.configuration());
+            ConfigurationLoader.verifyReadOnlyMounts(configuration);
             ConfigurationReport.describe(configuration, loaded.keysFromFile()).forEach(errors::println);
             Optional<Path> definitionFolder = options.verifyDefinitionFolder();
             RetrySettings retries = readRetrySettings();
@@ -460,7 +471,10 @@ public final class Main {
     }
 
     private static void verifyCommands(FactoryConfiguration configuration, String path) throws StartupException {
-        StartChecks.verifyCommandsOnPath(StartChecks.listRequiredCommands(configuration.claude().command()), path);
+        List<String> commands = configuration.isolationMode() == IsolationMode.CONTAINER
+                ? StartChecks.listRequiredCommandsForContainers()
+                : StartChecks.listRequiredCommands(configuration.claude().command());
+        StartChecks.verifyCommandsOnPath(commands, path);
     }
 
     private static GitHubClient connectToGitHub(RepositoryName repository, String token) {
@@ -478,39 +492,52 @@ public final class Main {
                                  String token, PrintStream errors,
                                  DefinitionChoice definition)
             throws InterruptedException, StartupException {
-        LiveFiles liveFiles = installLiveFiles(configuration);
+        IsolationStart.verifyWorktreesOfTheMode(configuration);
+        IsolationStart.prepareWorktreeAttributes(configuration);
+        AtomicReference<LiveSessions> liveSessionsOfTheWorker = new AtomicReference<>();
+        Optional<ContainerEnvironment> containers = createContainerEnvironment(configuration,
+                issueNumber -> liveSessionsOfTheWorker.get().isOpen(issueNumber));
+        IssueEnvironment environment = containers.<IssueEnvironment>map(container -> container)
+                .orElseGet(() -> createSameUserEnvironment(configuration));
+        LiveFiles liveFiles = installLiveFiles(environment.liveFolder());
         GitHubClient gitHub = connectToGitHub(configuration.repository(), token);
         String workerLogin = gitHub.authenticatedLogin();
         SharedState shared = SharedState.create(configuration, provider);
-        Path claudeHome = findClaudeHome(System.getenv(), Path.of(System.getProperty("user.home")));
-        ClaudeAgentRunner agentRunner = new ClaudeAgentRunner(configuration.claude(), Clock.systemUTC(), claudeHome,
-                provider);
-        Git git = new ProcessGit(configuration.commitIdentity());
+        if (containers.isPresent()) {
+            IsolationStart.startContainers(containers.get(), configuration, provider, System.getenv(),
+                    shared.usage());
+        }
+        ClaudeAgentRunner agentRunner = new ClaudeAgentRunner(configuration.claude(), Clock.systemUTC(), provider,
+                environment);
+        findIgnoredBuildVariables(configuration, environment).ifPresent(errors::println);
+        Git git = environment.worktreeGit().withCommitIdentity(configuration.commitIdentity());
         DefinitionSource source = createDefinitionSource(git, configuration, definition.folder());
         source.refresh();
         DefinitionSource definitions = prepareFeatureDefinitions(configuration, gitHub, git, source);
         DefinitionReport.describe(definition, definitions).forEach(errors::println);
-        BuildRunner buildRunner = new BuildRunner();
-        LiveSessions liveSessions = createLiveSessions(configuration, provider, liveFiles);
+        BuildRunner buildRunner = new BuildRunner(environment);
+        LiveSessions liveSessions = createLiveSessions(configuration, provider, liveFiles, environment);
+        liveSessionsOfTheWorker.set(liveSessions);
         IssueWorkflow workflow = createWorkflow(configuration, gitHub, git, agentRunner, buildRunner,
-                workerLogin, liveSessions, shared, definitions, retries);
+                workerLogin, liveSessions, shared, definitions, retries, environment);
         ExecutorService executor = Executors.newFixedThreadPool(configuration.limits().parallelIssues());
         PhaseStopper phaseStopper = new PhaseStopper(agentRunner, buildRunner,
-                new WorkspaceLayout(configuration.workDirectory()), liveSessions);
+                new WorkspaceLayout(configuration.workDirectory()), liveSessions, new LiveFileCollector(environment));
         Worker worker = new Worker(configuration, gitHub, workflow, definitions, phaseStopper, shared.pageRequests(),
                 workerLogin, executor, liveSessions, Clock.systemUTC(), shared.board(), shared.factorySwitch(),
-                shared.collectionSwitch(), shared.lostIssues(), shared.events());
+                shared.collectionSwitch(), shared.lostIssues(), shared.events(), environment.resultFiles());
         Optional<WebServer> webServer = createWebServer(configuration, shared, liveSessions, provider.hasLiveMode(),
                 createLabelWriter(gitHub),
                 definitions, () -> worker.findFeatureWarning().or(definitions::warning),
-                worker::countUsedSlots, worker::countRunningWork, worker::requestEarlyPoll, claudeHome);
+                worker::countUsedSlots, worker::countRunningWork, worker::requestEarlyPoll,
+                environment.sessionFiles());
         startWebServerIfPresent(webServer, configuration, errors, worker);
-        ContinueMarkerWatcher continueMarkerWatcher = new ContinueMarkerWatcher(configuration.liveDirectory(), () -> {
+        ContinueRequestWatcher continueWatcher = environment.liveFolder().createContinueWatcher(() -> {
             shared.board().recordRequestChange();
             worker.requestEarlyPoll();
         });
-        startContinueMarkerWatcher(continueMarkerWatcher, errors);
-        if (provider.readsUsageWindows()) {
+        startContinueWatcher(continueWatcher, errors);
+        if (provider.readsUsageWindows() && containers.isEmpty()) {
             new UsageProbe(configuration.claude().command(), System.getenv(), Clock.systemUTC(),
                     UsageProbe.DEFAULT_TIMEOUT).startRecording(shared.usage());
         }
@@ -519,7 +546,7 @@ public final class Main {
             worker.runUntilStopped();
             worker.shutDown(LOOP_END_TIMEOUT);
         } finally {
-            continueMarkerWatcher.close();
+            continueWatcher.close();
             webServer.ifPresent(WebServer::stop);
         }
         if (!worker.foundACredentialMismatch()) {
@@ -529,6 +556,29 @@ public final class Main {
         errors.println("The factory stopped: a claude session did not use the credential of the provider "
                 + provider.name().configurationValue() + ".");
         return EXIT_CREDENTIAL_MISMATCH;
+    }
+
+    private static IssueEnvironment createSameUserEnvironment(FactoryConfiguration configuration) {
+        Path claudeHome = findClaudeHome(System.getenv(), Path.of(System.getProperty("user.home")));
+        return new SameUserEnvironment(claudeHome, configuration.liveDirectory(), System.getenv());
+    }
+
+    /** Only the isolation mode container has containers. */
+    private static Optional<ContainerEnvironment> createContainerEnvironment(FactoryConfiguration configuration,
+            IntPredicate hasOpenLiveConversation) {
+        return configuration.containerSettings().map(settings -> new ContainerEnvironment(new DockerCommand(),
+                configuration.repository(), configuration.workDirectory(), configuration.cloneDirectory(), settings,
+                hasOpenLiveConversation));
+    }
+
+    /** The command create writes JAVA_HOME to worker.yaml, so the owner must know that it has no effect. */
+    static Optional<String> findIgnoredBuildVariables(FactoryConfiguration configuration,
+                                                      IssueEnvironment environment) {
+        if (environment.usesBuildVariablesOfTheMachine() || configuration.buildEnvironment().isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of("The worker ignores build.environment of worker.yaml: the builds run in a container, and"
+                + " its image sets the variables of the tools.");
     }
 
     /** A feature factory starts its feature, and then merges into the feature branch. */
@@ -545,12 +595,12 @@ public final class Main {
 
     /** API key mode has no live mode: an interactive claude gets no answer with the key. */
     private static LiveSessions createLiveSessions(FactoryConfiguration configuration, Provider provider,
-                                                   LiveFiles liveFiles) {
+                                                   LiveFiles liveFiles, IssueEnvironment environment) {
         if (!provider.hasLiveMode()) {
             return new UnavailableLiveSessions();
         }
-        return new TmuxLiveSessions(configuration.claude(), liveFiles, System.getenv(),
-                TmuxLiveSessions.DEFAULT_OPEN_TIMEOUT, configuration.terminalCommand());
+        return new TmuxLiveSessions(configuration.claude(), liveFiles, environment.liveConversations(),
+                System.getenv(), TmuxLiveSessions.DEFAULT_OPEN_TIMEOUT, configuration.terminalCommand());
     }
 
     /** With --definition, the definition folder. Else, the folder .factory of the default branch. */
@@ -598,12 +648,12 @@ public final class Main {
                                                Supplier<Optional<String>> warning,
                                                IntSupplier usedSlots, IntSupplier runningWork,
                                                Runnable earlyPollRequest,
-                                               Path claudeHome) {
+                                               SessionFiles sessionFiles) {
         return configuration.web().map(settings -> new WebServer(settings,
                 createLogin(settings, configuration.feature()),
                 new PageModelSource(shared.board(), shared.factorySwitch(), shared.collectionSwitch(), shared.usage(),
                         shared.guard(),
-                        shared.contexts(), new LiveContextReader(claudeHome), liveSessions, liveModeAvailable,
+                        shared.contexts(), new LiveContextReader(sessionFiles), liveSessions, liveModeAvailable,
                         shared.pageRequests(),
                         new WorkspaceLayout(configuration.workDirectory()), configuration, definitions,
                         warning, usedSlots, runningWork, Clock.systemUTC()),
@@ -690,7 +740,7 @@ public final class Main {
     }
 
     /** Without the watch the worker still works: it sees /factory:continue at the next poll. */
-    private static void startContinueMarkerWatcher(ContinueMarkerWatcher watcher, PrintStream errors) {
+    private static void startContinueWatcher(ContinueRequestWatcher watcher, PrintStream errors) {
         try {
             watcher.start();
         } catch (IOException exception) {
@@ -699,8 +749,8 @@ public final class Main {
     }
 
     /** The install runs before the first poll: a live folder that is not private stops the start. */
-    private static LiveFiles installLiveFiles(FactoryConfiguration configuration) throws StartupException {
-        LiveFiles liveFiles = new LiveFiles(configuration.liveDirectory());
+    private static LiveFiles installLiveFiles(LiveFolder liveFolder) throws StartupException {
+        LiveFiles liveFiles = new LiveFiles(liveFolder);
         try {
             liveFiles.install();
         } catch (IllegalStateException | UncheckedIOException | UnsupportedOperationException exception) {
@@ -729,12 +779,13 @@ public final class Main {
                                                 ClaudeAgentRunner agentRunner, BuildRunner buildRunner,
                                                 String workerLogin,
                                                 LiveSessions liveSessions, SharedState shared,
-                                                DefinitionSource definitions, RetrySettings retries) {
+                                                DefinitionSource definitions, RetrySettings retries,
+                                                IssueEnvironment environment) {
         WorkspaceLayout layout = new WorkspaceLayout(configuration.workDirectory());
         OwnershipGuard ownershipGuard = new GitHubOwnershipGuard(gitHub, workerLogin);
         return new IssueWorkflow(configuration, gitHub, git, agentRunner, definitions,
                 buildRunner, MERGE_RETRY_DELAY, shared.guard(), layout, workerLogin, liveSessions,
                 shared.board(), shared.contexts(), shared.pageRequests(), retries, ownershipGuard,
-                shared.lostIssues(), shared.events());
+                shared.lostIssues(), shared.events(), environment);
     }
 }

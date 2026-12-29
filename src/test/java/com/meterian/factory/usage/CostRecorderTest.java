@@ -1,5 +1,7 @@
 package com.meterian.factory.usage;
 
+import com.meterian.factory.environment.CommandType;
+import com.meterian.factory.environment.CommandContext;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meterian.factory.agent.ClaudeVersion;
@@ -45,7 +47,7 @@ class CostRecorderTest {
     private static void record(CostRecorder recorder, UUID sessionId, Optional<BigDecimal> reportedCost,
                                Optional<ClaudeVersion> version) {
         PhaseRequest request = new PhaseRequest(7, ActionType.CODING, sessionId, false, Path.of("."), "Fix it",
-                List.of());
+                List.of(), new CommandContext(CommandType.CODING_SESSION, "main"));
         recorder.recordSession(request, new SessionReport(true, "ok", Optional.empty(), Optional.empty(), List.of(),
                 false, reportedCost, version));
     }

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
 
 import com.meterian.factory.configuration.ClaudeSettings;
+import com.meterian.factory.environment.CommandContext;
+import com.meterian.factory.environment.CommandType;
 import com.meterian.factory.state.ActionType;
 import com.meterian.factory.testing.TestTools;
 import java.nio.file.Path;
@@ -19,6 +21,8 @@ class ClaudeCommandTest {
             "CLAUDECODE", "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_ENTRYPOINT",
             "CLAUDE_CODE_EXECPATH", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN",
             "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_SESSION_ID", "CLAUDE_EFFORT", "CLAUDE_PID");
+
+    private static final CommandContext CODING_SESSION = new CommandContext(CommandType.CODING_SESSION, "main");
 
     private final ClaudeSettings settings = ClaudeSettings.createDefaults();
     private final UUID sessionId = UUID.randomUUID();
@@ -92,7 +96,7 @@ class ClaudeCommandTest {
     @Test
     void usesTheAllowedToolsOfTheRequest() {
         PhaseRequest request = new PhaseRequest(7, ActionType.CODING, sessionId, true, Path.of("."), "Fix it",
-                List.of("Read", "Bash(npm test)"));
+                List.of("Read", "Bash(npm test)"), CODING_SESSION);
 
         List<String> arguments = ClaudeCommand.arguments(settings, request);
 
@@ -126,6 +130,7 @@ class ClaudeCommandTest {
     }
 
     private PhaseRequest requestOf(boolean newSession) {
-        return new PhaseRequest(7, ActionType.CODING, sessionId, newSession, Path.of("."), "Fix it", TestTools.ALLOWED_TOOLS);
+        return new PhaseRequest(7, ActionType.CODING, sessionId, newSession, Path.of("."), "Fix it",
+                TestTools.ALLOWED_TOOLS, CODING_SESSION);
     }
 }

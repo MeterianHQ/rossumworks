@@ -4,6 +4,8 @@ import com.meterian.factory.agent.AgentException;
 import com.meterian.factory.agent.CredentialMismatchException;
 import com.meterian.factory.agent.PhaseRequest;
 import com.meterian.factory.agent.SessionReport;
+import com.meterian.factory.environment.CommandContext;
+import com.meterian.factory.environment.CommandType;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.github.IssueComment;
 import com.meterian.factory.prompt.Finding;
@@ -43,7 +45,7 @@ final class CodingAction implements Action {
         if (!services.phaseRunner().mayStartPhase()) {
             return ActionResult.stay(record);
         }
-        FactoryFolder factoryFolder = new FactoryFolder(worktree);
+        FactoryFolder factoryFolder = new FactoryFolder(services.environment().resultFiles(), worktree);
         Optional<ImplementPrompt.Choice> prompt =
                 ImplementPrompt.choose(version.prompts(), issue, record, factoryFolder);
         if (prompt.isEmpty()) {
@@ -78,7 +80,8 @@ final class CodingAction implements Action {
         IssueRecord started = markSessionStarted(issue, record);
         SessionReport report = services.phaseRunner().runPhase(new PhaseRequest(record.issueNumber(),
                 ActionType.CODING, started.sessionId(), !record.agentSessionStarted(), worktree,
-                OwnerCommentsFence.appendForCoding(prompt, comments.given()), version.allowedTools()));
+                OwnerCommentsFence.appendForCoding(prompt, comments.given()), version.allowedTools(),
+                new CommandContext(CommandType.CODING_SESSION, version.mergeTargetBranch())));
         IssueRecord afterTheSession = started.withoutAfterConversation();
         IssueRecord ran = markCommentsRead(afterTheSession, comments.unread());
         if (factoryFolder.hasQuestion()) {

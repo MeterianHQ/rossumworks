@@ -5,6 +5,8 @@ import com.meterian.factory.agent.AgentRunner;
 import com.meterian.factory.agent.CredentialMismatchException;
 import com.meterian.factory.agent.PhaseRequest;
 import com.meterian.factory.agent.SessionReport;
+import com.meterian.factory.agent.UncollectedSessionException;
+import com.meterian.factory.environment.CommandContext;
 import com.meterian.factory.events.WorkerEvents;
 import com.meterian.factory.state.ActionType;
 import com.meterian.factory.usage.ContextTracker;
@@ -39,9 +41,10 @@ final class PhaseRunner {
 
     /** Runs a phase in a new session that no other phase uses. The context bar does not show this session. */
     SessionReport runInNewSession(int issueNumber, ActionType action, Path worktree, String prompt,
-                                  List<String> allowedTools) throws AgentException, CredentialMismatchException {
+            List<String> allowedTools, CommandContext context) throws AgentException, CredentialMismatchException {
         return runAndRecordInGuard(
-                new PhaseRequest(issueNumber, action, UUID.randomUUID(), true, worktree, prompt, allowedTools));
+                new PhaseRequest(issueNumber, action, UUID.randomUUID(), true, worktree, prompt, allowedTools,
+                        context));
     }
 
     boolean hasSavedSession(UUID sessionId, Path worktree) {
@@ -55,8 +58,15 @@ final class PhaseRunner {
         return resumeTime.isEmpty();
     }
 
+    /** A session whose files did not come to the worktree still used the subscription or the budget. */
     private SessionReport runAndRecordInGuard(PhaseRequest request) throws AgentException, CredentialMismatchException {
-        SessionReport report = agentRunner.runPhase(request);
+        SessionReport report;
+        try {
+            report = agentRunner.runPhase(request);
+        } catch (UncollectedSessionException exception) {
+            guard.recordSession(request, exception.report());
+            throw exception;
+        }
         guard.recordSession(request, report);
         return report;
     }

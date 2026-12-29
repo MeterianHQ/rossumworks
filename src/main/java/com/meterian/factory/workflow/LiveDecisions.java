@@ -1,5 +1,6 @@
 package com.meterian.factory.workflow;
 
+import com.meterian.factory.environment.ResultFiles;
 import com.meterian.factory.github.GitHubClient;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -13,14 +14,16 @@ public final class LiveDecisions {
     private static final System.Logger LOGGER = System.getLogger(LiveDecisions.class.getName());
 
     private final GitHubClient gitHub;
+    private final ResultFiles resultFiles;
 
-    public LiveDecisions(GitHubClient gitHub) {
+    public LiveDecisions(GitHubClient gitHub, ResultFiles resultFiles) {
         this.gitHub = gitHub;
+        this.resultFiles = resultFiles;
     }
 
     /** The file goes away only after the comment, so a failure of GitHub or of the read never loses the decisions. */
     public void post(int issueNumber, Path worktree) {
-        FactoryFolder factoryFolder = new FactoryFolder(worktree);
+        FactoryFolder factoryFolder = new FactoryFolder(resultFiles, worktree);
         Optional<String> decisions = factoryFolder.readDecisions();
         if (decisions.isPresent()) {
             gitHub.createComment(issueNumber, DecisionsComment.render(decisions.get()));

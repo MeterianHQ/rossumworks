@@ -1,5 +1,7 @@
 package com.meterian.factory.usage;
 
+import com.meterian.factory.environment.CommandType;
+import com.meterian.factory.environment.CommandContext;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,7 +23,7 @@ import org.junit.jupiter.api.Test;
 class UsageTrackerTest {
 
     private static final PhaseRequest REQUEST = new PhaseRequest(7, ActionType.CODING, UUID.randomUUID(), true,
-            Path.of("."), "Fix it", List.of());
+            Path.of("."), "Fix it", List.of(), new CommandContext(CommandType.CODING_SESSION, "main"));
 
     private static final Instant NOW = Instant.parse("2026-11-01T10:00:00Z");
 

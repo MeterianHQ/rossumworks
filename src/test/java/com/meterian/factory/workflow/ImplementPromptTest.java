@@ -3,6 +3,7 @@ package com.meterian.factory.workflow;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meterian.factory.definition.BuiltInDefinition;
+import com.meterian.factory.environment.SameUserResultFiles;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.prompt.Finding;
 import com.meterian.factory.prompt.PromptLibrary;
@@ -34,7 +35,7 @@ class ImplementPromptTest {
 
     @BeforeEach
     void createFolderWithFindings(@TempDir Path worktree) {
-        folder = new FactoryFolder(worktree);
+        folder = new FactoryFolder(new SameUserResultFiles(), worktree);
         folder.writePendingFindings(List.of(new Finding("The input check is missing.", "Check the input.")));
     }
 

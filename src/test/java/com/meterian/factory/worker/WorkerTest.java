@@ -23,6 +23,7 @@ import com.meterian.factory.configuration.FactoryConfiguration;
 import com.meterian.factory.configuration.IsolationMode;
 import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.configuration.WorkerLimits;
+import com.meterian.factory.environment.CommandType;
 import com.meterian.factory.git.Gatekeeper;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.ProcessGit;
@@ -55,10 +56,12 @@ import com.meterian.factory.testing.FakeGitHubClient;
 import com.meterian.factory.testing.FakeLiveSessions;
 import com.meterian.factory.testing.MutableClock;
 import com.meterian.factory.testing.RecordStates;
+import com.meterian.factory.testing.RecordingEnvironment;
 import com.meterian.factory.usage.ContextTracker;
 import com.meterian.factory.usage.UsageTracker;
 import com.meterian.factory.workflow.IssueText;
 import com.meterian.factory.workflow.IssueWorkflow;
+import com.meterian.factory.workflow.LiveFileCollector;
 import com.meterian.factory.workflow.PageRequests;
 import com.meterian.factory.workflow.WorkspaceLayout;
 import java.io.IOException;
@@ -79,6 +82,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -132,6 +136,8 @@ class WorkerTest {
 
     private final Git git = new ProcessGit();
     private final CollectedEvents events = new CollectedEvents();
+    /** The environment of the newest worker. */
+    private RecordingEnvironment environment;
     private final FakeGitHubClient gitHub = new FakeGitHubClient();
     private final FakeLiveSessions liveSessions = new FakeLiveSessions();
     private final List<ExecutorService> executors = new ArrayList<>();
@@ -227,7 +233,9 @@ class WorkerTest {
 
     private Worker createWorker(FakeAgentRunner agent, FactoryConfiguration configuration, BoardUpdates board,
                                 DefinitionSource versions) {
-        BuildRunner buildRunner = new BuildRunner();
+        environment = new RecordingEnvironment(
+                RecordingEnvironment.createSameUser(temporaryDirectory, System.getenv()));
+        BuildRunner buildRunner = new BuildRunner(environment);
         OwnershipGuard ownershipGuard = new GitHubOwnershipGuard(gitHub, WORKER_LOGIN);
         LostIssues lostIssues = new LostIssues();
         IssueWorkflow workflow = new IssueWorkflow(configuration, gitHub, git, agent, versions,
@@ -236,14 +244,14 @@ class WorkerTest {
                 new WorkspaceLayout(configuration.workDirectory()), WORKER_LOGIN, liveSessions,
                 board, new ContextTracker(), pageRequests,
                 com.meterian.factory.workflow.RetrySettings.defaults(), ownershipGuard, lostIssues,
-                events.workerEvents());
+                events.workerEvents(), environment);
         ExecutorService executor = Executors.newFixedThreadPool(Math.max(1, configuration.limits().parallelIssues()));
         executors.add(executor);
         PhaseStopper phaseStopper = new PhaseStopper(agent, buildRunner,
-                new WorkspaceLayout(configuration.workDirectory()), liveSessions);
+                new WorkspaceLayout(configuration.workDirectory()), liveSessions, new LiveFileCollector(environment));
         return new Worker(configuration, gitHub, workflow, versions, phaseStopper, pageRequests, WORKER_LOGIN,
                 executor, liveSessions, Clock.systemUTC(), board, factorySwitch(), collectionSwitch(), lostIssues,
-                events.workerEvents());
+                events.workerEvents(), environment.resultFiles());
     }
 
     /** Waits until the loops of the worker end. The worker gets no new loop after this call. */
@@ -538,6 +546,28 @@ class WorkerTest {
         IssueRecord record = readRecord(ISSUE).orElseThrow();
         assertThat(record.state()).isEqualTo("blocked");
         assertThat(record.reviews()).isEqualTo(Map.of("correctness", Verdict.APPROVE));
+    }
+
+    /** No session runs between two reviews, so only the refusal of the next phase stops the round. */
+    @Test
+    void aBlockBetweenTwoReviewsStopsTheNextReview() throws InterruptedException {
+        AtomicReference<Worker> workerReference = new AtomicReference<>();
+        FakeAgentRunner agent = new FakeAgentRunner().thenChangeFile().thenApproveReviewAnd(request -> {
+            gitHub.addLabel(ISSUE, BLOCK_LABEL);
+            workerReference.get().pollOnce();
+        });
+        Worker worker = createWorker(agent, 2);
+        workerReference.set(worker);
+
+        worker.pollOnce();
+        waitForTheLoops();
+
+        IssueRecord record = readRecord(ISSUE).orElseThrow();
+        assertThat(record.state()).isEqualTo("blocked");
+        assertThat(record.notes()).noneMatch(note -> note.startsWith("An action failed"));
+        assertThat(agent.refusedRequests()).singleElement()
+                .satisfies(refused -> assertThat(refused.action()).isEqualTo(ActionType.REVIEWS));
+        assertThat(agent.refusesPhasesOf(ISSUE)).isFalse();
     }
 
     @Test
@@ -1722,6 +1752,7 @@ class WorkerTest {
         assertThat(liveSessions.closeCalls()).containsExactly(ISSUE);
         assertThat(liveSessions.isOpen(ISSUE)).isFalse();
         assertThat(worker.countUsedSlots()).isZero();
+        assertThat(environment.uncollectedCommand()).isEmpty();
     }
 
     @Test
@@ -2607,6 +2638,20 @@ class WorkerTest {
         assertThat(record.newestNote()).contains("The owner blocked the issue.");
         assertThat(record.live()).isEmpty();
         assertThat(record.notes()).doesNotContain(ENDED_NOTE);
+        assertThat(environment.uncollectedCommand()).isEmpty();
+    }
+
+    @Test
+    void aFailedCollectDoesNotStopTheBlock() throws InterruptedException {
+        Worker worker = enterTheWaitingIssue();
+        environment.failEachCollect();
+        gitHub.addLabel(ISSUE, BLOCK_LABEL);
+
+        worker.pollOnce();
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("blocked");
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(BLOCK_LABEL);
+        assertThat(environment.uncollectedCommand()).contains(CommandType.LIVE_CONVERSATION);
     }
 
     @Test
@@ -2658,6 +2703,7 @@ class WorkerTest {
         gitHub.editComment(blocked.statusCommentId().orElseThrow(), StatusComment.render(resumed, LIMITS, RecordStates.REVIEW_NAMES));
     }
 
+    /** The loop can still open the session at the first close, so only its end collects the files. */
     @Test
     void aBlockDuringTheEnterClosesTheNewSession() throws InterruptedException {
         CountDownLatch phaseStarted = new CountDownLatch(1);
@@ -2678,6 +2724,8 @@ class WorkerTest {
         IssueRecord record = readRecord(ISSUE).orElseThrow();
         assertThat(liveSessions.openCalls()).hasSize(1);
         assertThat(liveSessions.closeCalls()).hasSize(2);
+        assertThat(environment.steps()).filteredOn("collect-LIVE_CONVERSATION issue-7"::equals).hasSize(1);
+        assertThat(environment.uncollectedCommand()).isEmpty();
         assertThat(liveSessions.isOpen(ISSUE)).isFalse();
         assertThat(record.state()).isEqualTo("blocked");
         assertThat(record.newestNote()).contains("The owner blocked the issue.");
