@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntPredicate;
 
@@ -118,9 +119,19 @@ public final class IssueTransfers {
     /** Without the transfer marker of this command, the files are already on the host, so this does nothing. */
     public void collect(Path worktree, CommandType type) {
         int issueNumber = WorkspaceLayout.issueNumberOf(worktree);
-        if (markers.read(issueNumber).equals(Optional.of(type))) {
+        if (hasFilesToCollect(issueNumber, type)) {
             bringFilesToTheHost(issueNumber, worktree);
         }
+    }
+
+    /** True when the container has files of a command of this type that are not on the host. */
+    boolean hasFilesToCollect(int issueNumber, CommandType type) {
+        return markers.read(issueNumber).equals(Optional.of(type));
+    }
+
+    /** The issues whose live conversation is open, or whose files are not on the host after its end. */
+    Set<Integer> findIssuesInLiveConversation() {
+        return markers.findIssues(CommandType.LIVE_CONVERSATION);
     }
 
     /** Removes the container and all that the host keeps for it. The marker goes first: the work is not necessary. */

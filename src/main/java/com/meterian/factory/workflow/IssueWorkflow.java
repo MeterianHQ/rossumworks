@@ -62,6 +62,7 @@ public final class IssueWorkflow {
     private final OwnerApproval ownerApproval;
     private final IssueTextCheck issueTextCheck;
     private final LiveMode liveMode;
+    private final LiveFileCollector liveFileCollector;
     private final LiveRecordPublisher livePublisher;
     private final UnknownSessionCloser unknownSessionCloser;
     private final OnAnyStateMoves onAnyStateMoves;
@@ -116,8 +117,9 @@ public final class IssueWorkflow {
         this.issueTextCheck = new IssueTextCheck(ownerApproval);
         PhaseRunner phaseRunner = new PhaseRunner(agentRunner, guard, contexts, events);
         this.liveMode = new LiveMode(git, gitHub, liveSessions, pageRequests, environment);
-        this.livePublisher = new LiveRecordPublisher(statusPublisher, liveSessions);
-        this.unknownSessionCloser = new UnknownSessionCloser(liveSessions);
+        this.liveFileCollector = new LiveFileCollector(environment);
+        this.livePublisher = new LiveRecordPublisher(statusPublisher, liveSessions, liveFileCollector, layout);
+        this.unknownSessionCloser = new UnknownSessionCloser(liveSessions, liveFileCollector, layout);
         this.onAnyStateMoves = new OnAnyStateMoves(definitions, layout, events, environment.resultFiles());
         ForwardCheckFailure forwardCheckFailure =
                 new ForwardCheckFailure(statusPublisher, retrySettings.forwardChecks(), ownershipGuard);
@@ -237,7 +239,12 @@ public final class IssueWorkflow {
      * definition version does not load runs no action.
      */
     private IssueRecord runCurrentAction(Issue issue, IssueRecord record) throws CredentialMismatchException {
-        Optional<IssueRecord> withoutUnknownSession = unknownSessionCloser.closeUnknownSession(record);
+        Optional<IssueRecord> withoutUnknownSession;
+        try {
+            withoutUnknownSession = unknownSessionCloser.closeUnknownSession(record);
+        } catch (UncheckedIOException exception) {
+            return stopOnAFailedSessionCheck(record, exception);
+        }
         if (withoutUnknownSession.isEmpty()) {
             return record;
         }
@@ -252,6 +259,15 @@ public final class IssueWorkflow {
             return continueWithoutWorktree(issue, known, actionSet);
         }
         return runActionAndCatchFailures(issue, known, actionSet);
+    }
+
+    /** The owner must see that the environment does not answer. A merged change is final, so it only gets a note. */
+    private IssueRecord stopOnAFailedSessionCheck(IssueRecord record, UncheckedIOException exception) {
+        if (isInTheFinishState(record)) {
+            return MergedIssue.noteFailureInTheFinishState(record, exception);
+        }
+        return onAnyStateMoves.moveToBlockTarget(withoutTheVerdictsOfAFailedRound(record),
+                "The check of the live conversation failed: " + exception.getMessage());
     }
 
     /** The actions after prepare work in the worktree. The finish action ends the issue without it. */
@@ -461,6 +477,7 @@ public final class IssueWorkflow {
             return record;
         }
         liveSessions.close(record.issueNumber());
+        liveFileCollector.collectAfterTheClose(layout.worktree(record.issueNumber()));
         return record.withoutLive();
     }
 

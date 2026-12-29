@@ -8,6 +8,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The transfer markers of the issues. A marker is a file on the host with the type of a command. It exists from the
@@ -16,6 +21,7 @@ import java.util.Optional;
 final class TransferMarkers {
 
     private static final String PRIVATE_FILE_PERMISSIONS = "rw-------";
+    private static final Pattern MARKER_NAME = Pattern.compile("issue-(\\d+)\\.in-container");
 
     private final Path folder;
 
@@ -44,6 +50,22 @@ final class TransferMarkers {
         } catch (IllegalArgumentException exception) {
             throw new UncheckedIOException(new IOException("The transfer marker " + file + " has an unknown type.",
                     exception));
+        }
+    }
+
+    /** The issues that have a marker with this type. */
+    Set<Integer> findIssues(CommandType type) {
+        if (!Files.isDirectory(folder)) {
+            return Set.of();
+        }
+        try (Stream<Path> files = Files.list(folder)) {
+            return files.map(file -> MARKER_NAME.matcher(file.getFileName().toString()))
+                    .filter(Matcher::matches)
+                    .map(matcher -> Integer.valueOf(matcher.group(1)))
+                    .filter(issueNumber -> read(issueNumber).equals(Optional.of(type)))
+                    .collect(Collectors.toSet());
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Cannot read the folder " + folder, exception);
         }
     }
 

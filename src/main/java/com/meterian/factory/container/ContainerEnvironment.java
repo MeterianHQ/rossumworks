@@ -17,19 +17,20 @@ import java.util.List;
 import java.util.function.IntPredicate;
 
 /**
- * Runs the sessions and the builds of each issue in the container of the issue. The configuration does not accept
- * this isolation mode yet.
+ * Runs the sessions, the builds, and the live conversation of each issue in the container of the issue. The
+ * configuration does not accept this isolation mode yet.
  */
 public final class ContainerEnvironment implements IssueEnvironment {
 
     private static final System.Logger LOGGER = System.getLogger(ContainerEnvironment.class.getName());
-    private static final String NO_LIVE_MODE = "The live mode in a container is not available in this version.";
 
     private final IssueContainers containers;
     private final IssueTransfers transfers;
     private final ContainerProcesses processes;
     private final ClaudeVolume claudeVolume;
     private final SessionFiles sessionFiles;
+    private final ContainerLiveConversations liveConversations;
+    private final LiveFolder liveFolder;
     private final ContainerSettings settings;
     private final Git worktreeGit = ProcessGit.createWithoutSymbolicLinks();
 
@@ -45,6 +46,8 @@ public final class ContainerEnvironment implements IssueEnvironment {
         this.processes = new ContainerProcesses(docker);
         this.claudeVolume = new ClaudeVolume(docker, new ContainerNames(repository), settings.image());
         this.sessionFiles = new ContainerSessionFiles(containers, claudeVolume);
+        this.liveConversations = new ContainerLiveConversations(docker, containers);
+        this.liveFolder = new ContainerLiveFolder(docker, containers, transfers, workFolder);
     }
 
     @Override
@@ -90,7 +93,18 @@ public final class ContainerEnvironment implements IssueEnvironment {
 
     @Override
     public void collect(Path worktree, CommandType type) {
+        int issueNumber = WorkspaceLayout.issueNumberOf(worktree);
+        if (type == CommandType.LIVE_CONVERSATION && transfers.hasFilesToCollect(issueNumber, type)) {
+            endTheLiveConversation(issueNumber);
+        }
         transfers.collect(worktree, type);
+    }
+
+    /** The close of tmux leaves processes of the agent, and they must not change the files during the transfer. */
+    private void endTheLiveConversation(int issueNumber) {
+        liveConversations.waitForTheEnd(issueNumber);
+        noteTheMemoryLimit(issueNumber);
+        containers.endProcesses(issueNumber);
     }
 
     @Override
@@ -127,12 +141,12 @@ public final class ContainerEnvironment implements IssueEnvironment {
 
     @Override
     public LiveConversations liveConversations() {
-        throw new UnsupportedOperationException(NO_LIVE_MODE);
+        return liveConversations;
     }
 
     @Override
     public LiveFolder liveFolder() {
-        throw new UnsupportedOperationException(NO_LIVE_MODE);
+        return liveFolder;
     }
 
     /** Starts the proxy with the current allowed hosts, for the start of the worker. */

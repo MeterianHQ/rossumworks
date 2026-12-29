@@ -19,7 +19,7 @@ final class ContainerProcesses {
     private static final System.Logger LOGGER = System.getLogger(ContainerProcesses.class.getName());
     private static final File EMPTY_INPUT = new File("/dev/null");
     private static final String GROUP_FILE = "/tmp/rossumworks-command.group";
-    private static final String LOCALE = "C.UTF-8";
+    static final String LOCALE = "C.UTF-8";
     /** The script waits 2 seconds or less. A program of the agent on the PATH can make it longer. */
     private static final Duration END_REQUEST_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration CLIENT_END_TIMEOUT = Duration.ofSeconds(1);

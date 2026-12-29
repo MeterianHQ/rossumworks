@@ -5,8 +5,13 @@ import static com.meterian.factory.testing.TemporaryRepository.createBare;
 import static com.meterian.factory.testing.TemporaryRepository.createClone;
 import static com.meterian.factory.testing.TemporaryRepository.run;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.meterian.factory.agent.LiveFiles;
+import com.meterian.factory.agent.LiveSessions;
+import com.meterian.factory.agent.TmuxLiveSessions;
+import com.meterian.factory.configuration.ClaudeSettings;
 import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.environment.CommandInput;
 import com.meterian.factory.environment.CommandType;
@@ -16,6 +21,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -123,8 +129,60 @@ class ContainerEnvironmentTest {
     }
 
     @Test
-    void theLiveModeGivesAMessage() {
-        assertThatThrownBy(environment::liveConversations).isInstanceOf(UnsupportedOperationException.class)
-                .hasMessage("The live mode in a container is not available in this version.");
+    void aTerminalWindowAttachesToTmuxInTheContainerAndDetachesTheOldClient() {
+        List<String> command = environment.liveConversations().createAttachCommand(7, "rossumworks", "factory-issue-7");
+
+        assertThat(command.getFirst()).endsWith("/docker");
+        assertThat(command.subList(1, command.size())).containsExactly("exec", "-it", "--env", "LANG=C.UTF-8", NAME,
+                "tmux", "-L", "rossumworks", "attach", "-d", "-t", "factory-issue-7");
+    }
+
+    /** Else, the worker starts an action next to an open live conversation. */
+    @Test
+    void aLiveConversationIsNotClosedWhenDockerDoesNotAnswer() throws IOException {
+        docker.fail("container ls", "Cannot connect to the Docker daemon");
+        docker.fail("container exec", "Cannot connect to the Docker daemon");
+        LiveSessions sessions = createLiveSessions();
+
+        assertThatThrownBy(() -> sessions.isOpen(7)).isInstanceOf(DockerException.class);
+        assertThatThrownBy(() -> sessions.close(7)).isInstanceOf(DockerException.class);
+    }
+
+    @Test
+    void anIssueWithoutAContainerHasNoLiveConversation() throws IOException {
+        docker.answer("container ls", "");
+        docker.fail("container exec", "No such container");
+        LiveSessions sessions = createLiveSessions();
+
+        assertThat(sessions.isOpen(7)).isFalse();
+        assertThatCode(() -> sessions.close(7)).doesNotThrowAnyException();
+    }
+
+    /** The board can continue a blocked issue that has no container. */
+    @Test
+    void aContinueRequestOfTheBoardNeedsNoDocker() throws IOException {
+        LiveSessions sessions = createLiveSessions();
+
+        sessions.requestContinue(7);
+        assertThat(sessions.isContinueRequested(7)).isTrue();
+        assertThat(sessions.isContinueRequested(8)).isFalse();
+        sessions.clearContinueRequest(7);
+
+        assertThat(sessions.isContinueRequested(7)).isFalse();
+        assertThat(docker.commands()).isEmpty();
+    }
+
+    /** A block closes the conversation of each issue, also of an issue that runs a build. */
+    @Test
+    void aCollectWithoutALiveConversationDoesNotRestartTheContainer() throws IOException {
+        environment.collect(worktree, CommandType.LIVE_CONVERSATION);
+
+        assertThat(docker.commands()).isEmpty();
+    }
+
+    private LiveSessions createLiveSessions() {
+        ClaudeSettings settings = new ClaudeSettings("claude", ClaudeSettings.DEFAULT_DISALLOWED_TOOLS);
+        return new TmuxLiveSessions(settings, new LiveFiles(environment.liveFolder()), environment.liveConversations(),
+                Map.of(), Duration.ofSeconds(1), List.of("false"));
     }
 }

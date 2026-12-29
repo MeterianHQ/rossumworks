@@ -1,8 +1,8 @@
 package com.meterian.factory.agent;
 
 import com.meterian.factory.environment.LiveConversations;
+import com.meterian.factory.environment.TmuxProcess;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -48,7 +48,7 @@ final class TmuxCommand {
         CompletedCommand completed = execute(issueNumber, arguments);
         if (completed.exitCode() != 0) {
             throw new LiveSessionException("The command " + describe(arguments) + " failed: "
-                    + completed.error().strip());
+                    + completed.error());
         }
         return completed.output();
     }
@@ -59,33 +59,21 @@ final class TmuxCommand {
     }
 
     private CompletedCommand execute(int issueNumber, String... arguments) throws LiveSessionException {
-        Path outputFile = null;
-        Path errorFile = null;
-        try {
-            outputFile = Files.createTempFile("tmux-output", ".txt");
-            errorFile = Files.createTempFile("tmux-error", ".txt");
-            Process process = start(issueNumber, arguments, outputFile, errorFile);
-            waitForTheEnd(process, arguments);
-            return new CompletedCommand(process.exitValue(), Files.readString(outputFile), Files.readString(errorFile));
+        try (TmuxProcess tmux = start(issueNumber, arguments)) {
+            waitForTheEnd(tmux.process(), arguments);
+            return new CompletedCommand(tmux.process().exitValue(), tmux.readOutput(), tmux.readErrorText());
         } catch (IOException exception) {
             throw new LiveSessionException("The command " + describe(arguments) + " cannot run.", exception);
-        } finally {
-            deleteQuietly(outputFile);
-            deleteQuietly(errorFile);
         }
     }
 
-    /** The output goes to files, not to pipes: a tmux server that starts can keep a pipe open. */
-    private Process start(int issueNumber, String[] arguments, Path outputFile, Path errorFile) throws IOException {
+    private TmuxProcess start(int issueNumber, String[] arguments) throws IOException {
         List<String> command = new ArrayList<>();
         command.add(program);
         command.addAll(serverOptions);
         command.addAll(List.of(arguments));
-        return conversations.createTmuxProcess(issueNumber, command)
-                .redirectInput(ProcessBuilder.Redirect.from(Path.of("/dev/null").toFile()))
-                .redirectOutput(outputFile.toFile())
-                .redirectError(errorFile.toFile())
-                .start();
+        return conversations.startTmux(conversations.createTmuxProcess(issueNumber, command)
+                .redirectInput(ProcessBuilder.Redirect.from(Path.of("/dev/null").toFile())));
     }
 
     private void waitForTheEnd(Process process, String[] arguments) throws LiveSessionException {
@@ -105,16 +93,5 @@ final class TmuxCommand {
     /** Names only the subcommand: the other arguments can contain the environment of the session. */
     private String describe(String[] arguments) {
         return "tmux " + arguments[0];
-    }
-
-    private void deleteQuietly(Path file) {
-        if (file == null) {
-            return;
-        }
-        try {
-            Files.deleteIfExists(file);
-        } catch (IOException exception) {
-            file.toFile().deleteOnExit();
-        }
     }
 }

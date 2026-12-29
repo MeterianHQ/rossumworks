@@ -1,5 +1,6 @@
 package com.meterian.factory.environment;
 
+import com.meterian.factory.agent.ContinueMarkerWatcher;
 import com.meterian.factory.file.AtomicFileWriter;
 import com.meterian.factory.file.PrivateFolderRule;
 import com.meterian.factory.file.PrivateFolderRule.ProcessIdentity;
@@ -113,6 +114,16 @@ public final class SameUserLiveFolder implements LiveFolder {
     }
 
     @Override
+    public void prepareIssue(int issueNumber) {
+        // All issues share the folder, and the start of the worker made it ready.
+    }
+
+    @Override
+    public void writeForTheWorker(LiveFile file) throws IOException {
+        writeFile(file);
+    }
+
+    @Override
     public boolean exists(int issueNumber, String fileName) {
         return Files.exists(resolve(fileName));
     }
@@ -120,6 +131,11 @@ public final class SameUserLiveFolder implements LiveFolder {
     @Override
     public void delete(int issueNumber, String fileName) throws IOException {
         Files.deleteIfExists(resolve(fileName));
+    }
+
+    @Override
+    public ContinueRequestWatcher createContinueWatcher(Runnable listener) {
+        return new ContinueMarkerWatcher(liveDirectory, listener);
     }
 
     private void writeFile(LiveFile file) throws IOException {

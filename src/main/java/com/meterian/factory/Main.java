@@ -1,7 +1,6 @@
 package com.meterian.factory;
 
 import com.meterian.factory.agent.ClaudeAgentRunner;
-import com.meterian.factory.agent.ContinueMarkerWatcher;
 import com.meterian.factory.agent.LiveContextReader;
 import com.meterian.factory.agent.LiveFiles;
 import com.meterian.factory.agent.LiveSessions;
@@ -25,6 +24,7 @@ import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.DefinitionSource;
 import com.meterian.factory.definition.FolderDefinitionVersions;
 import com.meterian.factory.definition.GitDefinitionVersions;
+import com.meterian.factory.environment.ContinueRequestWatcher;
 import com.meterian.factory.environment.IssueEnvironment;
 import com.meterian.factory.environment.LiveFolder;
 import com.meterian.factory.environment.SameUserEnvironment;
@@ -74,6 +74,7 @@ import com.meterian.factory.web.login.PasswordRules;
 import com.meterian.factory.worker.PhaseStopper;
 import com.meterian.factory.worker.Worker;
 import com.meterian.factory.workflow.IssueWorkflow;
+import com.meterian.factory.workflow.LiveFileCollector;
 import com.meterian.factory.workflow.RetrySettings;
 import com.meterian.factory.workflow.PageRequests;
 import com.meterian.factory.workflow.WorkspaceLayout;
@@ -406,7 +407,7 @@ public final class Main {
                 workerLogin, liveSessions, shared, definitions, retries, environment);
         ExecutorService executor = Executors.newFixedThreadPool(configuration.limits().parallelIssues());
         PhaseStopper phaseStopper = new PhaseStopper(agentRunner, buildRunner,
-                new WorkspaceLayout(configuration.workDirectory()), liveSessions);
+                new WorkspaceLayout(configuration.workDirectory()), liveSessions, new LiveFileCollector(environment));
         Worker worker = new Worker(configuration, gitHub, workflow, definitions, phaseStopper, shared.pageRequests(),
                 workerLogin, executor, liveSessions, Clock.systemUTC(), shared.board(), shared.factorySwitch(),
                 shared.collectionSwitch(), shared.lostIssues(), shared.events(), environment.resultFiles());
@@ -416,11 +417,11 @@ public final class Main {
                 worker::countUsedSlots, worker::countRunningWork, worker::requestEarlyPoll,
                 environment.sessionFiles());
         startWebServerIfPresent(webServer, configuration, errors, worker);
-        ContinueMarkerWatcher continueMarkerWatcher = new ContinueMarkerWatcher(configuration.liveDirectory(), () -> {
+        ContinueRequestWatcher continueWatcher = environment.liveFolder().createContinueWatcher(() -> {
             shared.board().recordRequestChange();
             worker.requestEarlyPoll();
         });
-        startContinueMarkerWatcher(continueMarkerWatcher, errors);
+        startContinueWatcher(continueWatcher, errors);
         if (provider.readsUsageWindows()) {
             new UsageProbe(configuration.claude().command(), System.getenv(), Clock.systemUTC(),
                     UsageProbe.DEFAULT_TIMEOUT).startRecording(shared.usage());
@@ -430,7 +431,7 @@ public final class Main {
             worker.runUntilStopped();
             worker.shutDown(LOOP_END_TIMEOUT);
         } finally {
-            continueMarkerWatcher.close();
+            continueWatcher.close();
             webServer.ifPresent(WebServer::stop);
         }
         if (!worker.foundACredentialMismatch()) {
@@ -591,7 +592,7 @@ public final class Main {
     }
 
     /** Without the watch the worker still works: it sees /factory:continue at the next poll. */
-    private static void startContinueMarkerWatcher(ContinueMarkerWatcher watcher, PrintStream errors) {
+    private static void startContinueWatcher(ContinueRequestWatcher watcher, PrintStream errors) {
         try {
             watcher.start();
         } catch (IOException exception) {

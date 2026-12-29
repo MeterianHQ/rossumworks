@@ -39,6 +39,15 @@ public final class LiveFiles {
         writeResource(HOOK_FILE_NAME, HOOK_FILE_NAME, EXECUTABLE_PERMISSIONS);
     }
 
+    /** Runs before each open of a live conversation, and before the other files of the issue. */
+    public void prepareIssue(int issueNumber) {
+        try {
+            liveFolder.prepareIssue(issueNumber);
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Cannot prepare the live files of the issue " + issueNumber, exception);
+        }
+    }
+
     public Path pluginDirectory() {
         return liveFolder.resolve(PLUGIN_FOLDER_NAME);
     }
@@ -60,7 +69,8 @@ public final class LiveFiles {
         return liveFolder.resolve(continueMarkerName(issueNumber));
     }
 
-    private static String continueMarkerName(int issueNumber) {
+    /** The name of the marker in the live folder. */
+    public static String continueMarkerName(int issueNumber) {
         return "issue-" + issueNumber + ".continue";
     }
 
@@ -74,8 +84,13 @@ public final class LiveFiles {
 
     /** Writes the marker that the hook writes. Only the owner can read it. */
     public void requestContinue(int issueNumber) {
-        write(issueNumber, new LiveFile(continueMarkerName(issueNumber),
-                LocalDate.now().toString().getBytes(StandardCharsets.UTF_8), PRIVATE_FILE_PERMISSIONS));
+        LiveFile marker = new LiveFile(continueMarkerName(issueNumber),
+                LocalDate.now().toString().getBytes(StandardCharsets.UTF_8), PRIVATE_FILE_PERMISSIONS);
+        try {
+            liveFolder.writeForTheWorker(marker);
+        } catch (IOException exception) {
+            throw createWriteFailure(marker, exception);
+        }
     }
 
     public void clearContinueRequest(int issueNumber) {

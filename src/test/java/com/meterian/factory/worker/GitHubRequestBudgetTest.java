@@ -42,6 +42,7 @@ import com.meterian.factory.testing.RecordingEnvironment;
 import com.meterian.factory.usage.ContextTracker;
 import com.meterian.factory.usage.UsageTracker;
 import com.meterian.factory.workflow.IssueWorkflow;
+import com.meterian.factory.workflow.LiveFileCollector;
 import com.meterian.factory.workflow.PageRequests;
 import com.meterian.factory.workflow.WorkspaceLayout;
 import java.net.http.HttpClient;
@@ -200,7 +201,8 @@ class GitHubRequestBudgetTest {
                 com.meterian.factory.workflow.RetrySettings.defaults(), OwnershipGuard.none(), lostIssues,
                 CollectedEvents.discarded(), environment);
         ExecutorService executor = Executors.newFixedThreadPool(1);
-        PhaseStopper phaseStopper = new PhaseStopper(agent, buildRunner, layout, liveSessions);
+        PhaseStopper phaseStopper = new PhaseStopper(agent, buildRunner, layout, liveSessions,
+                new LiveFileCollector(environment));
         return new Worker(configuration, gitHub, workflow, versions, phaseStopper, pageRequests, WORKER_LOGIN,
                 executor, liveSessions, clock, board, new FactorySwitch(temporaryDirectory.resolve("work")),
                 new CollectionSwitch(temporaryDirectory.resolve("work")), lostIssues, CollectedEvents.discarded(),

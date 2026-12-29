@@ -60,6 +60,7 @@ import com.meterian.factory.usage.ContextTracker;
 import com.meterian.factory.usage.UsageTracker;
 import com.meterian.factory.workflow.IssueText;
 import com.meterian.factory.workflow.IssueWorkflow;
+import com.meterian.factory.workflow.LiveFileCollector;
 import com.meterian.factory.workflow.PageRequests;
 import com.meterian.factory.workflow.WorkspaceLayout;
 import java.io.IOException;
@@ -245,7 +246,7 @@ class WorkerTest {
         ExecutorService executor = Executors.newFixedThreadPool(Math.max(1, configuration.limits().parallelIssues()));
         executors.add(executor);
         PhaseStopper phaseStopper = new PhaseStopper(agent, buildRunner,
-                new WorkspaceLayout(configuration.workDirectory()), liveSessions);
+                new WorkspaceLayout(configuration.workDirectory()), liveSessions, new LiveFileCollector(environment));
         return new Worker(configuration, gitHub, workflow, versions, phaseStopper, pageRequests, WORKER_LOGIN,
                 executor, liveSessions, Clock.systemUTC(), board, factorySwitch(), collectionSwitch(), lostIssues,
                 events.workerEvents(), environment.resultFiles());
@@ -1675,6 +1676,7 @@ class WorkerTest {
         assertThat(liveSessions.closeCalls()).containsExactly(ISSUE);
         assertThat(liveSessions.isOpen(ISSUE)).isFalse();
         assertThat(worker.countUsedSlots()).isZero();
+        assertThat(environment.uncollectedCommand()).isEmpty();
     }
 
     @Test
@@ -2521,6 +2523,19 @@ class WorkerTest {
         assertThat(record.newestNote()).contains("The owner blocked the issue.");
         assertThat(record.live()).isEmpty();
         assertThat(record.notes()).doesNotContain(ENDED_NOTE);
+        assertThat(environment.uncollectedCommand()).isEmpty();
+    }
+
+    @Test
+    void aFailedCollectDoesNotStopTheBlock() throws InterruptedException {
+        Worker worker = enterTheWaitingIssue();
+        environment.failEachCollect();
+        gitHub.addLabel(ISSUE, BLOCK_LABEL);
+
+        worker.pollOnce();
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("blocked");
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(BLOCK_LABEL);
         assertThat(environment.uncollectedCommand()).contains(CommandType.LIVE_CONVERSATION);
     }
 
@@ -2573,6 +2588,7 @@ class WorkerTest {
         gitHub.editComment(blocked.statusCommentId().orElseThrow(), StatusComment.render(resumed, LIMITS, RecordStates.REVIEW_NAMES));
     }
 
+    /** The loop can still open the session at the first close, so only its end collects the files. */
     @Test
     void aBlockDuringTheEnterClosesTheNewSession() throws InterruptedException {
         CountDownLatch phaseStarted = new CountDownLatch(1);
@@ -2593,6 +2609,8 @@ class WorkerTest {
         IssueRecord record = readRecord(ISSUE).orElseThrow();
         assertThat(liveSessions.openCalls()).hasSize(1);
         assertThat(liveSessions.closeCalls()).hasSize(2);
+        assertThat(environment.steps()).filteredOn("collect-LIVE_CONVERSATION issue-7"::equals).hasSize(1);
+        assertThat(environment.uncollectedCommand()).isEmpty();
         assertThat(liveSessions.isOpen(ISSUE)).isFalse();
         assertThat(record.state()).isEqualTo("blocked");
         assertThat(record.newestNote()).contains("The owner blocked the issue.");

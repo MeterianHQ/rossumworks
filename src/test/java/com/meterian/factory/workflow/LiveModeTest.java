@@ -337,6 +337,16 @@ class LiveModeTest {
         assertThat(environment.uncollectedCommand()).contains(CommandType.LIVE_CONVERSATION);
     }
 
+    @Test
+    void aFailureOfTheCommentCollectsTheFilesAfterTheClose() {
+        gitHub.failTheNextCommentCreate();
+
+        assertThatThrownBy(() -> open(recordInState("live"))).isInstanceOf(GitHubException.class);
+
+        assertThat(liveSessions.isOpen(ISSUE)).isFalse();
+        assertThat(environment.uncollectedCommand()).isEmpty();
+    }
+
     /** Live sessions that show a forged link, as a confused screen of tmux can do. */
     private record ForgedLinkSessions(FakeLiveSessions delegate, String link) implements LiveSessions {
 
