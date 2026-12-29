@@ -2,7 +2,7 @@
 In this tutorial, you give a small project to RossumWorks. The factory fixes a bug, reviews the fix, and merges it.
 [Getting started](getting-started.md) tells how you use the factory on your own project. The
 [Glossary](glossary.md) gives the meaning of the terms. The
-[demo video](https://www.youtube.com/watch?v=fjbBpt8t38E) shows the factory on a sample project.
+[demo video](https://www.youtube.com/watch?v=exwD238ume4) shows the factory on a sample project.
 
 ![The board, with a card in each column, and the badges "Blocked", "Live", and "Waits for you"](images/board.png)
 
