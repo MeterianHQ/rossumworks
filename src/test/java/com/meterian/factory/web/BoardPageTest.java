@@ -19,6 +19,7 @@ import com.meterian.factory.state.RiskLevel;
 import com.meterian.factory.state.Verdict;
 import com.meterian.factory.testing.RecordStates;
 import com.meterian.factory.workflow.IssueDefinitionFacts;
+import com.meterian.factory.definition.Condition;
 import com.meterian.factory.workflow.WorkStop;
 import java.time.Duration;
 import java.time.Instant;
@@ -37,6 +38,8 @@ class BoardPageTest {
     private static final Duration POLL_INTERVAL = Duration.ofSeconds(60);
     private static final String NEW_TAB = "\" target=\"_blank\" rel=\"noopener noreferrer\">";
     private static final String LINK = "https://claude.ai/code/session_abc123";
+    private static final BoardViewSelection CLASSIC = new BoardViewSelection(BoardView.CLASSIC, BoardView.CLASSIC,
+            false);
 
     private final BoardPage page = new BoardPage(ZoneId.of("Europe/Rome"));
 
@@ -529,6 +532,26 @@ class BoardPageTest {
     }
 
     @Test
+    void theFormsOfACardKeepTheViewOfTheAddress() {
+        BoardViewSelection fromAddress = new BoardViewSelection(BoardView.CLASSIC, BoardView.STAGES, true);
+
+        String html = page.renderBoard(model(List.of(card(waitsForApproval(12)))), fromAddress);
+
+        assertThat(html).contains("action=\"/issues/12/approve?view=classic\"",
+                "action=\"/issues/12/block?view=classic\"", "action=\"/issues/12/enter-browser?view=classic\"");
+    }
+
+    @Test
+    void theFormsOfACardHaveNoViewWithoutTheViewInTheAddress() {
+        PageModel model = model(List.of(card(waitsForApproval(12))));
+
+        assertThat(page.renderBoard(model, BoardViewSelection.DEFAULT))
+                .contains("action=\"/issues/12/approve\"").doesNotContain("?view=");
+        assertThat(page.renderBoard(model, CLASSIC))
+                .contains("action=\"/issues/12/approve\"").doesNotContain("?view=");
+    }
+
+    @Test
     void sortsTheCardsByNumberAndTheDoneCardsNewestFirst() {
         IssueCard olderDone = new IssueCard(20, "Older", Set.of(), record(20, "done"),
                 Optional.of(NOW.minus(Duration.ofDays(2))));
@@ -860,5 +883,78 @@ class BoardPageTest {
                 .contains("</header><h1 class=\"visually-hidden\">Board</h1><main class=\"columns\">")
                 .endsWith("</main>");
         assertThat(html).doesNotContain("console").doesNotContain("workspace");
+    }
+
+    @Test
+    void classicShowsTheColumnsWaitsForYouAndBlockedBeforeDone() {
+        String html = page.renderBoard(model(List.of()), CLASSIC);
+
+        assertThat(html).containsSubsequence("data-key=\"in-review\"",
+                "<section class=\"column status-waits-for-you\" data-key=\"view:waits-for-you\"><h2>"
+                        + "<span class=\"column-name\">Waits for you</span>",
+                "<section class=\"column status-blocked\" data-key=\"view:blocked\"><h2>"
+                        + "<span class=\"column-name\">Blocked</span>",
+                "data-key=\"done\"");
+    }
+
+    @Test
+    void stagesHasNoClassicColumn() {
+        String html = page.renderBoard(model(List.of()));
+
+        assertThat(html).doesNotContain("view:waits-for-you").doesNotContain("view:blocked");
+    }
+
+    @Test
+    void classicPutsACardThatWaitsInWaitsForYouWithItsBadgeAndTheStageWhereItStopped() {
+        String html = page.renderBoard(model(List.of(card(waitsForApproval(12)))), CLASSIC);
+
+        String column = html.substring(html.indexOf("data-key=\"view:waits-for-you\""),
+                html.indexOf("data-key=\"view:blocked\""));
+        assertThat(column).contains("data-key=\"12\"").contains("<span class=\"badge\">")
+                .contains("<p class=\"stopped-in\">Stopped in: In progress</p>");
+    }
+
+    @Test
+    void classicKeepsTheRemoteControlLinkOfALiveCard() {
+        String html = page.renderBoard(model(List.of(card(liveRecord(13, LINK)))), CLASSIC);
+
+        String column = html.substring(html.indexOf("data-key=\"view:waits-for-you\""),
+                html.indexOf("data-key=\"view:blocked\""));
+        assertThat(column).contains("data-key=\"13\"").contains(LINK);
+    }
+
+    @Test
+    void stagesDoesNotShowTheLineStoppedIn() {
+        String html = page.renderBoard(model(List.of(card(waitsForApproval(12)))));
+
+        assertThat(html).doesNotContain("stopped-in");
+    }
+
+    @Test
+    void theBoardPageWithTheViewInItsAddressFetchesTheSameView() {
+        BoardViewSelection fromAddress = new BoardViewSelection(BoardView.CLASSIC, BoardView.STAGES, true);
+
+        assertThat(page.renderPage(model(List.of()), fromAddress))
+                .contains("<div id=\"board\" data-source=\"/board?view=classic\">");
+        assertThat(page.renderPage(model(List.of()), CLASSIC)).contains("<div id=\"board\" data-source=\"/board\">");
+    }
+
+    @Test
+    void classicPutsABlockedCardInBlockedWithItsBadge() {
+        String html = page.renderBoard(model(List.of(card(record(5, "blocked")))), CLASSIC);
+
+        String column = html.substring(html.indexOf("data-key=\"view:blocked\""), html.indexOf("data-key=\"done\""));
+        assertThat(column).contains("data-key=\"5\"").contains("<span class=\"badge\">");
+    }
+
+    @Test
+    void classicDoesNotShowTheLineStoppedInWhenTheStopKnowsOnlyItsCondition() {
+        IssueCard blockedCard = card(record(8, "blocked"));
+        PageModel model = new PageModelBuilder().cards(blockedCard)
+                .stops(Map.of(8, new WorkStop(Condition.BLOCKED, "blocked", "blocked"))).build();
+
+        String html = page.renderBoard(model, CLASSIC);
+
+        assertThat(html).contains("data-key=\"8\"").doesNotContain("stopped-in");
     }
 }

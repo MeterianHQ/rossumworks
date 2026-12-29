@@ -5,7 +5,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 
 /**
  * Serves the pages of the side bar and their contents. Without the login, a page goes to /login and a content
@@ -19,19 +19,19 @@ final class PageHandler implements HttpHandler {
 
     private final PageLogin login;
     private final PageModelSource models;
-    private final Map<String, Function<PageModel, String>> pagesByAddress;
-    private final Map<String, Function<PageModel, String>> contentsByAddress;
+    private final Map<String, BiFunction<PageModel, BoardViewSelection, String>> pagesByAddress;
+    private final Map<String, BiFunction<PageModel, BoardViewSelection, String>> contentsByAddress;
 
     PageHandler(PageLogin login, PageModelSource models, WebPages pages) {
         this.login = login;
         this.models = models;
         this.pagesByAddress = Map.of(
                 PageName.BOARD.address(), pages.board()::renderPage,
-                PageName.CONSOLE.address(), pages.console()::renderPage,
+                PageName.CONSOLE.address(), (model, selection) -> pages.console().renderPage(model),
                 PageName.SETTINGS.address(), pages.settings()::renderPage);
         this.contentsByAddress = Map.of(
                 PageName.BOARD.contentAddress(), pages.board()::renderBoard,
-                PageName.CONSOLE.contentAddress(), pages.console()::renderContent,
+                PageName.CONSOLE.contentAddress(), (model, selection) -> pages.console().renderContent(model),
                 PageName.SETTINGS.contentAddress(), pages.settings()::renderContent);
     }
 
@@ -49,7 +49,8 @@ final class PageHandler implements HttpHandler {
         }
     }
 
-    private void servePage(HttpExchange exchange, Function<PageModel, String> page) throws IOException {
+    private void servePage(HttpExchange exchange, BiFunction<PageModel, BoardViewSelection, String> page)
+            throws IOException {
         if (!"GET".equals(exchange.getRequestMethod())) {
             HttpAnswers.sendMethodNotAllowed(exchange, "GET");
         } else if (isFetchedByScript(exchange)) {
@@ -57,7 +58,7 @@ final class PageHandler implements HttpHandler {
         } else if (!login.isLoggedIn(exchange.getRequestHeaders())) {
             HttpAnswers.sendRedirect(exchange, "/login");
         } else {
-            HttpAnswers.sendHtml(exchange, 200, page.apply(readModel(exchange)));
+            HttpAnswers.sendHtml(exchange, 200, page.apply(readModel(exchange), readSelection(exchange)));
         }
     }
 
@@ -81,7 +82,8 @@ final class PageHandler implements HttpHandler {
         return FRAME_MARKER_VALUE.equals(exchange.getRequestHeaders().getFirst(FRAME_MARKER_NAME));
     }
 
-    private void serveContent(HttpExchange exchange, Function<PageModel, String> content) throws IOException {
+    private void serveContent(HttpExchange exchange, BiFunction<PageModel, BoardViewSelection, String> content)
+            throws IOException {
         if (!"GET".equals(exchange.getRequestMethod())) {
             HttpAnswers.sendMethodNotAllowed(exchange, "GET");
         } else if (isFetchedByScript(exchange) && !hasCurrentFrameMarker(exchange)) {
@@ -89,11 +91,15 @@ final class PageHandler implements HttpHandler {
         } else if (!login.isLoggedIn(exchange.getRequestHeaders())) {
             HttpAnswers.sendStatus(exchange, 401);
         } else {
-            HttpAnswers.sendHtml(exchange, 200, content.apply(readModel(exchange)));
+            HttpAnswers.sendHtml(exchange, 200, content.apply(readModel(exchange), readSelection(exchange)));
         }
     }
 
     private PageModel readModel(HttpExchange exchange) {
         return models.read(ViewerLocation.isThisMachine(exchange));
+    }
+
+    private static BoardViewSelection readSelection(HttpExchange exchange) {
+        return BoardViewSelection.read(exchange.getRequestURI(), exchange.getRequestHeaders());
     }
 }

@@ -31,8 +31,8 @@ final class BoardSelfCheck {
     private static final String LOOPBACK_ADDRESS = "127.0.0.1";
     private static final String CARD_TITLE = "The card of the self-check";
     private static final List<String> OTHER_PATHS = List.of("/console", "/console/lines",
-            "/console/content", "/settings", "/settings/content", "/board", "/reviews/1", "/page.css", "/page.js",
-            "/live.js");
+            "/console/content", "/settings", "/settings/content", "/board",
+            "/board?view=classic", "/reviews/1", "/page.css", "/page.js", "/live.js");
     private static final int HTTP_OK = 200;
 
     private BoardSelfCheck() {
@@ -95,7 +95,9 @@ final class BoardSelfCheck {
         HttpResponse<String> response = client.send(HttpRequest.newBuilder(address).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() != HTTP_OK) {
-            throw new IllegalStateException(address.getPath() + " gave the status " + response.statusCode() + ".");
+            throw new IllegalStateException(address.getRawPath()
+                    + Optional.ofNullable(address.getRawQuery()).map(query -> "?" + query).orElse("")
+                    + " gave the status " + response.statusCode() + ".");
         }
         return response.body();
     }

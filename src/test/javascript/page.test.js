@@ -436,6 +436,34 @@ test("the page reads its content from the address of the page", async () => {
     assert.deepStrictEqual(page.requests, ["/settings/content"]);
 });
 
+test("a board with a view in its address fetches the same view at each update", async () => {
+    const page = openPage(renderBoard("10:00", [renderColumn("queued", renderCards([1]))]), "/board?view=classic");
+    await waitForAnswers();
+
+    await sendBoardEvent(page, renderBoard("10:05", [renderColumn("queued", renderCards([1]))]));
+
+    assert.deepStrictEqual(page.requests, ["/board?view=classic"]);
+});
+
+// The fake DOM has no selection of the user. A browser keeps that selection when the select and its options stay.
+test("an update of the Settings content keeps the select of the board view and its options", async () => {
+    const settings = "<main class=\"settings\"><form method=\"post\" action=\"/board-view\" data-key=\"board-view\">"
+            + "<label for=\"board-view\">View of the board</label><select id=\"board-view\" name=\"view\">"
+            + "<option value=\"stages\" selected>Stages</option><option value=\"classic\">Classic</option>"
+            + "</select><button>Apply</button></form></main>";
+    const page = openPage(settings, "/settings/content");
+    await waitForAnswers();
+    const select = page.board.querySelector("select");
+    const options = select.querySelectorAll("option");
+
+    await sendBoardEvent(page, settings);
+
+    assertSameNode(page.board.querySelector("select"), select, "The select");
+    assertSameNode(page.board.querySelectorAll("option")[1], options[1], "The option Classic");
+    assert.ok(options[0].hasAttribute("selected"));
+    assert.ok(!options[1].hasAttribute("selected"));
+});
+
 test("a page without the console does not read the lines", async () => {
     const page = openPage(renderBoard("10:00", []));
 

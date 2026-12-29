@@ -6,14 +6,15 @@ import com.meterian.factory.web.PageActions.ActionResult;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
+import java.net.URI;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * Serves POST /issues/n/action, the forms of the buttons. The form has one field, the fingerprint of the card.
- * After the action, the browser goes back to the page. After an Enter in the browser, it goes to the wait page
- * of the live conversation.
+ * After the action, the browser goes back to the board, with the view of the address of the form. After an Enter in
+ * the browser, it goes to the wait page of the live conversation.
  */
 final class ActionHandler implements HttpHandler {
 
@@ -96,14 +97,19 @@ final class ActionHandler implements HttpHandler {
     private static void sendResult(HttpExchange exchange, ActionTarget target, ActionResult result)
             throws IOException {
         switch (result.outcome()) {
-            case DONE -> HttpAnswers.sendRedirect(exchange, findPageAfter(target));
+            case DONE -> HttpAnswers.sendRedirect(exchange, findPageAfter(target, exchange.getRequestURI()));
             case NOT_POSSIBLE -> HttpAnswers.sendMessagePage(exchange, 409, NOT_POSSIBLE_MESSAGE);
             case UNKNOWN_ISSUE -> HttpAnswers.sendMessagePage(exchange, 404, UNKNOWN_ISSUE_MESSAGE);
             case FAILED -> HttpAnswers.sendMessagePage(exchange, 500, result.failureMessage().orElseThrow());
         }
     }
 
-    private static String findPageAfter(ActionTarget target) {
-        return target.action() == PageAction.ENTER_BROWSER ? "/live/" + target.issueNumber() : "/";
+    private static String findPageAfter(ActionTarget target, URI formAddress) {
+        if (target.action() == PageAction.ENTER_BROWSER) {
+            return "/live/" + target.issueNumber();
+        }
+        return BoardViewSelection.findViewInAddress(formAddress)
+                .map(view -> BoardViewSelection.addView("/", view))
+                .orElse("/");
     }
 }

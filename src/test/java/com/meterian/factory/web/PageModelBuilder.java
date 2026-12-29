@@ -3,6 +3,7 @@ package com.meterian.factory.web;
 import com.meterian.factory.agent.UsageWindow;
 import com.meterian.factory.board.BoardSnapshot;
 import com.meterian.factory.board.FactoryState;
+import com.meterian.factory.board.IssueCard;
 import com.meterian.factory.configuration.IsolationMode;
 import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.usage.BudgetStatus;
@@ -31,6 +32,8 @@ final class PageModelBuilder {
     private boolean collectionPaused;
     private Optional<FeatureTarget> feature = Optional.empty();
     private String repositoryFullName = "MeterianHQ/target";
+    private List<IssueCard> cards = List.of();
+    private List<String> columns = List.of("queued", "in-progress", "in-review", "done");
 
     PageModelBuilder lastCheckAt(Instant time) {
         lastCheckAt = Optional.of(time);
@@ -92,11 +95,21 @@ final class PageModelBuilder {
         return this;
     }
 
+    PageModelBuilder cards(IssueCard... issueCards) {
+        cards = List.of(issueCards);
+        return this;
+    }
+
+    PageModelBuilder columns(String... names) {
+        columns = List.of(names);
+        return this;
+    }
+
     PageModel build() {
-        BoardSnapshot board = new BoardSnapshot(NOW.minus(Duration.ofHours(2)), lastCheckAt, List.of(), 7);
+        BoardSnapshot board = new BoardSnapshot(NOW.minus(Duration.ofHours(2)), lastCheckAt, cards, 7);
         return new PageModel(board, NOW, issuesInWork, 2, Map.of(), Map.of(), Set.of(), stops,
                 IsolationMode.SAME_USER, POLL_INTERVAL, usageWindows, phasesResumeAt, budget, Map.of(), Set.of(),
                 Map.of(), Map.of(), repositoryFullName, true, true, warning, factoryState, collectionPaused,
-                List.of("queued", "in-progress", "in-review", "done"), feature);
+                columns, feature);
     }
 }

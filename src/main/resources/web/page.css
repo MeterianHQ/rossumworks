@@ -223,7 +223,8 @@ button {
 .side-link:focus-visible,
 .state:focus-visible,
 .usage-summary:focus-visible,
-.switch:focus-visible {
+.switch:focus-visible,
+.panel select:focus-visible {
     outline: 2px solid var(--blue);
     outline-offset: 2px;
 }
@@ -413,6 +414,16 @@ button {
     margin-top: 0.8rem;
     padding-top: 0.8rem;
     border-top: 1px solid var(--border);
+}
+
+.panel select {
+    margin-left: auto;
+    padding: 0.3rem 0.5rem;
+    color: var(--text);
+    font: inherit;
+    background: var(--surface-raised);
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
 }
 
 .panel .state-value {
@@ -944,6 +955,12 @@ button {
 }
 
 .done {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+
+.stopped-in {
+    margin: 0.2rem 0;
     color: var(--text-muted);
     font-size: 0.85rem;
 }

@@ -25,6 +25,7 @@ public final class WebServer {
     private final HttpHandler eventsHandler;
     private final HttpHandler actionHandler;
     private final HttpHandler switchHandler;
+    private final HttpHandler boardViewHandler;
     private final HttpHandler liveHandler;
     private final HttpHandler consoleHandler;
     private final HttpHandler reviewResultsHandler;
@@ -40,6 +41,7 @@ public final class WebServer {
         this.eventsHandler = new EventsHandler(login, board);
         this.actionHandler = new ActionHandler(login, actions);
         this.switchHandler = new SwitchHandler(login, actions);
+        this.boardViewHandler = new BoardViewHandler(login);
         this.liveHandler = new LiveHandler(login, board);
         this.consoleHandler = new ConsoleHandler(login, console);
         this.reviewResultsHandler = new ReviewResultsHandler(login, reviewResults, reviewResultsPage);
@@ -60,6 +62,7 @@ public final class WebServer {
         addContext("/issues/", actionHandler);
         addContext("/factory/", switchHandler);
         addContext("/collection/", switchHandler);
+        addContext(BoardViewHandler.ADDRESS, boardViewHandler);
         addContext("/live/", liveHandler);
         addContext("/page.css", new ResourceHandler("page.css", "text/css; charset=utf-8"));
         addContext("/page.js", new ResourceHandler("page.js", "text/javascript; charset=utf-8"));

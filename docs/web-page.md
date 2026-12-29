@@ -99,11 +99,12 @@ label `factory:feature`.
 
 ### The settings page
 
-The settings page has four panels:
+The settings page has five panels:
 
 | Panel | Content |
 |---|---|
 | Factory | The state of the factory with **Stop** or **Start**, and the switch "Collect new issues". |
+| Board view | The view of the board in this browser: Stages or Classic. See [The board views](#the-board-views). |
 | Worker | The time when the worker started, the time of its last poll, and the isolation mode. See [Configuration](configuration.md). |
 | Capacity | The number of slots in use and of all the slots, the totals of the [stopped cards](#the-stopped-cards), each usage window, and with an API key the cost of today. |
 | About | The version of RossumWorks, a link to its source on GitHub, and one line about the name. |
@@ -115,13 +116,42 @@ The totals of the stopped cards are, for example, "2 wait for you, 1 live, 1 blo
 The board has the column Queued, and then one column for each stage of the workflow, in the order of their first use in
 `.factory/factory.yaml`. For the default workflow, the columns are Queued, In progress, In review, and Done.
 
-A state with a condition, for example `blocked`, has no column. See [The stopped cards](#the-stopped-cards).
+In the view Stages, a state with a condition, for example `blocked`, has no column. See
+[The stopped cards](#the-stopped-cards) and [The board views](#the-board-views).
 
 The board shows the columns of the newest version of `.factory` that loads. A card whose column is not in that
 version goes to an extra column at the end. The column of the
 state with the action `finish` keeps the 20 newest cards. In the default workflow, it is Done.
 
 On a narrow screen, the columns go one under the other.
+
+### The board views
+
+Each person selects the view of the board on the settings page. A view puts the same cards in other columns. The
+work of the factory, the labels, and the status comments do not change.
+
+| View | Columns | Stopped cards |
+|---|---|---|
+| Stages (the default) | Queued and the stages. | In the column of their stage, with a badge. |
+| Classic | Queued, the stages, Waits for you, Blocked, and the last stage. | `waiting` and `live` go to Waits for you. `blocked` goes to Blocked. |
+
+In Classic, the columns Waits for you and Blocked come before the last stage of the workflow. For the default
+workflow, the columns are Queued, In progress, In review, Waits for you, Blocked, and Done. A stopped card keeps its
+badge, and it shows the stage where its work stopped, for example "Stopped in: In review".
+
+To select a view:
+
+1. Open the settings page.
+2. In the panel Board view, select the view.
+3. Click **Apply**.
+
+The browser keeps the view in the cookie `board-view` for one year. Each browser has its own view, so two people can
+see two views of the same board at the same time. An open board without `?view=` in its address changes to the new
+view at its next update.
+
+To open a view with a link, add `?view=classic` or `?view=stages` to the address of the board, for example
+`http://127.0.0.1:8090/?view=classic`. The link does not change the view of the cookie. An unknown value opens Stages.
+After a click on a card button, the board keeps the view of its address.
 
 ### The cards
 
@@ -139,8 +169,9 @@ A card shows:
 
 ### The stopped cards
 
-When the work on an issue stops, the card stays in the column where the work stopped. It goes to the top of the
-column. The card shows the state where the work stopped, a badge, and the reason. The border of the card has the
+In the view Stages, when the work on an issue stops, the card stays in the column where the work stopped. It goes
+to the top of the column. In the view Classic, the card goes to Waits for you or Blocked. See
+[The board views](#the-board-views). The card shows the state where the work stopped, a badge, and the reason. The border of the card has the
 color of the badge.
 
 | Badge | Color | Condition of the state |
@@ -154,8 +185,9 @@ The [definition](factory-definition.md#9-the-stages-the-conditions-and-the-label
 The GitHub label and the status comment do not follow this rule. For example, a card with the badge "Blocked" can be
 in the column In review. The issue then has the label `factory:is:blocked`.
 
-When the definition of the issue does not load, the board does not know the column where the work stopped. The card
-then goes to an extra column at the end, for example Blocked. It keeps its badge, and the totals of the settings
+When the definition of the issue does not load, the board does not know the column where the work stopped. In the
+view Stages, the card then goes to an extra column at the end, for example Blocked. In the view Classic, it goes to
+the column of its condition. It keeps its badge, and the totals of the settings
 page count it.
 
 ### The updates of the board

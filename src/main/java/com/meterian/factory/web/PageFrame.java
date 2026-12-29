@@ -9,6 +9,11 @@ final class PageFrame {
     private final SideBar sideBar = new SideBar();
 
     String render(PageModel model, PageName page, String content) {
+        return render(model, page, page.contentAddress(), content);
+    }
+
+    /** The board gives a content address with the parameter view, so that the live updates keep the view. */
+    String render(PageModel model, PageName page, String contentAddress, String content) {
         return "<!DOCTYPE html>"
                 + "<html lang=\"en\"><head><meta charset=\"utf-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
@@ -17,7 +22,7 @@ final class PageFrame {
                 + "<link rel=\"stylesheet\" href=\"/page.css\">"
                 + "<script src=\"/page.js\" defer></script>"
                 + "</head><body><div class=\"frame\">" + sideBar.render(page)
-                + "<div id=\"board\" data-source=\"" + Html.escape(page.contentAddress()) + "\">" + content + "</div>"
+                + "<div id=\"board\" data-source=\"" + Html.escape(contentAddress) + "\">" + content + "</div>"
                 + "</div></body></html>";
     }
 
