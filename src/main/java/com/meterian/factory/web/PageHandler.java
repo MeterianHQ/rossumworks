@@ -1,5 +1,6 @@
 package com.meterian.factory.web;
 
+import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
@@ -60,10 +61,19 @@ final class PageHandler implements HttpHandler {
         }
     }
 
-    /** An old page.js fetches a page address. The 401 makes it reload the tab with the new frame. */
+    /**
+     * An old page.js fetches a page address. The 401 makes it reload the tab with the new frame. A browser sends
+     * Sec-Fetch-Mode only to a secure address, so over plain HTTP on the LAN the Accept header tells a fetch from a
+     * navigation: only a navigation asks for text/html.
+     */
     private static boolean isFetchedByScript(HttpExchange exchange) {
-        String fetchMode = exchange.getRequestHeaders().getFirst("Sec-Fetch-Mode");
-        return fetchMode != null && !"navigate".equals(fetchMode);
+        Headers requestHeaders = exchange.getRequestHeaders();
+        String fetchMode = requestHeaders.getFirst("Sec-Fetch-Mode");
+        if (fetchMode != null) {
+            return !"navigate".equals(fetchMode);
+        }
+        String accept = requestHeaders.getFirst("Accept");
+        return accept != null && !accept.contains("text/html");
     }
 
     /** An old page.js fetches /board without the marker. The 401 makes it reload the tab with the new frame. */

@@ -46,8 +46,7 @@
         }
     }
 
-    // A column, a card, and a form of the Settings page have the attribute data-key.
-    // A node without a key matches by its tag.
+    // A column, a card, and a Settings form have data-key. Other nodes match by tag.
     function readKey(node) {
         return node.nodeType === Node.ELEMENT_NODE ? node.getAttribute("data-key") : null;
     }

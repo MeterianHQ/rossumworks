@@ -72,7 +72,7 @@ function openPage(boardHtml, contentAddress) {
     board.innerHTML = boardHtml;
     document.body.appendChild(board);
     const page = { document, board, serverHtml: boardHtml, consoleHtml: renderConsoleLines([]), eventSources: [],
-        requests: [], frameMarkers: [], confirmQuestions: [] };
+        requests: [], frameMarkers: [], confirmQuestions: [], answerStatus: 200, reloads: 0 };
     class FakeEventSource {
         constructor() {
             this.listeners = {};
@@ -89,8 +89,8 @@ function openPage(boardHtml, contentAddress) {
         page.requests.push(address);
         page.frameMarkers.push(options.headers["X-Page-Frame"]);
         return Promise.resolve({
-            status: 200,
-            ok: true,
+            status: page.answerStatus,
+            ok: page.answerStatus === 200,
             text: () => Promise.resolve(address === "/console/lines" ? page.consoleHtml : page.serverHtml),
         });
     };
@@ -101,7 +101,11 @@ function openPage(boardHtml, contentAddress) {
             page.confirmQuestions.push(question);
             return true;
         },
-        location: { reload() {} },
+        location: {
+            reload() {
+                page.reloads += 1;
+            },
+        },
     };
     const context = vm.createContext({ document, window, fetch, EventSource: FakeEventSource,
         Node: { ELEMENT_NODE, TEXT_NODE } });
@@ -458,6 +462,18 @@ test("each fetch of the page sends the frame marker", async () => {
 
     assert.deepStrictEqual(page.requests, ["/console/content", "/console/lines"]);
     assert.deepStrictEqual(page.frameMarkers, ["2", "2"]);
+});
+
+test("a 401 of the content reloads the tab and does not change the page", async () => {
+    const page = openPage(renderBoard("10:00", [renderColumn("queued", renderCards([1]))]));
+    await waitForAnswers();
+    const card = findCard(page, 1);
+    page.answerStatus = 401;
+
+    await sendBoardEvent(page, renderBoard("10:05", [renderColumn("queued", renderCards([2]))]));
+
+    assert.strictEqual(page.reloads, 1);
+    assertSameNode(findCard(page, 1), card, "The card");
 });
 
 test("the Console page starts at the end of the lines", () => {

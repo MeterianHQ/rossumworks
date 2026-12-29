@@ -87,8 +87,7 @@ The header is one line at the top of each page. It shows:
   value. A phone shows no tooltip.
 - With an API key, the cost of today against the daily budget. See [Providers](providers.md).
 
-On a narrow screen, the header does not show the feature and the names of the usage windows. The title of the
-browser tab shows the feature issue, and the settings page shows each usage window with its name.
+On a narrow screen, the header does not show the feature. The title of the browser tab shows the feature issue.
 
 The header shows no usage when the worker has no usage window and no budget. A click on the state or on the usage
 opens the settings page.

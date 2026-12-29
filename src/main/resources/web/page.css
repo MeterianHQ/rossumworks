@@ -273,6 +273,12 @@ button {
     --factory-state-color: var(--blue);
 }
 
+/* The grey of the dot is too dark for text on the header, so the text of Stopped uses the muted color. */
+.state-stopped .state-value,
+.state-value.state-stopped {
+    color: var(--text-muted);
+}
+
 /* The dot and the text tell the state, so the color is not the only sign. */
 .state {
     display: flex;
@@ -1206,9 +1212,8 @@ button {
         flex-wrap: wrap;
     }
 
-    /* The tab title shows the feature issue, and the Settings page names the usage windows. */
-    .feature,
-    .usage-name {
+    /* The tab title shows the feature issue. */
+    .feature {
         display: none;
     }
 

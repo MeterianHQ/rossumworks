@@ -58,7 +58,7 @@ class PageHeaderTest {
                 .build());
 
         assertThat(html).contains("<a class=\"usage-summary\" href=\"/settings\" "
-                + "aria-label=\"Usage: 5h 95%, Week 37%. Open the settings\" title=\"Open the settings\">")
+                + "aria-label=\"5h 95%, Week 37%. Open the settings\" title=\"Open the settings\">")
                 .containsSubsequence(
                         "<span class=\"usage-item\" title=\"Read at 2026-11-02 10:00\"><span class=\"usage-name\">"
                                 + "5h</span><meter aria-hidden=\"true\" min=\"0\" max=\"100\" low=\"70\" high=\"90\" optimum=\"0\" "
@@ -73,7 +73,7 @@ class PageHeaderTest {
 
         assertThat(html).contains("<span class=\"usage-item\"><span class=\"usage-name\">Today</span>"
                 + "$4.12 of $20.00</span>");
-        assertThat(html).contains("aria-label=\"Usage: Today $4.12 of $20.00. Open the settings\"");
+        assertThat(html).contains("aria-label=\"Today $4.12 of $20.00. Open the settings\"");
     }
 
     @Test

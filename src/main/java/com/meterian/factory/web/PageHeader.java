@@ -80,7 +80,7 @@ final class PageHeader {
     private String describeUsage(PageModel model) {
         List<String> parts = new ArrayList<>(model.usageWindows().stream().map(usageMeter::describe).toList());
         model.budget().ifPresent(budget -> parts.add("Today " + CostText.describe(budget)));
-        return "Usage: " + String.join(", ", parts);
+        return String.join(", ", parts);
     }
 
     private static String writeSettingsLink(String name) {

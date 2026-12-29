@@ -226,6 +226,15 @@ class WebServerTest {
         return send(request.build());
     }
 
+    /** A browser on a plain HTTP address of the LAN sends no Sec-Fetch-Mode. */
+    private HttpResponse<String> getWithAccept(String path, Optional<String> cookie, String accept,
+            Optional<String> frame) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(address(path)).GET().header("Accept", accept);
+        frame.ifPresent(value -> request.header("X-Page-Frame", value));
+        cookie.ifPresent(value -> request.header("Cookie", value));
+        return send(request.build());
+    }
+
     private HttpResponse<String> post(String path, Optional<String> cookie, String origin) {
         HttpRequest.Builder request = HttpRequest.newBuilder(address(path))
                 .POST(HttpRequest.BodyPublishers.noBody())
@@ -1062,6 +1071,33 @@ class WebServerTest {
         assertThat(getWithFetchModeAndFrame("/board", cookie, "cors", "1").statusCode()).isEqualTo(401);
         assertThat(getWithFetchModeAndFrame("/board", cookie, "cors", "2").statusCode()).isEqualTo(200);
         assertThat(get("/board", cookie).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void eachContentGives401ToAScriptWithoutTheFrameMarker() {
+        Optional<String> cookie = logIn();
+
+        for (String address : List.of("/board", "/console/content", "/settings/content")) {
+            assertThat(getWithFetchMode(address, cookie, "cors").statusCode()).as(address).isEqualTo(401);
+            assertThat(getWithFetchModeAndFrame(address, cookie, "cors", "2").statusCode()).as(address)
+                    .isEqualTo(200);
+        }
+    }
+
+    @Test
+    void withoutTheFetchModeAScriptOnTheLanGets401OfAPageAndOfAContentWithoutTheFrameMarker() {
+        Optional<String> cookie = logIn();
+        String scriptAccept = "*/*";
+        String navigationAccept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+
+        assertThat(getWithAccept("/console", cookie, scriptAccept, Optional.empty()).statusCode()).isEqualTo(401);
+        assertThat(getWithAccept("/console", cookie, navigationAccept, Optional.empty()).statusCode()).isEqualTo(200);
+        for (String address : List.of("/board", "/console/content", "/settings/content")) {
+            assertThat(getWithAccept(address, cookie, scriptAccept, Optional.empty()).statusCode()).as(address)
+                    .isEqualTo(401);
+            assertThat(getWithAccept(address, cookie, scriptAccept, Optional.of("2")).statusCode()).as(address)
+                    .isEqualTo(200);
+        }
     }
 
     @Test
