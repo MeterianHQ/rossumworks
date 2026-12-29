@@ -16,11 +16,11 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.function.IntPredicate;
 
-/**
- * Runs the sessions, the builds, and the live conversation of each issue in the container of the issue. The
- * configuration does not accept this isolation mode yet.
- */
+/** Runs the sessions, the builds, and the live conversation of each issue in the container of the issue. */
 public final class ContainerEnvironment implements IssueEnvironment {
+
+    /** The settings file of {@link #writeApiKeyFiles}, with its path in each container. */
+    public static final Path API_KEY_SETTINGS_FILE = ClaudeVolume.API_KEY_SETTINGS_FILE;
 
     private static final System.Logger LOGGER = System.getLogger(ContainerEnvironment.class.getName());
 
@@ -32,6 +32,7 @@ public final class ContainerEnvironment implements IssueEnvironment {
     private final ContainerLiveConversations liveConversations;
     private final LiveFolder liveFolder;
     private final ContainerSettings settings;
+    private final ContainerStart start;
     private final Git worktreeGit = ProcessGit.createWithoutSymbolicLinks();
 
     /**
@@ -40,11 +41,27 @@ public final class ContainerEnvironment implements IssueEnvironment {
      */
     public ContainerEnvironment(DockerCommand docker, RepositoryName repository, Path workFolder, Path clone,
             ContainerSettings settings, IntPredicate hasOpenLiveConversation) {
+        this(docker, repository, workFolder, clone, settings, hasOpenLiveConversation, HostInterfaces.ofThisMachine(),
+                System.getProperty("os.name"));
+    }
+
+    /**
+     * Uses other network interfaces or another system, for the tests of the checks at start.
+     *
+     * @param systemName the name of the system, as the property os.name gives it
+     */
+    ContainerEnvironment(DockerCommand docker, RepositoryName repository, Path workFolder, Path clone,
+            ContainerSettings settings, IntPredicate hasOpenLiveConversation, HostInterfaces hostInterfaces,
+            String systemName) {
+        Path absoluteWorkFolder = workFolder.toAbsolutePath().normalize();
+        ContainerNames names = new ContainerNames(repository);
         this.settings = settings;
         this.containers = new IssueContainers(docker, repository, workFolder, settings);
         this.transfers = new IssueTransfers(containers, workFolder, clone, hasOpenLiveConversation);
         this.processes = new ContainerProcesses(docker);
-        this.claudeVolume = new ClaudeVolume(docker, new ContainerNames(repository), settings.image());
+        this.claudeVolume = new ClaudeVolume(docker, names, settings.image());
+        this.start = new ContainerStart(docker, containers, names, absoluteWorkFolder, settings, hostInterfaces,
+                systemName);
         this.sessionFiles = new ContainerSessionFiles(containers, claudeVolume);
         this.liveConversations = new ContainerLiveConversations(docker, containers);
         this.liveFolder = new ContainerLiveFolder(docker, containers, transfers, workFolder);
@@ -152,6 +169,18 @@ public final class ContainerEnvironment implements IssueEnvironment {
     /** Starts the proxy with the current allowed hosts, for the start of the worker. */
     public void startProxy() {
         containers.startProxy();
+    }
+
+    /**
+     * Makes the checks at the start of the worker: the system, Docker, the gateway mode isolated, the image, and the
+     * read-only mounts. Then it starts the proxy, and removes the containers without a worktree.
+     *
+     * @param claudeCommand claude.command of worker.yaml: the sessions in the containers run this command
+     * @return the container of the usage session, with the login command of claude
+     * @throws DockerException with a message for the owner
+     */
+    public UsageSessionContainer start(String claudeCommand) {
+        return start.run(claudeCommand);
     }
 
     /**

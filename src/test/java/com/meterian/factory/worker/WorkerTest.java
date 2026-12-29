@@ -82,6 +82,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -545,6 +546,28 @@ class WorkerTest {
         IssueRecord record = readRecord(ISSUE).orElseThrow();
         assertThat(record.state()).isEqualTo("blocked");
         assertThat(record.reviews()).isEqualTo(Map.of("correctness", Verdict.APPROVE));
+    }
+
+    /** No session runs between two reviews, so only the refusal of the next phase stops the round. */
+    @Test
+    void aBlockBetweenTwoReviewsStopsTheNextReview() throws InterruptedException {
+        AtomicReference<Worker> workerReference = new AtomicReference<>();
+        FakeAgentRunner agent = new FakeAgentRunner().thenChangeFile().thenApproveReviewAnd(request -> {
+            gitHub.addLabel(ISSUE, BLOCK_LABEL);
+            workerReference.get().pollOnce();
+        });
+        Worker worker = createWorker(agent, 2);
+        workerReference.set(worker);
+
+        worker.pollOnce();
+        waitForTheLoops();
+
+        IssueRecord record = readRecord(ISSUE).orElseThrow();
+        assertThat(record.state()).isEqualTo("blocked");
+        assertThat(record.notes()).noneMatch(note -> note.startsWith("An action failed"));
+        assertThat(agent.refusedRequests()).singleElement()
+                .satisfies(refused -> assertThat(refused.action()).isEqualTo(ActionType.REVIEWS));
+        assertThat(agent.refusesPhasesOf(ISSUE)).isFalse();
     }
 
     @Test

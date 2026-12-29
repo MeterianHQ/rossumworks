@@ -40,16 +40,49 @@ public final class UsageProbe {
     private static final List<String> ARGUMENTS = List.of("-p", "--output-format", "stream-json", "--verbose",
             "--no-session-persistence", "--tools", "", "--strict-mcp-config");
 
-    private final String claudeCommand;
-    private final Map<String, String> parentEnvironment;
+    /** The place where the usage session runs: this machine, or a container. */
+    public interface SessionProcess {
+
+        /** Builds the process of claude with these arguments. The probe sets the folder and the outputs. */
+        ProcessBuilder create(List<String> claudeArguments);
+
+        /** Ends the process and each process that it started. */
+        void end(Process process);
+    }
+
+    private final SessionProcess sessionProcess;
     private final Clock clock;
     private final Duration timeout;
 
+    /** The usage session runs on this machine. */
     public UsageProbe(String claudeCommand, Map<String, String> parentEnvironment, Clock clock, Duration timeout) {
-        this.claudeCommand = claudeCommand;
-        this.parentEnvironment = parentEnvironment;
+        this(new HostSessionProcess(claudeCommand, parentEnvironment), clock, timeout);
+    }
+
+    public UsageProbe(SessionProcess sessionProcess, Clock clock, Duration timeout) {
+        this.sessionProcess = sessionProcess;
         this.clock = clock;
         this.timeout = timeout;
+    }
+
+    /** The session gets only the variables of claude, and no key of an Anthropic API. */
+    private record HostSessionProcess(String claudeCommand, Map<String, String> parentEnvironment)
+            implements SessionProcess {
+
+        @Override
+        public ProcessBuilder create(List<String> claudeArguments) {
+            ProcessBuilder builder = new ProcessBuilder(
+                    Stream.concat(Stream.of(claudeCommand), claudeArguments.stream()).toList());
+            builder.environment().clear();
+            builder.environment().putAll(ClaudeCommand.environment(parentEnvironment));
+            return builder;
+        }
+
+        @Override
+        public void end(Process process) {
+            process.descendants().forEach(ProcessHandle::destroyForcibly);
+            process.destroyForcibly();
+        }
     }
 
     /** Records the usage windows in the tracker, in a background thread, so that the start of the worker does not wait. */
@@ -89,15 +122,13 @@ public final class UsageProbe {
         } catch (ExecutionException exception) {
             return refuse("The usage probe output cannot be read: " + exception.getCause().getMessage());
         } finally {
-            stop(process);
+            sessionProcess.end(process);
         }
     }
 
     private Process startProcess(Path workingDirectory) throws IOException {
-        ProcessBuilder builder = new ProcessBuilder(Stream.concat(Stream.of(claudeCommand), ARGUMENTS.stream()).toList());
+        ProcessBuilder builder = sessionProcess.create(ARGUMENTS);
         builder.directory(workingDirectory.toFile());
-        builder.environment().clear();
-        builder.environment().putAll(ClaudeCommand.environment(parentEnvironment));
         builder.redirectError(ProcessBuilder.Redirect.DISCARD);
         return builder.start();
     }
@@ -145,11 +176,6 @@ public final class UsageProbe {
     private static List<UsageWindow> refuse(String message) {
         LOGGER.log(System.Logger.Level.WARNING, message + " The page shows the usage after the first agent session.");
         return List.of();
-    }
-
-    private static void stop(Process process) {
-        process.descendants().forEach(ProcessHandle::destroyForcibly);
-        process.destroyForcibly();
     }
 
     private static void deleteQuietly(Path directory) {

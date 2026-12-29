@@ -176,7 +176,7 @@ gets a new design file. Read the design of a feature before you change it.
 |---|---|---|
 | [Security](.github/workflows/security.yml) | After each push to `main`, and each Monday | Scans the dependencies with Meterian. The run fails when a score is below its threshold. |
 | [Autofix](.github/workflows/autofix.yml) | Each day | Opens a pull request with the Meterian dependency fixes. |
-| [Dependabot](.github/dependabot.yml) | Each week | Updates the GitHub actions and the Maven build plugins. Meterian owns the other dependencies. |
+| [Dependabot](.github/dependabot.yml) | Each week | Updates the GitHub actions, the Maven build plugins, and the base image of the proxy in `src/main/resources/proxy/Dockerfile`. Meterian owns the other dependencies. |
 
 The two Meterian workflows need the Actions secret `METERIAN_API_TOKEN`. Autofix also needs the repository
 setting "Allow GitHub Actions to create and approve pull requests".

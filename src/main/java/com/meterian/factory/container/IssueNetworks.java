@@ -9,6 +9,8 @@ import java.util.List;
  */
 final class IssueNetworks {
 
+    private static final System.Logger LOGGER = System.getLogger(IssueNetworks.class.getName());
+
     private final DockerCommand docker;
     private final Path workFolder;
     private final ContainerFinder finder;
@@ -22,12 +24,35 @@ final class IssueNetworks {
         this.proxy = new ProxyContainer(docker, names, workFolder, allowedHosts);
     }
 
-    /** Starts a new proxy, and connects it to the network of each issue: a live conversation can still use it. */
+    /**
+     * Starts a new proxy, and connects it to the network of each issue: a live conversation can still use it. A
+     * network that the proxy cannot join does not stop the other issues. The next prepare of its issue tries again,
+     * and reports the failure only for this issue.
+     */
     synchronized void startProxy() {
         isProxyOfThisWorker = false;
         proxy.replace();
-        finder.findNetworks(workFolder).forEach(proxy::connectTo);
+        finder.findNetworks(workFolder).forEach(this::tryToConnectProxy);
         isProxyOfThisWorker = true;
+    }
+
+    private void tryToConnectProxy(String networkName) {
+        try {
+            proxy.connectTo(networkName);
+        } catch (DockerException exception) {
+            LOGGER.log(System.Logger.Level.WARNING, "The proxy cannot join the network {0}. The next action of its"
+                    + " issue tries again: {1}", networkName, exception.getMessage());
+        }
+    }
+
+    /** Connects the proxy to a network that is not of an issue, for example the network of the checks at start. */
+    synchronized void connectProxyToOtherNetwork(String networkName) {
+        proxy.connectTo(networkName);
+    }
+
+    /** This does nothing when the proxy is not in the network, or does not exist. */
+    synchronized void disconnectProxyFrom(String networkName) {
+        proxy.disconnectFrom(networkName);
     }
 
     /** An earlier worker can leave a proxy with other allowed hosts, so the first call starts a new proxy. */

@@ -1,5 +1,8 @@
 package com.meterian.factory.configuration;
 
+import com.meterian.factory.container.AllowedHost;
+import com.meterian.factory.container.ContainerSettings;
+import com.meterian.factory.container.ReadOnlyMount;
 import com.meterian.factory.state.FeatureTarget;
 import java.util.ArrayList;
 import java.util.List;
@@ -7,6 +10,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 /** The lines that tell the owner the configuration of the worker, and the source of each value. No secret. */
 public final class ConfigurationReport {
@@ -49,7 +53,8 @@ public final class ConfigurationReport {
         addLine("only-assigned-issues", String.valueOf(configuration.onlyAssignedIssues()));
         addLine("claude.provider", configuration.claude().provider().configurationValue());
         addLimits(configuration.limits());
-        addLine("isolation.mode", configuration.isolationMode().name().toLowerCase(Locale.ROOT).replace('_', '-'));
+        addLine("isolation.mode", configuration.isolationMode().configurationValue());
+        configuration.containerSettings().ifPresent(this::addContainerSettings);
         addLine("claude.command", configuration.claude().command());
         addLine("build.environment", describeEnvironmentNames());
         addLine("web", describeWeb(configuration.web()));
@@ -72,6 +77,23 @@ public final class ConfigurationReport {
         addLine("limits.parallel-issues", String.valueOf(limits.parallelIssues()));
         addLine("limits.poll-interval", limits.pollInterval().toSeconds() + "s");
         addLine("limits.usage-threshold", String.valueOf(limits.usageThreshold()));
+    }
+
+    private void addContainerSettings(ContainerSettings settings) {
+        addLine("isolation.image", settings.image());
+        addLine("isolation.memory", settings.memory());
+        addLine("isolation.allowed-hosts", describeAllowedHosts(settings.allowedHosts()));
+        addLine("isolation.read-only-mounts", describeMounts(settings.readOnlyMounts()));
+    }
+
+    private static String describeAllowedHosts(List<AllowedHost> hosts) {
+        return hosts.isEmpty() ? "none" : hosts.stream().map(AllowedHost::name).collect(Collectors.joining(", "));
+    }
+
+    private static String describeMounts(List<ReadOnlyMount> mounts) {
+        return mounts.isEmpty() ? "none" : mounts.stream()
+                .map(mount -> mount.hostFolder() + " at " + mount.containerFolder())
+                .collect(Collectors.joining(", "));
     }
 
     private void addLine(String key, String value) {

@@ -14,8 +14,11 @@ import com.meterian.factory.configuration.ConfigurationException;
 import com.meterian.factory.configuration.ConfigurationLoader;
 import com.meterian.factory.configuration.ConfigurationReport;
 import com.meterian.factory.configuration.FactoryConfiguration;
+import com.meterian.factory.configuration.IsolationMode;
 import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.configuration.WebSettings;
+import com.meterian.factory.container.ContainerEnvironment;
+import com.meterian.factory.container.DockerCommand;
 import com.meterian.factory.definition.BuiltInDefinition;
 import com.meterian.factory.definition.DefinitionChoice;
 import com.meterian.factory.definition.DefinitionCopies;
@@ -110,6 +113,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.IntPredicate;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
@@ -347,6 +352,7 @@ public final class Main {
             FactoryConfiguration configuration = options.feature()
                     .map(loaded.configuration()::forFeature)
                     .orElse(loaded.configuration());
+            ConfigurationLoader.verifyReadOnlyMounts(configuration);
             ConfigurationReport.describe(configuration, loaded.keysFromFile()).forEach(errors::println);
             Optional<Path> definitionFolder = options.verifyDefinitionFolder();
             RetrySettings retries = readRetrySettings();
@@ -465,7 +471,10 @@ public final class Main {
     }
 
     private static void verifyCommands(FactoryConfiguration configuration, String path) throws StartupException {
-        StartChecks.verifyCommandsOnPath(StartChecks.listRequiredCommands(configuration.claude().command()), path);
+        List<String> commands = configuration.isolationMode() == IsolationMode.CONTAINER
+                ? StartChecks.listRequiredCommandsForContainers()
+                : StartChecks.listRequiredCommands(configuration.claude().command());
+        StartChecks.verifyCommandsOnPath(commands, path);
     }
 
     private static GitHubClient connectToGitHub(RepositoryName repository, String token) {
@@ -483,13 +492,21 @@ public final class Main {
                                  String token, PrintStream errors,
                                  DefinitionChoice definition)
             throws InterruptedException, StartupException {
-        Path claudeHome = findClaudeHome(System.getenv(), Path.of(System.getProperty("user.home")));
-        IssueEnvironment environment =
-                new SameUserEnvironment(claudeHome, configuration.liveDirectory(), System.getenv());
+        IsolationStart.verifyWorktreesOfTheMode(configuration);
+        IsolationStart.prepareWorktreeAttributes(configuration);
+        AtomicReference<LiveSessions> liveSessionsOfTheWorker = new AtomicReference<>();
+        Optional<ContainerEnvironment> containers = createContainerEnvironment(configuration,
+                issueNumber -> liveSessionsOfTheWorker.get().isOpen(issueNumber));
+        IssueEnvironment environment = containers.<IssueEnvironment>map(container -> container)
+                .orElseGet(() -> createSameUserEnvironment(configuration));
         LiveFiles liveFiles = installLiveFiles(environment.liveFolder());
         GitHubClient gitHub = connectToGitHub(configuration.repository(), token);
         String workerLogin = gitHub.authenticatedLogin();
         SharedState shared = SharedState.create(configuration, provider);
+        if (containers.isPresent()) {
+            IsolationStart.startContainers(containers.get(), configuration, provider, System.getenv(),
+                    shared.usage());
+        }
         ClaudeAgentRunner agentRunner = new ClaudeAgentRunner(configuration.claude(), Clock.systemUTC(), provider,
                 environment);
         findIgnoredBuildVariables(configuration, environment).ifPresent(errors::println);
@@ -500,6 +517,7 @@ public final class Main {
         DefinitionReport.describe(definition, definitions).forEach(errors::println);
         BuildRunner buildRunner = new BuildRunner(environment);
         LiveSessions liveSessions = createLiveSessions(configuration, provider, liveFiles, environment);
+        liveSessionsOfTheWorker.set(liveSessions);
         IssueWorkflow workflow = createWorkflow(configuration, gitHub, git, agentRunner, buildRunner,
                 workerLogin, liveSessions, shared, definitions, retries, environment);
         ExecutorService executor = Executors.newFixedThreadPool(configuration.limits().parallelIssues());
@@ -519,7 +537,7 @@ public final class Main {
             worker.requestEarlyPoll();
         });
         startContinueWatcher(continueWatcher, errors);
-        if (provider.readsUsageWindows()) {
+        if (provider.readsUsageWindows() && containers.isEmpty()) {
             new UsageProbe(configuration.claude().command(), System.getenv(), Clock.systemUTC(),
                     UsageProbe.DEFAULT_TIMEOUT).startRecording(shared.usage());
         }
@@ -538,6 +556,19 @@ public final class Main {
         errors.println("The factory stopped: a claude session did not use the credential of the provider "
                 + provider.name().configurationValue() + ".");
         return EXIT_CREDENTIAL_MISMATCH;
+    }
+
+    private static IssueEnvironment createSameUserEnvironment(FactoryConfiguration configuration) {
+        Path claudeHome = findClaudeHome(System.getenv(), Path.of(System.getProperty("user.home")));
+        return new SameUserEnvironment(claudeHome, configuration.liveDirectory(), System.getenv());
+    }
+
+    /** Only the isolation mode container has containers. */
+    private static Optional<ContainerEnvironment> createContainerEnvironment(FactoryConfiguration configuration,
+            IntPredicate hasOpenLiveConversation) {
+        return configuration.containerSettings().map(settings -> new ContainerEnvironment(new DockerCommand(),
+                configuration.repository(), configuration.workDirectory(), configuration.cloneDirectory(), settings,
+                hasOpenLiveConversation));
     }
 
     /** The command create writes JAVA_HOME to worker.yaml, so the owner must know that it has no effect. */

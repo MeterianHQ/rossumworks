@@ -19,10 +19,8 @@ final class ClaudeVolume {
 
     private static final Path EMPTY_FILE = Path.of("/dev/null");
     private static final Path CREDENTIALS_FOLDER = Path.of(FOLDER, ApiKeyFiles.FOLDER_NAME);
-    private static final String PRESENT = "present";
-    private static final String CHECK = """
-            if [ -f "$1" ] && [ ! -L "$1" ]; then echo present; fi
-            """;
+    /** The settings file that names the helper of the API key, with its path in each container. */
+    static final Path API_KEY_SETTINGS_FILE = CREDENTIALS_FOLDER.resolve(ApiKeyFiles.SETTINGS_FILE_NAME);
     /** The move replaces the old file in one step. A link or a file of the agent in place of the folder goes away. */
     private static final String WRITE = """
             set -eu
@@ -56,7 +54,7 @@ final class ClaudeVolume {
 
     /** True only for a regular file. A symbolic link counts as a missing file. */
     boolean hasFile(Path file) {
-        return docker.run(createCommand(CHECK, file.toString())).strip().equals(PRESENT);
+        return RegularFileCheck.isPresent(docker.run(createCommand(RegularFileCheck.SCRIPT, file.toString())));
     }
 
     /**
@@ -67,10 +65,9 @@ final class ClaudeVolume {
     Path writeApiKeyFiles(String apiKey) {
         try {
             Path helper = CREDENTIALS_FOLDER.resolve(ApiKeyFiles.HELPER_FILE_NAME);
-            Path settings = CREDENTIALS_FOLDER.resolve(ApiKeyFiles.SETTINGS_FILE_NAME);
             writeFile(helper, ApiKeyFiles.createHelper(apiKey), "700");
-            writeFile(settings, ApiKeyFiles.createSettings(helper, CREDENTIALS_FOLDER), "600");
-            return settings;
+            writeFile(API_KEY_SETTINGS_FILE, ApiKeyFiles.createSettings(helper, CREDENTIALS_FOLDER), "600");
+            return API_KEY_SETTINGS_FILE;
         } catch (IOException exception) {
             throw new UncheckedIOException("Cannot write the API key files to the volume of claude", exception);
         }

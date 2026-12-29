@@ -37,20 +37,47 @@ public final class PhaseStopper {
      * not collect them. The caller calls closeLiveSession after the end of the loop.
      */
     public void stopIssueInWork(int issueNumber) {
-        stopRunningWork(issueNumber);
+        stopRunningWorkOfABlockedIssue(issueNumber);
         tryToClose(issueNumber);
     }
 
-    /** A stop of the worker keeps the live session: tmux keeps it, and the next worker finds it again. */
+    /**
+     * A stop of the worker keeps the live session: tmux keeps it, and the next worker finds it again. A stop that
+     * fails, for example with a Docker that does not answer, does not stop the other steps. The issue gets its
+     * block, and the next action recovers the files.
+     */
     public void stopRunningWork(int issueNumber) {
-        agentRunner.stopPhase(issueNumber);
-        buildRunner.stopBuild(layout.worktree(issueNumber));
+        runAndLogFailure(issueNumber, "agent session", () -> agentRunner.stopPhase(issueNumber));
+        runAndLogFailure(issueNumber, "build", () -> buildRunner.stopBuild(layout.worktree(issueNumber)));
+    }
+
+    /**
+     * Stops an issue whose loop runs, and refuses each later agent phase of the issue until the release of its
+     * block. Between two reviews, no phase runs, so only the refusal stops the next review.
+     */
+    private void stopRunningWorkOfABlockedIssue(int issueNumber) {
+        agentRunner.refusePhasesOf(issueNumber);
+        stopRunningWork(issueNumber);
+    }
+
+    /** The loop of the issue ended, or the block of the issue went away: the next phases of the issue can start. */
+    public void releaseBlock(int issueNumber) {
+        agentRunner.acceptPhasesOf(issueNumber);
     }
 
     /** After this call, no new agent phase and no new build starts. The running builds end. */
     public void refuseNewWork() {
         agentRunner.refuseNewPhases();
         buildRunner.stopAllBuilds();
+    }
+
+    private static void runAndLogFailure(int issueNumber, String work, Runnable stop) {
+        try {
+            stop.run();
+        } catch (RuntimeException exception) {
+            LOGGER.log(System.Logger.Level.WARNING, "The {0} of the issue #{1} did not stop: {2}", work,
+                    issueNumber, exception.getMessage());
+        }
     }
 
     /** Closes the live session, and brings its files to the worktree. A session that did not close keeps its files. */

@@ -60,7 +60,7 @@ class IssueContainersTest {
         createContainers().prepare(7, false);
 
         assertThat(changingCommands())
-                .anyMatch(command -> command.startsWith("image build --quiet --tag " + ProxyImage.name()))
+                .anyMatch(command -> command.startsWith("image build --quiet --no-cache --tag " + ProxyImage.name()))
                 .anyMatch(command -> command.startsWith("container run --detach --pull never --name " + proxy))
                 .last().isEqualTo("network connect --alias factory-proxy " + NAME + " " + proxy);
     }
@@ -104,6 +104,19 @@ class IssueContainersTest {
         assertThatThrownBy(() -> createContainers().startProxy()).isInstanceOf(DockerException.class)
                 .hasMessage("The proxy does not start. Read its log with this command: docker logs " + proxy
                         + ". The command docker container exec failed: ` the container is not running `");
+    }
+
+    /** The issue of the network gets the failure at its next prepare, and only this issue. */
+    @Test
+    void aNetworkThatTheProxyCannotJoinDoesNotStopTheOtherNetworks() throws Exception {
+        docker.answer("network ls", NAME + "\t7\nrossumworks-octocat-hello-issue-8\t8\n");
+        docker.fail("network connect", "the network is gone");
+
+        createContainers().startProxy();
+
+        assertThat(changingCommands()).filteredOn(command -> command.startsWith("network connect")).containsExactly(
+                "network connect --alias factory-proxy " + NAME + " " + proxy,
+                "network connect --alias factory-proxy rossumworks-octocat-hello-issue-8 " + proxy);
     }
 
     /** Docker does not remove a network with a connected container. */
@@ -226,19 +239,21 @@ class IssueContainersTest {
     void theVersionOfTheDefinitionBelongsToTheseOptions() throws Exception {
         createContainers().prepare(7, false);
 
-        assertThat(ContainerCreator.DEFINITION_VERSION).isEqualTo("2");
+        assertThat(ContainerCreator.DEFINITION_VERSION).isEqualTo("3");
         String labels = " --label rossumworks.work-folder=" + workFolder + " --label rossumworks.issue=7";
+        String volume = new ContainerNames(new RepositoryName("octocat", "hello")).nameClaudeVolume();
         assertThat(changingCommands()).contains(
                 "network create --internal --ipv6=false --opt com.docker.network.bridge.gateway_mode_ipv4=isolated"
                         + labels + " " + NAME,
                 "container run --detach --pull never --name " + NAME + " --network " + NAME
-                        + " --init --cap-drop ALL --security-opt no-new-privileges --memory 6g --pids-limit 2048"
+                        + " --init --cap-drop ALL --security-opt no-new-privileges --memory 6g --memory-swap 6g"
+                        + " --pids-limit 2048 --log-driver local --log-opt max-size=10m"
                         + labels + " --label rossumworks.settings-hash=" + SETTINGS.computeHash(IMAGE_ID)
                         + " --env HTTP_PROXY=http://factory-proxy:8888 --env http_proxy=http://factory-proxy:8888"
                         + " --env HTTPS_PROXY=http://factory-proxy:8888 --env https_proxy=http://factory-proxy:8888"
                         + " --env FTP_PROXY= --env ftp_proxy= --env ALL_PROXY= --env all_proxy="
                         + " --env NO_PROXY=localhost,127.0.0.1,::1 --env no_proxy=localhost,127.0.0.1,::1"
-                        + " --mount type=volume,source=rossumworks-octocat-hello-claude,target=/claude"
+                        + " --mount type=volume,source=" + volume + ",target=/claude"
                         + " --entrypoint sleep " + IMAGE_ID + " infinity");
     }
 

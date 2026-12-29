@@ -58,7 +58,7 @@ class IssueContainersDockerTest {
         Files.deleteIfExists(workFolder.resolve("issue-8"));
         containers.removeWithoutWorktree();
         docker.run("container", "rm", "--force", proxy);
-        docker.run("volume", "rm", "--force", namePrefix + "-claude");
+        docker.run("volume", "rm", "--force", new ContainerNames(repository).nameClaudeVolume());
     }
 
     @Test
@@ -204,7 +204,7 @@ class IssueContainersDockerTest {
 
         assertThat(listNames("container")).isEqualTo(proxy);
         assertThat(listNames("network")).isEmpty();
-        assertThat(listNames("volume")).isEqualTo(namePrefix + "-claude");
+        assertThat(listNames("volume")).isEqualTo(new ContainerNames(repository).nameClaudeVolume());
     }
 
     @Test

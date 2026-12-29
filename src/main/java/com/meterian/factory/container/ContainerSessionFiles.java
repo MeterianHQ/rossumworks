@@ -13,10 +13,6 @@ import java.util.UUID;
 /** Reads the session files in the volume of claude. The path of the clone gives the name of their folder. */
 final class ContainerSessionFiles implements SessionFiles {
 
-    private static final String PRESENT = "present";
-    private static final String CHECK = """
-            if [ -f "$1" ] && [ ! -L "$1" ]; then echo present; fi
-            """;
     private static final String READ_END = """
             if [ ! -f "$1" ] || [ -L "$1" ]; then echo "The file is missing." >&2; exit 1; fi
             tail -c "$2" "$1"
@@ -36,7 +32,7 @@ final class ContainerSessionFiles implements SessionFiles {
         int issueNumber = WorkspaceLayout.issueNumberOf(worktree);
         Path file = locate(sessionId, issueNumber);
         return containers.openShell(issueNumber)
-                .map(shell -> shell.run(CHECK, file.toString()).equals(PRESENT))
+                .map(shell -> RegularFileCheck.isPresent(shell.run(RegularFileCheck.SCRIPT, file.toString())))
                 .orElseGet(() -> volume.hasFile(file));
     }
 

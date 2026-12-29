@@ -29,6 +29,7 @@ public final class RecordingEnvironment implements IssueEnvironment {
     private volatile boolean failsTheNextRecover;
     private volatile boolean failsEachPrepare;
     private volatile boolean failsEachCollect;
+    private volatile boolean failsTheNextStop;
     private volatile boolean ignoresBuildVariablesOfTheMachine;
     private volatile Duration stopDelay = Duration.ZERO;
     private volatile Runnable stepDuringEachPrepare = () -> { };
@@ -112,9 +113,19 @@ public final class RecordingEnvironment implements IssueEnvironment {
         return environment.createProcess(command);
     }
 
+    /** The next stop fails before it ends the process, as with a Docker that does not answer. */
+    public void failTheNextStop() {
+        failsTheNextStop = true;
+    }
+
     /** The step comes at the end of the stop, so the steps show if a collect waits for this end. */
     @Override
     public void stop(Path worktree, Process process) {
+        if (failsTheNextStop) {
+            failsTheNextStop = false;
+            recordStep("failed-stop", worktree);
+            throw new UncheckedIOException(new IOException("Docker does not answer"));
+        }
         environment.stop(worktree, process);
         waitForTheStopDelay();
         recordStep("stop", worktree);

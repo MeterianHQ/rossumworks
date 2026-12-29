@@ -27,6 +27,23 @@ class ContainerNamesTest {
 
     @Test
     void theIssuesOfOneFactoryShareTheVolumeOfClaude() {
-        assertThat(names.nameClaudeVolume()).isEqualTo("rossumworks-meterianhq-rossumworks-claude");
+        assertThat(names.nameClaudeVolume()).matches("rossumworks-meterianhq-rossumworks-claude-[0-9a-f]{12}")
+                .isEqualTo(new ContainerNames(new RepositoryName("meterianhq", "rossumworks")).nameClaudeVolume());
+    }
+
+    /** The two repositories give the same prefix, but they must not share a login or the sessions. */
+    @Test
+    void twoRepositoriesWithTheSamePrefixHaveTwoVolumesOfClaude() {
+        String first = new ContainerNames(new RepositoryName("a-b", "c")).nameClaudeVolume();
+        String second = new ContainerNames(new RepositoryName("a", "b-c")).nameClaudeVolume();
+
+        assertThat(first).startsWith("rossumworks-a-b-c-claude-").isNotEqualTo(second);
+    }
+
+    @Test
+    void eachWorkFolderHasItsOwnStartNetwork() {
+        assertThat(names.nameStartNetwork(Path.of("/work/first")))
+                .matches("rossumworks-meterianhq-rossumworks-start-[0-9a-f]{12}")
+                .isNotEqualTo(names.nameStartNetwork(Path.of("/work/second")));
     }
 }

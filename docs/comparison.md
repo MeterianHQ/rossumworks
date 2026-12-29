@@ -143,7 +143,7 @@ The tables have short cells. The section of each tool gives the details and the 
 
 | Tool | State | Workflow | Parallelism and isolation | Quality gates | Human control |
 |---|---|---|---|---|---|
-| RossumWorks | GitHub: a status comment, labels, and the assignee. No database. | States in `.factory`, in YAML and prompt files. You can change them. | 2 issues by default. One git worktree for each issue. No container. | Your build command, 4 reviews in new sessions, a risk check, and a merge gate | Merges only a small change with low risk. Else it waits for your approval. Live mode, with the subscription only. |
+| RossumWorks | GitHub: a status comment, labels, and the assignee. No database. | States in `.factory`, in YAML and prompt files. You can change them. | 2 issues by default. One git worktree for each issue. On Linux, an optional Docker container for each issue. | Your build command, 4 reviews in new sessions, a risk check, and a merge gate | Merges only a small change with low risk. Else it waits for your approval. Live mode, with the subscription only. |
 | Fabro | Git checkpoint branches and the event store of the server | A Graphviz DOT graph that you write | Parallel steps and runs. Docker or Daytona sandboxes. | The steps that you put in the graph: tests, linters, LLM judges | Approval steps in the graph. You can steer a running agent. Optional GitHub auto-merge. |
 | Loki Mode | Files in `.loki/runs/`, and a local Control Plane | A fixed loop: contract, checks, implement, verify. A policy file sets the autonomy level. | Not documented in the README | Checks written before the code, a review council, and a signed receipt | Opens a pull request. A blocked run asks you one question. The merge goes through your branch rules. |
 | Zeroshot | One SQLite file for each local run | A JSON graph that you write, or a template | Parallel steps. Optional git worktree. Docker or Platform targets. | Separate reviewer agents, script steps, end-to-end tests, and CI, as defined in the graph | Approval steps in the graph. Delivery can stop at a branch, a pull request, or a merge. |
@@ -194,8 +194,9 @@ the status comment, the labels, and the assignee hold the state.
   and a usage threshold limits the use of the subscription ([FAQ](faq.md)).
 - **Limits:** Claude only, and one model for all sessions ([FAQ](faq.md)). GitHub only: no GitLab, Jira, or
   Linear ([FAQ](faq.md)). A machine must run the worker, and the documents do not recommend a cloud VM
-  ([A worker on a cloud VM](cloud-worker.md)). No Windows ([README](../README.md)). The agent works in a git
-  worktree on your machine, not in a container. The tool lists of `claude` limit its commands
+  ([A worker on a cloud VM](cloud-worker.md)). No Windows ([README](../README.md)). By default, the agent works
+  in a git worktree on your machine. On Linux, the isolation mode `container` runs each issue in a Docker
+  container ([Container isolation](container-isolation.md)). The tool lists of `claude` limit its commands
   ([Configuration](configuration.md)). One repository for each factory, and no budget for one issue
   ([FAQ](faq.md)). The use of a subscription from a script has a legal risk
   ([Legal considerations](legal-considerations.md)). It is the youngest tool on this page.
@@ -469,7 +470,9 @@ app, a CLI, or a web app. Remote computers of Factory can run the work
   Windows does not work. Fabro, Loki Mode, Zeroshot, Machinist, Open-Inspect, Open SWE, Gas City, and SWE-AF
   can run on a server, in Docker, or in the cloud. Factory and the zeroshot Platform are hosted services.
   AI-DLC supports Windows, and Ouroboros supports it as experimental.
-- **Weaker isolation.** The agent works in a git worktree on your machine, as your user. Fabro, Loki Mode,
+- **Weaker isolation.** By default, the agent works in a git worktree on your machine, as your user. The
+  isolation mode `container` runs each issue in a Docker container, with a filter of the network, on Linux only.
+  It uses the kernel of the machine. Fabro, Loki Mode,
   Zeroshot, Machinist, Open-Inspect, Open SWE, Gas Town, and Gas City can run agents in containers, VMs, or
   cloud sandboxes. OctopusGarden builds and tests the code in Docker.
 - **Small scale.** The default is two issues at the same time, and one repository for each factory. Gas Town

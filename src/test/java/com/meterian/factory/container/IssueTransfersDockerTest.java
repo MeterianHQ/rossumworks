@@ -77,7 +77,7 @@ class IssueTransfersDockerTest {
     void removeEverything() {
         transfers.remove(worktree);
         docker.run("container", "rm", "--force", proxy);
-        docker.run("volume", "rm", "--force", namePrefix + "-claude");
+        docker.run("volume", "rm", "--force", new ContainerNames(repository).nameClaudeVolume());
     }
 
     /** Point 1 of the integration tests of the design. */

@@ -119,7 +119,9 @@ Put them where `claude` usually finds them. The worker does not limit the settin
 session loads:
 
 - `CLAUDE.md` and `.claude/` of the repository, from the branch of the issue. Commit them in git.
-- `~/.claude/` of the user that runs the worker. This folder holds your own skills and MCP servers.
+- `~/.claude/` of the user that runs the worker. This folder holds your own skills and MCP servers. In the
+  isolation mode `container`, the sessions do not read this folder. See
+  [Container isolation](container-isolation.md).
 
 A command that the agent runs with Bash must also be in `claude.allowed-tools` of `.factory/factory.yaml`. If
 it is not in the list, the session refuses it.
@@ -132,7 +134,8 @@ in one of these files:
 
 - `.claude/settings.json` of the repository. Commit it in git. Then each factory of the repository uses the
   same model.
-- `~/.claude/settings.json` of the user that runs the worker. Then the model applies only to this machine.
+- `~/.claude/settings.json` of the user that runs the worker. Then the model applies only to this machine. In
+  the isolation mode `container`, use `/claude/settings.json` in the volume of claude.
 
 The variable `ANTHROPIC_MODEL` does not work. The worker removes each variable that starts with `ANTHROPIC_`
 from the environment of the sessions.

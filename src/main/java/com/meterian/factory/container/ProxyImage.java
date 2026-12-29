@@ -33,13 +33,14 @@ final class ProxyImage {
         }
     }
 
+    /** Without --no-cache, the cache of the builder keeps an old tinyproxy after a removal of the image. */
     private void build() {
         try {
             Path folder = Files.createTempDirectory("factory-proxy");
             try {
                 ProxyImageFiles.writeTo(folder);
                 docker.withTimeout(BUILD_TIMEOUT)
-                        .run(List.of("image", "build", "--quiet", "--tag", name(), folder.toString()));
+                        .run(List.of("image", "build", "--quiet", "--no-cache", "--tag", name(), folder.toString()));
             } finally {
                 deleteFolder(folder);
             }
