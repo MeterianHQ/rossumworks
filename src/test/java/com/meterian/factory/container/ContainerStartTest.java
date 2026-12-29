@@ -128,12 +128,75 @@ class ContainerStartTest {
                 reason -> assertThat(reason).contains("Not logged in"));
     }
 
+    /** Without a login, claude writes its answer on the standard output and ends with the exit code 1. */
+    @Test
+    void aFailedLoginStatusGivesTheAnswerOfClaude() throws Exception {
+        UsageSessionContainer usageSession = createEnvironment(SETTINGS, "Linux").start(CLAUDE);
+        docker.answer("container run", "{\n  \"loggedIn\": false,\n  \"authMethod\": \"none\"\n}\n");
+        docker.fail("container run", "");
+
+        assertThat(usageSession.findMissingLogin()).contains("The command docker container run failed: "
+                + "` { \"loggedIn\": false, \"authMethod\": \"none\" } `");
+    }
+
     @Test
     void anAnswerOfClaudeWithALoginIsNoMissingLogin() throws Exception {
         UsageSessionContainer usageSession = createEnvironment(SETTINGS, "Linux").start(CLAUDE);
         docker.answer("container run", "{\"loggedIn\": true, \"authMethod\": \"claude.ai\"}\n");
 
         assertThat(usageSession.findMissingLogin()).isEmpty();
+    }
+
+    /** The container of the login belongs to the owner, so the worker only names it. */
+    @Test
+    void aContainerInTheStartNetworkStopsTheStartWithItsName() throws Exception {
+        docker.fail("network rm", "network has active endpoints");
+        docker.answer("network inspect", "modest_hodgkin\n\n");
+
+        assertThatThrownBy(() -> createEnvironment(SETTINGS, "Linux").start(CLAUDE))
+                .isInstanceOf(DockerException.class)
+                .hasMessage("The worker cannot replace the start network " + startNetwork + ", because a container is"
+                        + " still in it: modest_hodgkin. When it is the container of the login of claude, close claude"
+                        + " in it. Then start the worker again.");
+        assertThat(docker.commands()).noneMatch(command -> command.contains("modest_hodgkin"));
+    }
+
+    /** The proxy leaves the network before the worker reads the names, so the message cannot name the proxy. */
+    @Test
+    void theProxyLeavesTheStartNetworkBeforeTheWorkerReadsItsContainers() throws Exception {
+        String proxy = new ContainerNames(REPOSITORY).nameProxyContainer(workFolder.toAbsolutePath());
+        docker.answer("container ls", String.join("\t", proxy, workFolder.toAbsolutePath().toString(), "", "running",
+                "bridge," + startNetwork) + "\n");
+        docker.fail("network rm", "network has active endpoints");
+        docker.answer("network inspect", "modest_hodgkin\n");
+
+        assertThatThrownBy(() -> createEnvironment(SETTINGS, "Linux").start(CLAUDE))
+                .hasMessageContaining("modest_hodgkin");
+
+        assertThat(docker.commands().stream().filter(command -> command.startsWith("network ")))
+                .satisfiesExactly(
+                        command -> assertThat(command)
+                                .isEqualTo("network disconnect --force " + startNetwork + " " + proxy),
+                        command -> assertThat(command).isEqualTo("network rm --force " + startNetwork),
+                        command -> assertThat(command).startsWith("network inspect ").contains(".Containers"));
+    }
+
+    @Test
+    void aStartNetworkWithoutContainersKeepsTheMessageOfDocker() throws Exception {
+        docker.fail("network rm", "permission denied");
+        docker.answer("network inspect", "\n");
+
+        assertThatThrownBy(() -> createEnvironment(SETTINGS, "Linux").start(CLAUDE))
+                .hasMessage("The command docker network rm failed: ` permission denied `");
+    }
+
+    @Test
+    void aStartNetworkThatTheWorkerCannotReadKeepsTheFirstMessageOfDocker() throws Exception {
+        docker.fail("network rm", "permission denied");
+        docker.fail("network inspect", "the inspection failed");
+
+        assertThatThrownBy(() -> createEnvironment(SETTINGS, "Linux").start(CLAUDE))
+                .hasMessage("The command docker network rm failed: ` permission denied `");
     }
 
     /** An old Docker accepts the gateway mode isolated, and the bridge keeps its IPv4 address. */

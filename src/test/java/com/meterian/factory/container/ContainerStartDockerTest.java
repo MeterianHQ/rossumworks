@@ -112,6 +112,25 @@ class ContainerStartDockerTest {
                 "name=" + names.nameUsageContainer(workFolder))).isEmpty();
     }
 
+    /** The owner can leave claude open in the container of the login. The container must continue to run. */
+    @Test
+    void anOpenContainerInTheStartNetworkStopsTheNextStartWithOnlyItsName() {
+        String image = docker.buildImage("normal-user");
+        createEnvironment(image, List.of()).start(CLAUDE);
+        String loginContainer = "rossumworks-tests-login-" + UUID.randomUUID();
+        docker.run("container", "run", "--detach", "--name", loginContainer, "--network",
+                names.nameStartNetwork(workFolder), "--entrypoint", "sleep", image, "300");
+        try {
+            assertThatThrownBy(() -> createEnvironment(image, List.of()).start(CLAUDE))
+                    .hasMessageContaining("a container is still in it: " + loginContainer + ". When");
+
+            assertThat(docker.run("container", "ls", "--format", "{{.Names}}", "--filter", "name=" + loginContainer))
+                    .contains(loginContainer);
+        } finally {
+            docker.run("container", "rm", "--force", loginContainer);
+        }
+    }
+
     /** The command of docs/container-isolation.md must find the proxy, and not an issue of a repository *-proxy-*. */
     @Test
     void theFilterOfTheDocumentsFindsOnlyTheProxies() {

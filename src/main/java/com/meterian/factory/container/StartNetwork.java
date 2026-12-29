@@ -37,11 +37,38 @@ final class StartNetwork {
      * because Docker does not remove a network with a connected container.
      */
     void replace() {
-        docker.run(List.of("network", "rm", "--force", name));
+        remove();
         List<String> command = new ArrayList<>(List.of("network", "create", "--internal", "--ipv6=false",
                 "--opt", ContainerCreator.GATEWAY_MODE_OPTION, "--label", ContainerLabels.WORK_FOLDER + "=" + workFolder));
         command.add(name);
         docker.run(command);
+    }
+
+    /** A container that is still in the network belongs to the owner, so the worker does not stop or remove it. */
+    private void remove() {
+        try {
+            docker.run(List.of("network", "rm", "--force", name));
+        } catch (DockerException exception) {
+            List<String> containerNames = findContainerNames();
+            if (containerNames.isEmpty()) {
+                throw exception;
+            }
+            throw new DockerException("The worker cannot replace the start network " + name + ", because a container"
+                    + " is still in it: " + String.join(", ", containerNames) + ". When it is the container of the"
+                    + " login of claude, close claude in it. Then start the worker again.", exception.getCause());
+        }
+    }
+
+    /** Gives no name when Docker cannot read the network: the failure of the removal is then the message. */
+    private List<String> findContainerNames() {
+        try {
+            return docker.run(List.of("network", "inspect", "--format",
+                            "{{range .Containers}}{{println .Name}}{{end}}", name)).lines()
+                    .filter(containerName -> !containerName.isBlank())
+                    .toList();
+        } catch (DockerException exception) {
+            return List.of();
+        }
     }
 
     /** The proxy is in the network, so the bridge exists and is up. */
