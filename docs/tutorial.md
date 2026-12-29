@@ -89,6 +89,7 @@ board is the web page of the factory.
 8. Run `git pull` in the clone.
 9. Run `.factory/run.sh`. The worker is the program that does the work of the factory. Do not close this terminal.
 10. Open <http://127.0.0.1:8090/>. This page is the board. It shows one card for each issue of the factory.
+    The side bar on the left opens the pages Console and Settings.
 
 The board is empty at the start:
 
@@ -157,12 +158,12 @@ A person did this tutorial on 2026-11-25, with RossumWorks 0.5.0 and the Claude 
 |---|---|
 | From the label to "Done" | 3 minutes 51 seconds |
 | The wait for the poll, a part of this time | 67 seconds |
-| The weekly usage on the board before the issue | 26% |
-| The weekly usage on the board after the issue | 26% |
+| The weekly usage in the header before the issue | 26% |
+| The weekly usage in the header after the issue | 26% |
 
 A second run on the same day took 2 minutes 55 seconds, with a wait of 40 seconds for the poll.
 
-The board shows whole percents, so the use of one issue can be too small to see. Each run is different. The plugins of
+The header shows whole percents, so the use of one issue can be too small to see. Each run is different. The plugins of
 your Claude Code also apply to the agents, and can change the time and the use.
 
 ## Optional lessons
@@ -242,7 +243,7 @@ git commit -am "Ask for an approval of each merge"
 git push
 ```
 
-3. Wait two minutes. Make sure that the top of the board shows no warning.
+3. Wait two minutes. Make sure that the header of the board shows no warning line.
 4. Create the issue:
 
 ```
@@ -357,7 +358,7 @@ same time.
 | "Done" is empty after a restart of the worker. | This is normal. The board removes these cards at a restart. The issues and the PRs stay on GitHub. |
 | A terminal opens. | You pushed "Terminal". Type `/factory:continue` to end the conversation. |
 | The agent asks a question. | Push "Terminal" or "Browser" on the card. Answer the question. Then type `/factory:continue`. |
-| No card comes on the board. | Make sure that you merged the PR `factory/setup`. Make sure that the issue is assigned to the GitHub account of the token. Read the top of the board and the output of the worker in its terminal. |
+| No card comes on the board. | Make sure that you merged the PR `factory/setup`. Make sure that the issue is assigned to the GitHub account of the token. Read the warning line under the header and the output of the worker in its terminal. |
 | The output of the worker has a warning about the assignee. | Use an account that can write to the repository. |
 | The work waits for the usage window or for the daily budget. | A usage window is a period with a limit on the use of the subscription. Do not stop the worker. It continues when the limit permits it. See [Providers](providers.md). |
 | The card has the badge "Blocked". | Read the note on the card. Push "Continue" to keep the work, or "Start again" to discard it. |

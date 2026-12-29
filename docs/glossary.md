@@ -16,11 +16,11 @@ When a new document needs a new term, add the term to this page first.
 | build command | The command that compiles and tests each change, in `build.command` of the definition. The exit code 0 means that the build passed. See [Factory definition](factory-definition.md). |
 | canary jar | The jar of the newest `main` that passes "Build and test". It is in the GitHub pre-release `canary`. It is not a release. See [Contributing](../CONTRIBUTING.md#the-canary-jar). |
 | card | One issue on the board. |
-| check run | A result of GitHub on a commit, for example a job of GitHub Actions. The merge gate reads the check runs that `merge.required-checks` names. It is not the tile "Last GitHub check" of the board, which gives the time of the last poll. See [Factory definition](factory-definition.md). |
+| check run | A result of GitHub on a commit, for example a job of GitHub Actions. The merge gate reads the check runs that `merge.required-checks` names. It is not the line "Last GitHub check" of the settings page, which gives the time of the last poll. See [Factory definition](factory-definition.md). |
 | coding agent | An AI program that writes code, for example Claude Code or Codex. Only [How this factory compares to others](comparison.md) uses it. |
-| collection | The step where the worker takes a new issue: it assigns the issue to its account, writes the status comment, and shows the card in Queued. You can pause it on the board. See [Web page](web-page.md#pause-the-collection-of-new-issues). |
+| collection | The step where the worker takes a new issue: it assigns the issue to its account, writes the status comment, and shows the card in Queued. You can pause it on the settings page. See [Web page](web-page.md#pause-the-collection-of-new-issues). |
 | condition | Why the work of an issue does not continue: `waiting`, `live`, or `blocked`. A state has a stage or a condition. See [Factory definition](factory-definition.md#9-the-stages-the-conditions-and-the-labels). |
-| console | The panel on the right of the board that shows the newest log events. It is closed until you click **Console**. See [Web page](web-page.md#the-console). |
+| console | The page of the board that shows the newest log events. Open it with the icon Console of the side bar. See [Web page](web-page.md#the-console-page). |
 | daily budget | With an API key, the maximum cost of one day, in `limits.daily-budget-usd`. See [Providers](providers.md). |
 | decisions comment | The comment that the worker writes on the issue at the end of a live conversation. It contains the decisions of the owner, and it is an owner comment. See [Factory definition](factory-definition.md#71-the-owner-comments). |
 | default mode | The mode of `run --defaults`. The worker uses the default values and reads no `worker.yaml`. Without `.factory` on the default branch, it uses the built-in definition. See [Configuration](configuration.md#the-default-mode). |
@@ -53,6 +53,7 @@ When a new document needs a new term, add the term to this page first.
 | owner comment | A comment on the issue from a user with write access to the repository. A comment that a factory writes is not an owner comment, with the exception of the decisions comment. The agent, the reviews, and the risk check read the owner comments. See [Factory definition](factory-definition.md#71-the-owner-comments). |
 | paused entry | An entry into a state whose action started, and that a question of the agent or an Enter stops for a live conversation. The return with `continue` continues it, so the limit of the state does not count it again. See [Factory definition](factory-definition.md), section 8. |
 | phase | One run of `claude` in a session. The agent uses one session for all its phases. Each review and each risk check has its own session with one phase. |
+| polling | The state of a running factory without an issue in work. The worker polls GitHub and waits for work. See [Web page](web-page.md#the-header). |
 | previous | The last state with an action that does not wait for you. See [Factory definition](factory-definition.md). |
 | provider | The source of the access to Claude for the `claude` sessions, and of the payment: your Claude subscription, or an Anthropic API key. See [Providers](providers.md). |
 | quarantine flag | The mark `com.apple.quarantine` that a browser puts on a downloaded file on macOS. macOS blocks a program with this mark and no Apple signature. `xattr -d com.apple.quarantine <program>` removes the mark. See [Getting started](getting-started.md). |
@@ -67,6 +68,8 @@ When a new document needs a new term, add the term to this page first.
 | reviews approved tree | The git tree hash of the last review round where all the reviews approved. The next review round reads only the difference after it. It is not the tree that you approve for the merge. See [Factory definition](factory-definition.md), section 7. |
 | risk check | A `claude` session that gives the risk of the change (low, medium, or high), and tells if the change is small. |
 | session | A conversation with `claude`. The worker can continue the session of the agent. |
+| settings page | The page of the board with the controls of the factory, the details of the worker, the capacity, and the version. See [Web page](web-page.md#the-settings-page). |
+| side bar | The vertical bar on the left of the board, with the logo and the icons Board, Console, and Settings. See [Web page](web-page.md#the-side-bar). |
 | signed commit | A commit with the signature of a GPG, SSH, or X.509 key. The section `commits` of `worker.yaml` gives the key of the factory. See [Configuration](configuration.md). |
 | slot | A place for one card in work. A card in Queued, a card in Done, and a blocked card hold no slot. `limits.parallel-issues` gives the number of slots. See [Configuration](configuration.md). |
 | stage | How far the work of an issue is, for example `in-progress`. Several states can have the same stage. The board shows each stage as a column. See [Factory definition](factory-definition.md#9-the-stages-the-conditions-and-the-labels). |

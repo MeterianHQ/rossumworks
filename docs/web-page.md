@@ -60,25 +60,53 @@ After 5 wrong passwords, the worker refuses all logins for 15 minutes, also with
 
 ## What the board shows
 
+### The side bar
+
+The side bar is on the left of each page. At the top, it shows the logo of RossumWorks. The tooltip of the logo
+gives the name. Below the logo, three icons open the pages:
+
+| Icon | Page | Address |
+|---|---|---|
+| Board | The columns and the cards. | `/` |
+| Console | The newest log events. See [The console page](#the-console-page). | `/console` |
+| Settings | The controls and the details of the worker. See [The settings page](#the-settings-page). | `/settings` |
+
+The icon of the open page is highlighted. Each icon is a link, so the pages work also without the script. On a phone,
+the side bar is a bar at the top of the page.
+
 ### The header
 
-The header shows the health of the worker:
+The header is one line at the top of each page. It shows:
 
-- The time when the worker started, and the time of its last poll.
-- The number of slots in use, and the number of all the slots. See [Configuration](configuration.md).
-- The totals of the [stopped cards](#the-stopped-cards), for example "2 wait for you, 1 live, 1 blocked".
-- The isolation mode: how the worker isolates the agent. See [Configuration](configuration.md).
-- With the subscription, each usage window with its percent. The tooltip tells the time of the value.
-  A phone shows no tooltip.
+- The name of the repository. In a [feature factory](feature-factory.md), it also shows the feature issue and the
+  feature branch. The title of the browser tab also shows the number of the feature issue.
+- The state of the factory: Running, Polling, Stopping, or Stopped. See [Stop and start the
+  factory](#stop-and-start-the-factory). When the collection of new issues is paused, the state also shows "new
+  issues paused".
+- With the subscription, each usage window with its percent: "5h" and "Week". The tooltip tells the time of the
+  value. A phone shows no tooltip.
 - With an API key, the cost of today against the daily budget. See [Providers](providers.md).
-- The two controls: the [collection](glossary.md) of new issues, and the state of the factory.
-- In a [feature factory](feature-factory.md), the feature issue and the feature branch, next to the name of the
-  repository. The title of the browser tab also shows the number of the feature issue.
 
-When `.factory` of your default branch does not load, a warning line at the top of the board gives the reason.
+The header shows no usage when the worker has no usage window and no budget. A click on the state or on the usage
+opens the settings page.
+
+When `.factory` of your default branch does not load, a warning line under the header gives the reason.
 
 In a feature factory, the warning line can also tell that the feature issue is closed, or that it does not have the
 label `factory:feature`.
+
+### The settings page
+
+The settings page has four panels:
+
+| Panel | Content |
+|---|---|
+| Factory | The state of the factory with **Stop** or **Start**, and the switch "Collect new issues". |
+| Worker | The time when the worker started, the time of its last poll, and the isolation mode. See [Configuration](configuration.md). |
+| Capacity | The number of slots in use and of all the slots, the totals of the [stopped cards](#the-stopped-cards), each usage window, and with an API key the cost of today. |
+| About | The version of RossumWorks, and a link to its source on GitHub. |
+
+The totals of the stopped cards are, for example, "2 wait for you, 1 live, 1 blocked".
 
 ### The columns
 
@@ -92,7 +120,6 @@ version goes to an extra column at the end. The column of the
 state with the action `finish` keeps the 20 newest cards. In the default workflow, it is Done.
 
 On a narrow screen, the columns go one under the other.
-The two controls of the header then have their own row, with large buttons.
 
 ### The cards
 
@@ -126,12 +153,13 @@ The GitHub label and the status comment do not follow this rule. For example, a 
 in the column In review. The issue then has the label `factory:is:blocked`.
 
 When the definition of the issue does not load, the board does not know the column where the work stopped. The card
-then goes to an extra column at the end, for example Blocked. It keeps its badge, and the header counts it.
+then goes to an extra column at the end, for example Blocked. It keeps its badge, and the totals of the settings
+page count it.
 
 ### The updates of the board
 
 The board changes when the state of an issue changes. You do not need to load the page again. The board has a
-dark theme.
+dark theme. A tab of an earlier version reloads itself once after the upgrade.
 
 ### The review results
 
@@ -147,20 +175,19 @@ the findings, and the review notes of each review, with the newest review round 
 > **Warning.** A finding can describe a security problem of your code. Without a password, each device that can reach
 > the address of the board can read it.
 
-### The console
+### The console page
 
-The button **Console** in the header opens the console on the right of the board. The console shows what the factory
-does, one line for each [log event](events.md). For example, a line shows a move of an issue, the result of a build,
-or the reason of a block. The newest line is at the end.
+The icon **Console** of the side bar opens the console page. The console shows what the factory does, one line for
+each [log event](events.md). For example, a line shows a move of an issue, the result of a build, or the reason of a
+block. The newest line is at the end.
 
-- The console is closed until you click the button. A reload of the page keeps it open. A new tab starts with the
-  console closed.
-- A move has the color of its new [stage](glossary.md): yellow for `waiting` and `live`, and red for `blocked`. A block and an error are red. A question and a wait are yellow.
-- When the end of the list is in view, the console follows the new lines. When you scroll up, it does not move.
+- A move has the color of its new [stage](glossary.md): yellow for `waiting` and `live`, and red for `blocked`. A
+  block and an error are red. A question and a wait are yellow.
+- The page opens at the end of the list. The page shows the newest lines also without the script. When the end of
+  the list is in view, the console follows the new lines. When you scroll up, it does not move.
 - The console shows the 200 newest lines, also after a restart of the worker. The file `events.jsonl` has all the
   lines.
 - The console does not show the cost of each session. With an API key, the header shows the cost of today.
-- On a phone, the console covers the board.
 
 The console only shows data, and it makes no GitHub request.
 
@@ -194,6 +221,8 @@ shows the state from the last poll of the worker.
 The same blue line shows for `/factory:continue` in a live conversation. It also shows for a label that you
 add on GitHub, when the worker accepts the label at a poll.
 
+A click on a control of the settings page opens the settings page again.
+
 After each click, the board asks the worker for an early poll. The worker polls 2 seconds later, and does not
 wait for the poll interval. Thus a button has its effect in a few seconds. The 2 seconds give GitHub the time to
 show the new label in the list of issues. If GitHub does not show the label yet, the worker acts at the next
@@ -222,13 +251,17 @@ Terminal in this box makes no GitHub request. Browser opens the Remote Control l
 
 ## Stop and start the factory
 
-The top right corner of the board shows the state of the factory:
+The header shows the state of the factory. The panel Factory of the settings page shows it too, with the button
+**Stop** or **Start**:
 
 | State | Color | Meaning |
 |---|---|---|
-| Running | Green | The worker starts and moves the issues. |
+| Running | Green | The worker starts and moves the issues. At least one issue is in work. |
+| Polling | Blue | The factory runs, and no issue is in work. The worker polls GitHub and waits for work. |
 | Stopping | Yellow | You clicked **Stop**. At least one issue is still in work. |
 | Stopped | Red | You clicked **Stop**, and no issue is in work. |
+
+**Stop** asks for a confirmation first. After **Stop** or **Start**, the browser shows the settings page.
 
 **Stop** interrupts no action. Each issue in work does these steps:
 
@@ -257,13 +290,15 @@ files.
 
 ## Pause the collection of new issues
 
-The control "New issues" is next to the state of the factory. It pauses only the collection of new issues. Use it to
-let the factory finish the issues on its board.
+The switch "Collect new issues" is in the panel Factory of the settings page. It pauses only the collection of new
+issues. Use it to let the factory finish the issues on its board.
 
-| Control | Button | Meaning |
-|---|---|---|
-| New issues: On | **Pause** | The worker takes the new issues. |
-| New issues: Off | **Resume** | The worker takes no new issue. |
+| Switch | Meaning |
+|---|---|
+| On | The worker takes the new issues. |
+| Off | The worker takes no new issue. The header shows "new issues paused". |
+
+After a click on the switch, the browser shows the settings page.
 
 While the collection is paused:
 
@@ -277,14 +312,14 @@ While the collection is paused:
 - A card whose takeover still waits for a free slot goes away, because this factory has no record on the issue.
 - All the other cards on the board continue. A card in Queued starts when a slot is free. All the buttons work.
 
-**Resume** turns the collection on again. The worker then takes the waiting issues in about 2 seconds. With
-`only-assigned-issues: true`, it takes only the issues that are assigned to the account of the token.
+A click on the switch, to On, turns the collection on again. The worker then takes the waiting issues in about 2
+seconds. With `only-assigned-issues: true`, it takes only the issues that are assigned to the account of the token.
 
-The two controls are independent. **Start** does not resume the collection, and **Resume** does not start the
+The two controls are independent. **Start** does not turn the collection on, and the switch does not start the
 factory.
 
-A click on **Pause** in the middle of a poll can leave a new issue with the account of the token as assignee, and
-without a card. The worker takes this issue after **Resume**.
+A click on the switch, to Off, in the middle of a poll can leave a new issue with the account of the token as
+assignee, and without a card. The worker takes this issue after you click the switch, to On.
 
 A pause stays after a restart of the worker. The marker file is `<work folder>/collection-paused`.
 

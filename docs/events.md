@@ -7,7 +7,8 @@ read the file, and what each log event contains.
 The file is for a program that watches the factory, for example a script or a Claude Code session. It is
 separate from the log of the worker.
 
-To see the newest log events as a person, open the console of the board. See [Web page](web-page.md#the-console).
+To see the newest log events as a person, open the console page of the board.
+See [Web page](web-page.md#the-console-page).
 
 ## The file
 
