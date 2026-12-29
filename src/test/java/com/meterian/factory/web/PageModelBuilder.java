@@ -30,6 +30,7 @@ final class PageModelBuilder {
     private FactoryState factoryState = FactoryState.RUNNING;
     private boolean collectionPaused;
     private Optional<FeatureTarget> feature = Optional.empty();
+    private String repositoryFullName = "MeterianHQ/target";
 
     PageModelBuilder lastCheckAt(Instant time) {
         lastCheckAt = Optional.of(time);
@@ -81,11 +82,16 @@ final class PageModelBuilder {
         return this;
     }
 
+    PageModelBuilder repositoryFullName(String name) {
+        repositoryFullName = name;
+        return this;
+    }
+
     PageModel build() {
         BoardSnapshot board = new BoardSnapshot(NOW.minus(Duration.ofHours(2)), lastCheckAt, List.of(), 7);
         return new PageModel(board, NOW, issuesInWork, 2, Map.of(), Map.of(), Set.of(), stops,
                 IsolationMode.SAME_USER, POLL_INTERVAL, usageWindows, phasesResumeAt, budget, Map.of(), Set.of(),
-                Map.of(), Map.of(), "MeterianHQ/target", true, true, warning, factoryState, collectionPaused,
+                Map.of(), Map.of(), repositoryFullName, true, true, warning, factoryState, collectionPaused,
                 List.of("queued", "in-progress", "in-review", "done"), feature);
     }
 }

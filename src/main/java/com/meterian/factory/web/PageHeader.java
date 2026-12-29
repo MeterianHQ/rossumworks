@@ -8,6 +8,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -17,8 +19,8 @@ import java.util.Optional;
 final class PageHeader {
 
     private static final int OLD_CHECK_POLL_INTERVALS = 3;
-    private static final String SETTINGS_LINK = "href=\"" + PageName.SETTINGS.address()
-            + "\" title=\"Open the settings\">";
+    private static final String PAUSED_NOTE = "new issues paused";
+    private static final String OPEN_THE_SETTINGS = "Open the settings";
 
     private final DateTimeFormatter timeFormat;
     private final UsageMeter usageMeter;
@@ -50,16 +52,21 @@ final class PageHeader {
 
     private void appendState(StringBuilder html, PageModel model) {
         FactoryStateText state = FactoryStateText.describe(model.factoryState(), model.issuesInWork());
-        html.append("<a class=\"state state-").append(state.className()).append("\" ").append(SETTINGS_LINK)
-                .append("<span class=\"state-value\">").append(state.label()).append("</span>");
+        String name = model.collectionPaused() ? state.label() + ", " + PAUSED_NOTE : state.label();
+        html.append("<a class=\"state state-").append(state.className()).append("\" ")
+                .append(writeSettingsLink(name)).append("<span class=\"state-value\">").append(state.label())
+                .append("</span>");
         if (model.collectionPaused()) {
-            html.append("<span class=\"state-note\">new issues paused</span>");
+            html.append("<span class=\"state-note\">").append(PAUSED_NOTE).append("</span>");
         }
         html.append("</a>");
     }
 
     private void appendUsage(StringBuilder html, PageModel model) {
-        html.append("<a class=\"usage-summary\" ").append(SETTINGS_LINK);
+        if (model.usageWindows().isEmpty() && model.budget().isEmpty()) {
+            return;
+        }
+        html.append("<a class=\"usage-summary\" ").append(writeSettingsLink(describeUsage(model)));
         model.usageWindows().forEach(window -> html.append(usageMeter.renderShort(window)));
         model.budget().ifPresent(budget -> appendCostOfToday(html, budget));
         html.append("</a>");
@@ -67,9 +74,23 @@ final class PageHeader {
 
     private void appendCostOfToday(StringBuilder html, BudgetStatus budget) {
         html.append("<span class=\"usage-item\"><span class=\"usage-name\">Today</span>")
-                .append(Html.escape(DollarAmount.format(budget.costToday()) + " of "
-                        + DollarAmount.format(budget.dailyBudget())))
-                .append("</span>");
+                .append(Html.escape(describeCostOfToday(budget))).append("</span>");
+    }
+
+    private static String describeCostOfToday(BudgetStatus budget) {
+        return DollarAmount.format(budget.costToday()) + " of " + DollarAmount.format(budget.dailyBudget());
+    }
+
+    /** The name of the link starts with its visible text, so the voice control finds the link by that text. */
+    private String describeUsage(PageModel model) {
+        List<String> parts = new ArrayList<>(model.usageWindows().stream().map(usageMeter::describe).toList());
+        model.budget().ifPresent(budget -> parts.add("Today " + describeCostOfToday(budget)));
+        return "Usage: " + String.join(", ", parts);
+    }
+
+    private static String writeSettingsLink(String name) {
+        return "href=\"" + PageName.SETTINGS.address() + "\" aria-label=\"" + Html.escape(name + ". "
+                + OPEN_THE_SETTINGS) + "\" title=\"" + OPEN_THE_SETTINGS + "\">";
     }
 
     private void appendWarnings(StringBuilder html, PageModel model) {
