@@ -26,7 +26,8 @@ public final class BoardPage {
 
     /** The board has the header and the columns, so that one fetch of /board updates all the values. */
     public String renderBoard(PageModel model) {
-        StringBuilder html = new StringBuilder(header.render(model)).append("<main class=\"columns\">");
+        StringBuilder html = new StringBuilder(header.render(model))
+                .append("<h1 class=\"visually-hidden\">Board</h1><main class=\"columns\">");
         for (String column : findColumnsToShow(model)) {
             appendColumn(html, column, model);
         }

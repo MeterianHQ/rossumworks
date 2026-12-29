@@ -857,7 +857,7 @@ class BoardPageTest {
         String html = page.renderBoard(model(List.of()));
 
         assertThat(html).startsWith("<header class=\"topbar\">")
-                .contains("</header><main class=\"columns\">")
+                .contains("</header><h1 class=\"visually-hidden\">Board</h1><main class=\"columns\">")
                 .endsWith("</main>");
         assertThat(html).doesNotContain("console").doesNotContain("workspace");
     }
