@@ -129,7 +129,7 @@ When the work on an issue stops, the card stays in its column and gets a badge:
 | Live | A live conversation is open, for example for a question of the agent. |
 | Blocked | The factory cannot continue. |
 
-![The card in the column In review, with one review that approved the change](images/tutorial/in-review.png)
+![The card in the column In review, with two reviews that approved the change](images/tutorial/in-review.png)
 
 A card can go back from "In review" to "In progress". Then a review found a problem, and the agent corrects it.
 
