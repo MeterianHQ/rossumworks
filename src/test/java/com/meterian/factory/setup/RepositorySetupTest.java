@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.meterian.factory.configuration.RepositoryName;
+import com.meterian.factory.git.CommitIdentity;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.GitException;
 import com.meterian.factory.git.RebaseOutcome;
@@ -336,6 +337,11 @@ class RepositorySetupTest {
         }
 
         @Override
+        public String messageOf(Path worktree, String commit) {
+            return delegate.messageOf(worktree, commit);
+        }
+
+        @Override
         public boolean isAncestor(Path worktree, String ancestor, String commit) {
             return delegate.isAncestor(worktree, ancestor, commit);
         }
@@ -383,6 +389,11 @@ class RepositorySetupTest {
         @Override
         public void setRemote(Path repository, String name, String url) {
             delegate.setRemote(repository, name, url);
+        }
+
+        @Override
+        public Git withCommitIdentity(CommitIdentity identity) {
+            return this;
         }
     }
 }

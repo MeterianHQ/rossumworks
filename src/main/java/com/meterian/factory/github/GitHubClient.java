@@ -16,7 +16,16 @@ public interface GitHubClient {
     /** Tells if the issue is closed on GitHub. */
     boolean isClosed(int issueNumber);
 
+    /** Tells what the number names. A deleted issue is missing. */
+    IssueKind findIssueKind(int number);
+
+    /** Closes the issue as completed. */
+    void closeIssue(int issueNumber);
+
     List<IssueComment> comments(int issueNumber);
+
+    /** True when the login can push to the repository. False for a login that GitHub does not know. */
+    boolean hasWriteAccess(String login);
 
     long createComment(int issueNumber, String body);
 
@@ -46,8 +55,8 @@ public interface GitHubClient {
     /** Does nothing when the label is not on the issue. */
     void removeLabel(int issueNumber, String label);
 
-    /** Makes the label of the column the only column label on the issue. */
-    void setColumn(Issue issue, String column);
+    /** Makes the label of the stage the only stage label on the issue. */
+    void setStage(Issue issue, String stage);
 
     Optional<PullRequest> openPullRequest(String headBranch);
 
@@ -57,6 +66,16 @@ public interface GitHubClient {
 
     /** Returns the commit hash of the head of the branch on GitHub. Empty when GitHub does not have the branch. */
     Optional<String> findBranchHead(String branch);
+
+    /**
+     * Creates the branch at the commit.
+     *
+     * @return false when GitHub refuses the branch with 422, for example when the branch exists
+     */
+    boolean createBranch(String branch, String commit);
+
+    /** Returns the name of the base branch of the pull request. */
+    String pullRequestBase(int pullRequestNumber);
 
     /** Tells if GitHub merged the pull request. */
     boolean isMerged(int pullRequestNumber);

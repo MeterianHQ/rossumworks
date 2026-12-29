@@ -17,12 +17,15 @@ the factory also take these issues, set `only-assigned-issues: false`. See [Conf
 While the [collection is paused](web-page.md#pause-the-collection-of-new-issues), the worker takes no new issue and
 writes nothing about it.
 
+While a feature issue is open, only its [feature factory](feature-factory.md) takes its direct sub-issues.
+
 The factory needs no GitHub Project. An issue that is assigned to another person gets no work. See
 [More than one factory](multiple-factories.md).
 
 ## The labels
 
-The worker creates its labels in your repository at its first poll.
+The worker creates its labels in your repository at its first poll. A feature factory creates the label
+`factory:feature` at its start.
 
 | Label | What it tells the factory |
 |---|---|
@@ -31,10 +34,11 @@ The worker creates its labels in your repository at its first poll.
 | `factory:block` | Stop the running action at once, and move the issue to the [block state](glossary.md). |
 | `factory:enter` | Open the live mode on this issue. See [Live mode](live-mode.md). |
 | `factory:start-again` | Discard the earlier work of a blocked issue, and start the issue again from the beginning. |
+| `factory:feature` | This issue is a feature issue. No factory takes it. Its direct sub-issues are for a [feature factory](feature-factory.md). |
 | `human` | Do not touch this issue. See "The label `human`" below. |
-| `factory:is:<column>` | Only for display: the column of the issue on the board, for example `factory:is:in-review`. |
+| `factory:is:<stage>` | Only for display: the [stage](glossary.md) of the issue, for example `factory:is:in-review`. For a [stopped card](web-page.md#the-stopped-cards), the board shows a badge in the column where the work stopped, but the label is `factory:is:waits-for-you` or `factory:is:blocked`. |
 
-The worker creates the label of a column at its first use. The state of the issue is in the status comment. The worker removes the labels `factory:status:<name>` of an
+The worker creates the label of a stage at its first use. The state of the issue is in the status comment. The worker removes the labels `factory:status:<name>` of an
 earlier version of the factory.
 
 > **Warning.** The label `factory:approve` also works before the issue waits for you. If you add it during the
@@ -54,7 +58,8 @@ There are two ways to continue a blocked issue:
 - **Start again discards the work.** The worker resets the status comment, removes the worktree, resets the
   branch, and starts a new agent. The issue uses the current version of `.factory`. An open pull request stays
   open and gets the new commit. If GitHub merged the pull request, the issue moves to Done, so the change does
-  not run again.
+  not run again. For an issue that started for another target branch, delete its branch first. See
+  [A started issue with a new target branch](feature-factory.md#a-started-issue-with-a-new-target-branch).
 
 ## Who can add a label
 
@@ -88,7 +93,7 @@ and the comments of the issue.
 | To do this | Do this in the GitHub app |
 |---|---|
 | Give an issue to the factory | Assign the issue to the GitHub account of the token. Then add the label `factory`. |
-| Follow the issue | Read the status comment. It shows the state and the newest note. The label `factory:is:<column>` shows the column, for example `factory:is:waits-for-you`. |
+| Follow the issue | Read the status comment. It shows the state and the newest note. The label `factory:is:<stage>` shows the stage, for example `factory:is:waits-for-you`. |
 | Approve the merge | When the issue has the label `factory:is:waits-for-you`, read the pull request. Then add the label `factory:approve`. |
 | Accept a new text of the issue | When you change the text, the issue waits for you. Add the label `factory:approve`. |
 | Block the issue | Add the label `factory:block`. |

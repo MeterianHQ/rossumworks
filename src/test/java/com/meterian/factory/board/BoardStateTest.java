@@ -23,7 +23,7 @@ class BoardStateTest {
         return new Issue(number, title, "body", Set.of("factory"));
     }
 
-    /** A record in the state of the built-in workflow; the start state keeps the column queued. */
+    /** A record in the state of the built-in workflow; the start state keeps the stage queued. */
     private static IssueRecord record(int number, String stateName) {
         IssueRecord queued = RecordStates.queued(number);
         return stateName.equals(queued.state()) ? queued : RecordStates.move(queued, stateName);
@@ -164,6 +164,20 @@ class BoardStateTest {
     }
 
     @Test
+    void aRemovedLabelGoesAwayAtOnceAndDoesNotComeBack() {
+        board.recordIssue(issue(7, "Title"), record(7, "blocked"));
+        board.recordLabelAdded(7, "factory:enter");
+        long before = board.snapshot().version();
+
+        board.recordLabelRemoved(7, "factory:enter");
+
+        assertThat(board.snapshot().cards().get(0).labels()).containsExactly("factory");
+        assertThat(board.snapshot().version()).isGreaterThan(before);
+        board.recordPoll(List.of(issue(7, "Title")));
+        assertThat(board.snapshot().cards().get(0).labels()).containsExactly("factory");
+    }
+
+    @Test
     void aRecordKeepsTheLabelsAndTheTitleOfAnExistingCard() {
         board.recordIssue(issue(7, "Title"), record(7, "waits-for-approval"));
         board.recordLabelAdded(7, "factory:approve");
@@ -173,7 +187,7 @@ class BoardStateTest {
         IssueCard card = board.snapshot().cards().get(0);
         assertThat(card.labels()).contains("factory:approve");
         assertThat(card.title()).isEqualTo("Title");
-        assertThat(card.record().column()).isEqualTo("in-review");
+        assertThat(card.record().stage()).isEqualTo("in-review");
     }
 
     @Test

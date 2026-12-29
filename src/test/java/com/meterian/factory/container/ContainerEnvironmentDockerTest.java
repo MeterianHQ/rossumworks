@@ -1,5 +1,6 @@
 package com.meterian.factory.container;
 
+import com.meterian.factory.state.ActionType;
 import static com.meterian.factory.testing.TemporaryRepository.createBare;
 import static com.meterian.factory.testing.TemporaryRepository.createClone;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -309,7 +310,7 @@ class ContainerEnvironmentDockerTest {
     }
 
     private PhaseRequest createRequest() {
-        return new PhaseRequest(7, UUID.randomUUID(), true, worktree, "Fix it", TestTools.ALLOWED_TOOLS,
+        return new PhaseRequest(7, ActionType.CODING, UUID.randomUUID(), true, worktree, "Fix it", TestTools.ALLOWED_TOOLS,
                 new CommandContext(CommandType.CODING_SESSION, "main"));
     }
 

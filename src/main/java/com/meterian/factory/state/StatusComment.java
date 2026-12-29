@@ -3,7 +3,7 @@ package com.meterian.factory.state;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
-import com.meterian.factory.definition.ColumnNames;
+import com.meterian.factory.definition.StageNames;
 import com.meterian.factory.github.IssueComment;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -88,7 +88,12 @@ public final class StatusComment {
     }
 
     private static boolean isStatusComment(IssueComment comment) {
-        return comment.body().startsWith(HEADLINE_START) && comment.body().contains(RECORD_START);
+        return isStatusComment(comment.body());
+    }
+
+    /** True when the text is the status comment of a factory, of any account. */
+    public static boolean isStatusComment(String body) {
+        return body.startsWith(HEADLINE_START) && body.contains(RECORD_START);
     }
 
     /** Makes one line of a text that cannot open or close a hidden block. */
@@ -97,7 +102,7 @@ public final class StatusComment {
     }
 
     private static String renderHeadline(IssueRecord record) {
-        return HEADLINE_START + " " + sanitizeLine(ColumnNames.displayName(record.column())) + " — state "
+        return HEADLINE_START + " " + sanitizeLine(StageNames.displayName(record.stage())) + " — state "
                 + sanitizeLine(record.state());
     }
 
@@ -178,8 +183,8 @@ public final class StatusComment {
         }
     }
 
-    /** Main writes the property phase and no property column. */
+    /** Main writes the property phase, and no stage. The earlier versions wrote the stage as the property column. */
     private static boolean isRecordOfMain(JsonNode tree) {
-        return tree.has("phase") && !tree.has("column");
+        return tree.has("phase") && !tree.has("stage") && !tree.has("column");
     }
 }

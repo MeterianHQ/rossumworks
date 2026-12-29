@@ -2,6 +2,7 @@ package com.meterian.factory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 
 import com.meterian.factory.configuration.ClaudeSettings;
 import com.meterian.factory.configuration.FactoryConfiguration;
@@ -14,9 +15,13 @@ import com.meterian.factory.definition.DefinitionChoice;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.environment.SameUserSessionFiles;
 import com.meterian.factory.environment.SessionFiles;
+import com.meterian.factory.definition.DefinitionSource;
+import com.meterian.factory.definition.DefinitionVersion;
 import com.meterian.factory.events.EventsFile;
 import com.meterian.factory.events.FactoryVersion;
+import com.meterian.factory.feature.WorkFolderLock;
 import com.meterian.factory.git.Git;
+import com.meterian.factory.github.GitHubClient;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.process.ProcessGroupLauncher;
 import com.meterian.factory.provider.ApiKeyProvider;
@@ -24,6 +29,7 @@ import com.meterian.factory.provider.Provider;
 import com.meterian.factory.setup.CreateOptions;
 import com.meterian.factory.setup.DefaultConfiguration;
 import com.meterian.factory.setup.WorkerFileFinder;
+import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.testing.FakeGitHubClient;
 import com.meterian.factory.testing.FakeLiveSessions;
@@ -65,13 +71,15 @@ class MainTest {
     private static final DefinitionLookup BUILT_IN = DefinitionLookup.builtInOnly(BuiltInDefinition.load());
     private static final String PROCESS_GROUP_PROGRAM = ProcessGroupLauncher.createForThisSystem().program();
 
-    private static final String USAGE = "Usage: rossumworks run [--config <file> | --defaults] [--definition <folder>]\n"
+    private static final String USAGE = "Usage: rossumworks run [--config <file> | --defaults] [--definition <folder>] "
+            + "[--feature <issue> --feature-branch <branch>]\n"
+            + "       rossumworks stats [--config <file> | --defaults]\n"
             + "       rossumworks hash-password\n"
             + "       rossumworks create [--repository owner/name]\n"
             + "       [--work-directory <path>] [--web <address:port> | --no-web]\n"
             + "       [--terminal-command \"<command>\"] [--build-command \"<command>\"]\n"
             + "       [--provider subscription|anthropic-api-key] [--daily-budget-usd <amount>]\n"
-            + "       [--definition <folder>] [--yes]\n"
+            + "       [--definition <folder>] [--sign-commits] [--yes]\n"
             + "       rossumworks self-check\n"
             + "       rossumworks --version\n"
             + "With the jar, write java -jar rossumworks-<version>.jar in place of rossumworks.";
@@ -83,6 +91,8 @@ class MainTest {
     private final PrintStream errors = new PrintStream(errorBytes, true, StandardCharsets.UTF_8);
     private final ByteArrayOutputStream outputBytes = new ByteArrayOutputStream();
     private final PrintStream output = new PrintStream(outputBytes, true, StandardCharsets.UTF_8);
+
+    private final List<String> gitHubConnections = new ArrayList<>();
 
     private int runMain(String[] arguments, Map<String, String> environment) {
         return Main.run(arguments, environment, errors,
@@ -604,6 +614,57 @@ class MainTest {
     }
 
     @Test
+    void anEventsFileThatCannotBeReadDoesNotStopTheStartWithTheSubscription() throws Exception {
+        FactoryConfiguration configuration = configuration(Optional.empty());
+        Files.createDirectories(configuration.workDirectory().resolve(EventsFile.FILE_NAME));
+
+        assertThat(Main.SharedState.create(configuration).guard().resumesAt()).isEmpty();
+    }
+
+    private int showStatistics(String... arguments) {
+        WorkerFileFinder finder = new WorkerFileFinder(temporaryDirectory,
+                () -> Optional.of(new RepositoryName("octocat", "hello-world")));
+        return Main.showStatistics(arguments, finder, output, errors);
+    }
+
+    @Test
+    void statsPrintsTheTableOfTheWorkFolder() throws Exception {
+        Path workDirectory = Files.createDirectories(temporaryDirectory.resolve(".rossumworks/octocat-hello-world"));
+        Files.writeString(workDirectory.resolve(EventsFile.FILE_NAME), """
+                {"time":"2026-11-22T17:20:00Z","type":"action-end","issue":7,"action":"build","duration_s":37}
+                """);
+
+        int exitCode = showStatistics("stats", "--defaults");
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_SUCCESS);
+        assertThat(outputBytes.toString(StandardCharsets.UTF_8)).contains("#7", "build", "37s");
+    }
+
+    @Test
+    void statsWithoutAnEventsFileTellsTheReason() {
+        int exitCode = showStatistics("stats", "--defaults");
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_FAILURE);
+        assertThat(errorBytes.toString(StandardCharsets.UTF_8)).contains("events.jsonl does not exist");
+    }
+
+    @Test
+    void statsRefusesTheDefinitionOption() {
+        int exitCode = showStatistics("stats", "--definition", "folder");
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_FAILURE);
+        assertThat(errorBytes.toString(StandardCharsets.UTF_8)).isEqualToNormalizingNewlines(USAGE + "\n");
+    }
+
+    @Test
+    void statsRefusesTheFeatureOptions() {
+        int exitCode = showStatistics("stats", "--defaults", "--feature", "170", "--feature-branch", "feature/isolation");
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_FAILURE);
+        assertThat(errorBytes.toString(StandardCharsets.UTF_8)).isEqualToNormalizingNewlines(USAGE + "\n");
+    }
+
+    @Test
     void describesTheWebAddress() {
         assertThat(Main.describeWebAddress(webSettings("127.0.0.1", 8090))).isEqualTo("http://127.0.0.1:8090/");
         assertThat(Main.describeWebAddress(webSettings("::1", 8090))).isEqualTo("http://[::1]:8090/");
@@ -627,8 +688,21 @@ class MainTest {
 
     @Test
     void aPageWithoutAPasswordHasNoLogin() {
-        assertThat(Main.createLogin(webSettingsWithoutPassword("127.0.0.1"))).isInstanceOf(NoPasswordLogin.class);
-        assertThat(Main.createLogin(webSettings("127.0.0.1", 8090))).isInstanceOf(PasswordLogin.class);
+        assertThat(Main.createLogin(webSettingsWithoutPassword("127.0.0.1"), Optional.empty()))
+                .isInstanceOf(NoPasswordLogin.class);
+        assertThat(Main.createLogin(webSettings("127.0.0.1", 8090), Optional.empty()))
+                .isInstanceOf(PasswordLogin.class);
+    }
+
+    @Test
+    void aFeatureFactoryHasItsOwnSessionCookie() {
+        assertThat(createSessionCookie(Optional.empty())).startsWith("factory_session=abc;");
+        assertThat(createSessionCookie(Optional.of(new FeatureTarget(170, "feature/isolation"))))
+                .startsWith("factory_session_feature_170=abc;");
+    }
+
+    private static String createSessionCookie(Optional<FeatureTarget> feature) {
+        return ((PasswordLogin) Main.createLogin(webSettings("127.0.0.1", 8090), feature)).sessionCookie("abc");
     }
 
     @Test
@@ -768,21 +842,37 @@ class MainTest {
                 });
     }
 
+    /** A GitHub with the open feature issue 170. It records each connection of the start. */
+    private GitHubClient connectToFakeGitHub(RepositoryName repository, String token) {
+        gitHubConnections.add(repository.fullName() + " " + token);
+        FakeGitHubClient gitHub = new FakeGitHubClient();
+        gitHub.addIssue(170, "Isolation", "The feature.");
+        return gitHub;
+    }
+
     private record StartedWorker(FactoryConfiguration configuration, DefinitionChoice definition) {
     }
 
     private int runDefaultMode(String[] arguments, Map<String, String> environment,
                                Optional<RepositoryName> repository, List<StartedWorker> started,
                                List<String> checkedPaths) {
+        return runDefaultMode(arguments, environment, repository,
+                (configuration, provider, retries, token, errorStream, definition) -> {
+                    started.add(new StartedWorker(configuration, definition));
+                    return Main.EXIT_SUCCESS;
+                }, checkedPaths);
+    }
+
+    private int runDefaultMode(String[] arguments, Map<String, String> environment,
+                               Optional<RepositoryName> repository, Main.WorkerStarter starter,
+                               List<String> checkedPaths) {
         Path home = temporaryDirectory.resolve("home");
         return Main.run(arguments, environment, errors,
                 () -> {
                     throw new AssertionError("The test reached gh");
                 },
-                (configuration, provider, retries, token, errorStream, definition) -> {
-                    started.add(new StartedWorker(configuration, definition));
-                    return Main.EXIT_SUCCESS;
-                }, createDefaultModeGit(checkedPaths), new WorkerFileFinder(home, () -> repository));
+                starter, createDefaultModeGit(checkedPaths), new WorkerFileFinder(home, () -> repository),
+                this::connectToFakeGitHub);
     }
 
     @Test
@@ -795,6 +885,131 @@ class MainTest {
         assertThat(exitCode).isEqualTo(Main.EXIT_SUCCESS);
         assertThat(started).extracting(StartedWorker::configuration).containsExactly(
                 DefaultConfiguration.forRepository(DEFAULT_MODE_REPOSITORY, temporaryDirectory.resolve("home")));
+        assertThat(gitHubConnections).isEmpty();
+    }
+
+    private static final String[] START_OF_THE_FEATURE = {"run", "--defaults", "--feature", "170",
+            "--feature-branch", "feature/isolation"};
+
+    @Test
+    void givesTheFeatureToTheWorker() throws IOException {
+        List<StartedWorker> started = new ArrayList<>();
+
+        int exitCode = runDefaultMode(START_OF_THE_FEATURE, createEnvironmentWithAllCommands(),
+                Optional.of(DEFAULT_MODE_REPOSITORY), started, new ArrayList<>());
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_SUCCESS);
+        FactoryConfiguration configuration = started.getFirst().configuration();
+        assertThat(configuration.feature()).contains(new FeatureTarget(170, "feature/isolation"));
+        assertThat(configuration.workDirectory().toString()).endsWith("-feature-170");
+    }
+
+    @Test
+    void aWrongFeatureIssueLeavesNoWorkFolder() throws IOException {
+        List<StartedWorker> started = new ArrayList<>();
+        String[] startOfAMissingFeature = {"run", "--defaults", "--feature", "171",
+                "--feature-branch", "feature/isolation"};
+
+        int exitCode = runDefaultMode(startOfAMissingFeature, createEnvironmentWithAllCommands(),
+                Optional.of(DEFAULT_MODE_REPOSITORY), started, new ArrayList<>());
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_FAILURE);
+        assertThat(errorText()).contains("The feature issue #171 does not exist.");
+        assertThat(started).isEmpty();
+        assertThat(gitHubConnections).containsExactly("octocat/hello-world test-token");
+        assertThat(temporaryDirectory.resolve("home/.rossumworks/octocat-hello-world-feature-171")).doesNotExist();
+    }
+
+    @Test
+    void aSecondFeatureFactoryDoesNotTouchTheWorkFolderInUse() throws Exception {
+        Path workDirectory = temporaryDirectory.resolve("home/.rossumworks/octocat-hello-world-feature-170");
+        List<StartedWorker> started = new ArrayList<>();
+
+        int exitCode;
+        try (WorkFolderLock firstFactory = WorkFolderLock.acquire(workDirectory)) {
+            exitCode = runDefaultMode(START_OF_THE_FEATURE, createEnvironmentWithAllCommands(),
+                    Optional.of(DEFAULT_MODE_REPOSITORY), started, new ArrayList<>());
+        }
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_FAILURE);
+        assertThat(errorText()).contains("A worker already uses the work folder " + workDirectory + ".");
+        assertThat(started).isEmpty();
+        assertThat(workDirectory.resolve("gatekeeper.git")).doesNotExist();
+        assertThat(workDirectory.resolve("repository")).doesNotExist();
+    }
+
+    @Test
+    void aFeatureFactoryKeepsTheLockWhileItsWorkerRuns() throws IOException {
+        List<Path> refusedFolders = new ArrayList<>();
+        Main.WorkerStarter starter = (configuration, provider, retries, token, errorStream, definition) -> {
+            assertThatThrownBy(() -> WorkFolderLock.acquire(configuration.workDirectory()))
+                    .isInstanceOf(Main.StartupException.class);
+            refusedFolders.add(configuration.workDirectory());
+            return Main.EXIT_SUCCESS;
+        };
+
+        for (int start = 1; start <= 2; start++) {
+            assertThat(runDefaultMode(START_OF_THE_FEATURE, createEnvironmentWithAllCommands(),
+                    Optional.of(DEFAULT_MODE_REPOSITORY), starter, new ArrayList<>())).isEqualTo(Main.EXIT_SUCCESS);
+        }
+
+        assertThat(refusedFolders).hasSize(2);
+    }
+
+    @Test
+    void aNormalFactoryTakesNoLock() throws Exception {
+        List<StartedWorker> started = new ArrayList<>();
+        Path workDirectory = temporaryDirectory.resolve("home/.rossumworks/octocat-hello-world");
+
+        int exitCode;
+        try (WorkFolderLock otherFactory = WorkFolderLock.acquire(workDirectory)) {
+            exitCode = runDefaultMode(new String[] {"run", "--defaults"}, createEnvironmentWithAllCommands(),
+                    Optional.of(DEFAULT_MODE_REPOSITORY), started, new ArrayList<>());
+        }
+
+        assertThat(exitCode).isEqualTo(Main.EXIT_SUCCESS);
+        assertThat(started).hasSize(1);
+    }
+
+    /** The feature branch starts from the target branch of the definition, and then it replaces this branch. */
+    @Test
+    void preparesTheFeatureBeforeTheFeatureBranchReplacesTheTargetBranch() throws Exception {
+        FakeGitHubClient gitHub = new FakeGitHubClient();
+        gitHub.addIssue(170, "Isolation", "The feature.");
+        gitHub.addBranchHead("main", "m1");
+        gitHub.addBranchHead("develop", "d1");
+        FactoryConfiguration configuration = configuration(Optional.empty())
+                .forFeature(new FeatureTarget(170, "feature/isolation"));
+
+        DefinitionSource definitions = Main.prepareFeatureDefinitions(configuration, gitHub,
+                createDefaultModeGit(new ArrayList<>()), createDefinitionsFor("develop"));
+
+        assertThat(gitHub.createdBranches()).containsExactly(entry("feature/isolation", "d1"));
+        assertThat(gitHub.labelsOf(170)).contains("factory:feature");
+        assertThat(definitions.current().orElseThrow().definition().mergeTargetBranch())
+                .isEqualTo("feature/isolation");
+    }
+
+    @Test
+    void aNormalFactoryKeepsItsDefinitions() throws Exception {
+        FakeGitHubClient gitHub = new FakeGitHubClient();
+        DefinitionSource source = createDefinitionsFor("develop");
+
+        assertThat(Main.prepareFeatureDefinitions(configuration(Optional.empty()), gitHub,
+                createRecordingGit(new ArrayList<>()), source)).isSameAs(source);
+        assertThat(gitHub.createdBranches()).isEmpty();
+    }
+
+    private DefinitionSource createDefinitionsFor(String targetBranch) {
+        DefinitionVersion version = new DefinitionVersion("abc123",
+                BuiltInDefinition.load().withMergeTargetBranch(targetBranch));
+        return (DefinitionSource) Proxy.newProxyInstance(DefinitionSource.class.getClassLoader(),
+                new Class<?>[] {DefinitionSource.class}, (proxy, method, arguments) -> {
+                    if (method.getName().equals("current")) {
+                        return Optional.of(version);
+                    }
+                    throw new AssertionError("The test used definitions." + method.getName());
+                });
     }
 
     @Test

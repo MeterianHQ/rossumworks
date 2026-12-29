@@ -16,7 +16,11 @@ if [ "$FAKE_CLAUDE_LIVE_OLD_TRUST" = 1 ]; then
     echo "Conversation line $line"
   done
 else
-  echo "Quick safety check: Is this a project you trust? > 1. No, exit  2. Yes, I trust this folder"
+  trusted_object="${FAKE_CLAUDE_LIVE_TRUSTED_OBJECT:-repository}"
+  echo " Trust this $trusted_object?"
+  echo " ❯ No, exit"
+  echo "   Yes, I trust this $trusted_object"
+  echo " enter to confirm · esc to cancel"
 fi
 if [ -n "$FAKE_CLAUDE_LIVE_DEAF_SECONDS" ]; then
   # The real claude shows the trust prompt before it reads the keys: it loses the keys of this time.

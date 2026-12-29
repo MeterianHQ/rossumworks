@@ -58,6 +58,8 @@ for example `rossumworks-$VERSION-linux-x64`. To use a native program, do these 
 4. On a Mac, run `xattr -d com.apple.quarantine <program>`. See the note below.
 5. Run `./<program> self-check`.
 
+For all the steps and settings of a Mac, see [The factory on macOS](macos.md).
+
 **The quarantine flag on macOS.** A browser puts the quarantine flag on each file that it downloads. The program
 has no Apple signature, so macOS blocks a program with this flag. The command of step 4 removes the flag. A
 file that you download with `curl` has no flag, and then `xattr` shows an error that you can ignore. `run.sh`
@@ -99,8 +101,8 @@ from the source. See [Contributing](../CONTRIBUTING.md).
 The default folder `.factory` is a copy of
 [`src/main/resources/factory/`](../src/main/resources/factory/), with the build command and the target branch
 of your repository. It holds `factory.yaml`, the prompt files of the default workflow, and the script `run.sh`.
-`create` does not copy `prompts/resume.md`, because the default workflow does not use it. You can change the
-files later. See [Factory definition](factory-definition.md).
+`create` does not copy `prompts/resume.md` and `prompts/retrospective.md`, because the default workflow does not use
+them. You can change the files later. See [Factory definition](factory-definition.md).
 
 When `JAVA_HOME` is set and your repository has `mvnw`, `gradlew`, or `pom.xml`, `create` adds
 `build.environment.JAVA_HOME` to `worker.yaml`.
@@ -138,11 +140,12 @@ A parameter gives the answer to a question, so `create` does not ask it:
 | `--work-directory <path>` | The work folder. | `~/.rossumworks/<owner>-<name>` |
 | `--web <address:port>` | The address of the board. `create` then asks for the password two times, and writes only its hash. Push Enter at the first question for no password. | `127.0.0.1:8090` |
 | `--no-web` | No board. | |
-| `--terminal-command "<command>"` | The terminal command of the live mode. See [Live mode](live-mode.md). | `gnome-terminal --` when it is installed. Else, no command. |
+| `--terminal-command "<command>"` | The terminal command of the live mode. See [Live mode](live-mode.md). | `gnome-terminal --` when it is installed. Else, no command in the file, and the worker uses the default of the system. |
 | `--build-command "<command>"` | The build command of `.factory`. | `./mvnw verify` with `mvnw`, `./gradlew build` with `gradlew`, `mvn -B verify` with `pom.xml`, `npm test` with `package.json`. The first file in this order gives the default. Else, no default. |
 | `--provider <name>` | `subscription` or `anthropic-api-key`. See [Providers](providers.md). | `subscription` |
 | `--daily-budget-usd <amount>` | The daily budget in US dollars, from 0.01 to 1000000. Only for `anthropic-api-key`. | No default |
 | `--definition <folder>` | The definition folder. `create` writes the default definition there, and opens no pull request. See [Factory definition](factory-definition.md), section 17. | No folder: `create` opens the pull request `factory/setup`. |
+| `--sign-commits` | Sign the commits of the factory with the author and the key of your git settings, without the question. See "The signed commits" below. | No signature without a terminal. |
 | `--yes` | The confirmation. | No |
 
 Without a terminal, `create` asks no question. It uses the parameters and the defaults. It then needs these
@@ -152,6 +155,24 @@ parameters:
 - `--yes`, to open the pull request.
 - `--build-command`, when it cannot find the build command.
 - `--daily-budget-usd`, with `--provider anthropic-api-key`.
+- `--sign-commits`, when the factory must sign its commits.
+
+### The signed commits
+
+`create` reads the git settings `user.name`, `user.email`, `user.signingkey`, and `gpg.format`, as `git config`
+gives them in the current folder. It also reads the program that signs: `gpg.ssh.program` for an SSH key,
+`gpg.x509.program` for an X.509 key, and `gpg.openpgp.program` or `gpg.program` for a GPG key. When all of
+`user.name`, `user.email`, and `user.signingkey` exist, `create` shows them, and asks "Sign the commits of the
+factory with this author and key? [y/n]".
+
+- With `y`, the commit `factory/setup` has your name and your signature. `create` also writes the section
+  `commits` in `worker.yaml`, so that the worker signs each later commit.
+- With `n`, or without a signing key in your git settings, the author is `rossumworks`, and the commits have no
+  signature.
+- With `--sign-commits` and without a signing key in your git settings, `create` stops.
+- Without a terminal and without `--sign-commits`, `create` does not read your git settings.
+
+See [Configuration](configuration.md), "The signed commits".
 
 ## Start the worker
 

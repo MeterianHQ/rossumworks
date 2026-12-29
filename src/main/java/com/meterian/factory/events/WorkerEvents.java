@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Writes one JSON line for each event of the worker, so that an agent can monitor the worker. A line has the
@@ -43,13 +44,13 @@ public final class WorkerEvents {
      * @param event   empty for a move without an event: a limit, a move of on-any-state, or a move of the worker
      * @param entries the count and the limit of each state with a limit, for example "1/3"
      */
-    public void writeMove(int issueNumber, String fromState, Optional<String> event, String toState, String column,
+    public void writeMove(int issueNumber, String fromState, Optional<String> event, String toState, String stage,
                            Map<String, String> entries) {
         Map<String, Object> fields = new LinkedHashMap<>();
         fields.put("from", fromState);
         event.ifPresent(name -> fields.put("event", name));
         fields.put("to", toState);
-        fields.put("column", column);
+        fields.put("stage", stage);
         fields.put("entries", entries);
         write("move", Optional.of(issueNumber), fields);
     }
@@ -110,9 +111,22 @@ public final class WorkerEvents {
         write("wait", Optional.empty(), fields);
     }
 
-    /** The cost of one claude session in US dollars. The daily budget of API key mode adds up these lines. */
-    public void writeCost(int issueNumber, BigDecimal costUsd) {
-        write("cost", Optional.of(issueNumber), Map.of("cost_usd", costUsd));
+    /**
+     * The daily budget of API key mode adds up the paid lines.
+     *
+     * @param costUsd         the cost of one phase in US dollars
+     * @param sessionTotalUsd the cost of all the phases of the session, empty when claude reports only the phase
+     * @param paid            false for an estimate of the subscription
+     */
+    public void writeCost(int issueNumber, String action, BigDecimal costUsd, UUID sessionId,
+                          Optional<BigDecimal> sessionTotalUsd, boolean paid) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("action", action);
+        fields.put("cost_usd", costUsd);
+        fields.put("session", sessionId.toString());
+        sessionTotalUsd.ifPresent(total -> fields.put("session_total_usd", total));
+        fields.put("paid", paid);
+        write("cost", Optional.of(issueNumber), fields);
     }
 
     private void writeWorkerEvent(String event, String version, String repository) {

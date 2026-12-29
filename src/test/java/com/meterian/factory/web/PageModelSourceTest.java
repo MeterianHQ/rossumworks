@@ -19,6 +19,7 @@ import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.FactoryDefinition;
 import com.meterian.factory.environment.SameUserSessionFiles;
 import com.meterian.factory.github.Issue;
+import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.testing.RecordStates;
 import com.meterian.factory.state.LivePlace;
@@ -39,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -58,7 +60,8 @@ class PageModelSourceTest {
     private final FakeLiveSessions liveSessions = new FakeLiveSessions();
     private final PageRequests pageRequests = new PageRequests(clock);
     private DefinitionLookup definitions = DefinitionLookup.builtInOnly(DefinitionCommits.builtInWithImplementLimit(4));
-    private Optional<String> definitionWarning = Optional.empty();
+    private Optional<String> warning = Optional.empty();
+    private UnaryOperator<FactoryConfiguration> configurationChange = UnaryOperator.identity();
     private int usedSlots = 1;
     private int runningWork = 1;
 
@@ -102,7 +105,18 @@ class PageModelSourceTest {
 
         List<String> columns = source().read(true).columns();
 
-        assertThat(columns).containsExactly("queued", "in-progress", "in-review", "waits-for-you", "blocked", "done");
+        assertThat(columns).containsExactly("queued", "in-progress", "in-review", "done");
+    }
+
+    @Test
+    void readsTheFeatureOfTheConfiguration() {
+        assertThat(source().read(true).feature()).isEmpty();
+        FeatureTarget feature = new FeatureTarget(170, "feature/isolation");
+        configurationChange = configuration -> configuration.forFeature(feature);
+
+        PageModel model = source().read(true);
+
+        assertThat(model.feature()).contains(feature);
     }
 
     private PageModelSource source() {
@@ -114,9 +128,10 @@ class PageModelSourceTest {
                 new WorkerLimits(3, Duration.ofSeconds(45), 0.90), Map.of(), IsolationMode.SAME_USER,
                 ClaudeSettings.createDefaults(), Optional.empty(), FactoryConfiguration.DEFAULT_TERMINAL_COMMAND,
                 false);
+        configuration = configurationChange.apply(configuration);
         return new PageModelSource(board, factorySwitch, collectionSwitch, usage, usage, contexts,
                 new LiveContextReader(new SameUserSessionFiles(claudeHome())), liveSessions, true, pageRequests,
-                new WorkspaceLayout(workDirectory), configuration, definitions, () -> definitionWarning,
+                new WorkspaceLayout(workDirectory), configuration, definitions, () -> warning,
                 () -> usedSlots, () -> runningWork, clock);
     }
 
@@ -182,13 +197,23 @@ class PageModelSourceTest {
     }
 
     @Test
+    void aStoppedCardHasTheColumnOfItsWork() {
+        IssueRecord inReview = RecordStates.move(RecordStates.queued(12), "review");
+        board.recordIssue(new Issue(12, "Title", "body", Set.of("factory")), RecordStates.move(inReview, "blocked"));
+
+        PageModel model = source().read(true);
+
+        assertThat(model.columnOf(model.board().cards().getFirst())).isEqualTo("in-review");
+    }
+
+    @Test
     void readsTheWarningOfTheDefinition() {
-        definitionWarning = Optional.of("The default branch has no .factory that loads: x. "
+        warning = Optional.of("The default branch has no .factory that loads: x. "
                 + "The factory takes no new issue.");
 
         PageModel model = source().read(true);
 
-        assertThat(model.definitionWarning()).isEqualTo(definitionWarning);
+        assertThat(model.warning()).isEqualTo(warning);
     }
 
     @Test

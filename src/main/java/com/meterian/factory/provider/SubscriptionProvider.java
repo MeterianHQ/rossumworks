@@ -57,6 +57,11 @@ public final class SubscriptionProvider implements Provider {
     }
 
     @Override
+    public boolean paysEachSession() {
+        return false;
+    }
+
+    @Override
     public PhaseGuard createPhaseGuard(UsageTracker usageTracker, CostEvents costEvents, Clock clock) {
         return usageTracker;
     }

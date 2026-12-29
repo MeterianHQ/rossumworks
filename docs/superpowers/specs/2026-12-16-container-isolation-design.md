@@ -450,8 +450,8 @@ A person must do this test, because the factory has no Claude login to give to a
 2. The session gave its answer and a `rate_limit_event`. The event had only the window `seven_day`. The parser of the
    worker accepts this.
 3. The link worked. A message from the browser arrived in the session, and the answer arrived in the browser.
-4. Two sessions at the same time passed three times, and both containers stayed logged in. This test was shorter than
-   the life of the access token, which is some hours. **The renewal of the token with two containers has no test yet.**
+4. Two sessions at the same time passed three times, and both containers stayed logged in. On 2026-12-29, the same
+   test ran again after the end of the access token. Both containers renewed the login, and the six sessions passed.
 5. The build passed with an empty Maven repository: 1844 tests, 0 failures, 38 skipped. 36 of the skipped tests need
    Docker. The build needed only the host `repo.maven.apache.org`.
 

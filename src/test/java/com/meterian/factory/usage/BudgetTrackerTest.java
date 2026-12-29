@@ -1,10 +1,14 @@
 package com.meterian.factory.usage;
 
+import com.meterian.factory.environment.CommandType;
+import com.meterian.factory.environment.CommandContext;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.meterian.factory.agent.PhaseRequest;
 import com.meterian.factory.agent.SessionReport;
 import com.meterian.factory.events.EventsFile;
 import com.meterian.factory.events.WorkerEvents;
+import com.meterian.factory.state.ActionType;
 import com.meterian.factory.testing.MutableClock;
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -12,6 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -26,20 +31,24 @@ class BudgetTrackerTest {
     private final MutableClock clock = new MutableClock(MORNING);
 
     private CostEvents createCostEvents() {
-        Path file = directory.resolve(EventsFile.FILE_NAME);
-        return new CostEvents(file, new WorkerEvents(new EventsFile(file), clock));
+        return new CostEvents(directory.resolve(EventsFile.FILE_NAME));
+    }
+
+    private static PhaseRequest requestOf(int issueNumber) {
+        return new PhaseRequest(issueNumber, ActionType.CODING, UUID.randomUUID(), true, Path.of("."), "Fix it",
+                List.of(), new CommandContext(CommandType.CODING_SESSION, "main"));
     }
 
     private static SessionReport reportWithCost(String cost) {
         return new SessionReport(true, "ok", Optional.of("ANTHROPIC_API_KEY"), Optional.empty(), List.of(), false,
-                Optional.of(new BigDecimal(cost)));
+                Optional.of(new BigDecimal(cost)), Optional.empty());
     }
 
     @Test
     void permitsNewPhasesBelowTheBudget() throws Exception {
         BudgetTracker tracker = new BudgetTracker(new BigDecimal("10"), createCostEvents(), clock);
 
-        tracker.recordSession(7, reportWithCost("9.99"));
+        tracker.recordSession(requestOf(7), reportWithCost("9.99"));
 
         assertThat(tracker.resumesAt()).isEmpty();
         assertThat(tracker.findBudgetStatus()).contains(
@@ -50,8 +59,8 @@ class BudgetTrackerTest {
     void stopsNewPhasesUntilMidnightAtTheBudget() throws Exception {
         BudgetTracker tracker = new BudgetTracker(new BigDecimal("10"), createCostEvents(), clock);
 
-        tracker.recordSession(7, reportWithCost("6"));
-        tracker.recordSession(8, reportWithCost("4"));
+        tracker.recordSession(requestOf(7), reportWithCost("6"));
+        tracker.recordSession(requestOf(8), reportWithCost("4"));
 
         assertThat(tracker.resumesAt()).contains(MIDNIGHT);
         assertThat(tracker.waitReason()).isEqualTo("daily budget");
@@ -60,7 +69,7 @@ class BudgetTrackerTest {
     @Test
     void startsAgainAtZeroOnTheNextDay() throws Exception {
         BudgetTracker tracker = new BudgetTracker(new BigDecimal("10"), createCostEvents(), clock);
-        tracker.recordSession(7, reportWithCost("12"));
+        tracker.recordSession(requestOf(7), reportWithCost("12"));
 
         clock.set(MIDNIGHT.plus(Duration.ofMinutes(1)));
 
@@ -70,7 +79,9 @@ class BudgetTrackerTest {
 
     @Test
     void readsTheCostOfTodayAfterARestart() throws Exception {
-        new BudgetTracker(new BigDecimal("10"), createCostEvents(), clock).recordSession(7, reportWithCost("10"));
+        EventsFile eventsFile = new EventsFile(directory.resolve(EventsFile.FILE_NAME));
+        new WorkerEvents(eventsFile, clock).writeCost(7, "coding", new BigDecimal("10"), UUID.randomUUID(),
+                Optional.of(new BigDecimal("10")), true);
 
         BudgetTracker restarted = new BudgetTracker(new BigDecimal("10"), createCostEvents(), clock);
 
@@ -81,7 +92,7 @@ class BudgetTrackerTest {
     void aSessionWithoutCostAddsNothing() throws Exception {
         BudgetTracker tracker = new BudgetTracker(new BigDecimal("10"), createCostEvents(), clock);
 
-        tracker.recordSession(7, new SessionReport(false, "The stream has no result line.", Optional.empty(),
+        tracker.recordSession(requestOf(7), new SessionReport(false, "The stream has no result line.", Optional.empty(),
                 Optional.empty(), List.of()));
 
         assertThat(tracker.findBudgetStatus().orElseThrow().costToday()).isZero();

@@ -1,6 +1,6 @@
 package com.meterian.factory.worker;
 
-import com.meterian.factory.definition.ColumnNames;
+import com.meterian.factory.definition.StageNames;
 import com.meterian.factory.state.ActionType;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.workflow.IssueDefinitionFacts;
@@ -54,7 +54,7 @@ final class CardSlots {
     }
 
     private static boolean isQueued(IssueRecord record) {
-        return ColumnNames.QUEUED.equals(record.column());
+        return StageNames.QUEUED.equals(record.stage());
     }
 
     private static boolean isDone(IssueRecord record) {

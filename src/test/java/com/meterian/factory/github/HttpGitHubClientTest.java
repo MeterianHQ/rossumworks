@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.meterian.factory.configuration.RepositoryName;
-import com.meterian.factory.state.ColumnLabels;
+import com.meterian.factory.state.StageLabels;
 import com.meterian.factory.testing.MutableClock;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -26,6 +26,8 @@ import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class HttpGitHubClientTest {
 
@@ -245,10 +247,10 @@ class HttpGitHubClientTest {
     }
 
     @Test
-    void setsTheColumnAsALabel() {
+    void setsTheStageAsALabel() {
         answerIssueWithLabels();
 
-        client.setColumn(issueWithLabels("factory:is:queued", "bug"), "in-review");
+        client.setStage(issueWithLabels("factory:is:queued", "bug"), "in-review");
 
         assertThat(reads()).isEmpty();
         assertThat(changes()).containsExactly("DELETE /repos/o/r/issues/4/labels/factory%3Ais%3Aqueued",
@@ -257,10 +259,10 @@ class HttpGitHubClientTest {
     }
 
     @Test
-    void keepsOnlyOneColumnLabel() {
+    void keepsOnlyOneStageLabel() {
         answerIssueWithLabels();
 
-        client.setColumn(issueWithLabels("factory:is:queued", "factory:is:blocked", "factory:is:done"),
+        client.setStage(issueWithLabels("factory:is:queued", "factory:is:blocked", "factory:is:done"),
                 "done");
 
         assertThat(changes()).containsExactlyInAnyOrder("DELETE /repos/o/r/issues/4/labels/factory%3Ais%3Aqueued",
@@ -268,22 +270,22 @@ class HttpGitHubClientTest {
     }
 
     @Test
-    void addsNothingWhenTheColumnIsAlreadySet() {
+    void addsNothingWhenTheStageIsAlreadySet() {
         answerIssueWithLabels();
 
-        client.setColumn(issueWithLabels("factory:is:in-review", "bug"), "in-review");
+        client.setStage(issueWithLabels("factory:is:in-review", "bug"), "in-review");
 
         assertThat(changes()).isEmpty();
     }
 
     @Test
-    void remembersTheColumnLabelThatItSetWhenTheCallerHasOlderLabels() {
+    void remembersTheStageLabelThatItSetWhenTheCallerHasOlderLabels() {
         answerIssueWithLabels();
         Issue readBeforeTheAction = issueWithLabels("factory:is:in-progress");
-        client.setColumn(readBeforeTheAction, "waits-for-you");
+        client.setStage(readBeforeTheAction, "waits-for-you");
         requests.clear();
 
-        client.setColumn(readBeforeTheAction, "in-progress");
+        client.setStage(readBeforeTheAction, "in-progress");
 
         assertThat(reads()).isEmpty();
         assertThat(changes()).containsExactly(
@@ -293,10 +295,10 @@ class HttpGitHubClientTest {
     }
 
     @Test
-    void setsTheLabelOfTheColumnAndRemovesTheOldStatusLabel() {
+    void setsTheLabelOfTheStageAndRemovesTheOldStatusLabel() {
         answerIssueWithLabels();
 
-        client.setColumn(issueWithLabels("factory:status:queued", "bug"), "in-review");
+        client.setStage(issueWithLabels("factory:status:queued", "bug"), "in-review");
 
         assertThat(changes()).containsExactlyInAnyOrder("DELETE /repos/o/r/issues/4/labels/factory%3Astatus%3Aqueued",
                 "POST /repos/o/r/issues/4/labels");
@@ -304,30 +306,30 @@ class HttpGitHubClientTest {
     }
 
     @Test
-    void createsTheLabelOfANewColumnOnce() {
+    void createsTheLabelOfANewStageOnce() {
         answerIssueWithLabels();
 
-        client.setColumn(issueWithLabels(), "needs-me");
-        client.setColumn(issueWithLabels("factory:is:needs-me"), "needs-me");
-        client.setColumn(issueWithLabels("factory:is:needs-me"), "done");
+        client.setStage(issueWithLabels(), "needs-me");
+        client.setStage(issueWithLabels("factory:is:needs-me"), "needs-me");
+        client.setStage(issueWithLabels("factory:is:needs-me"), "done");
 
         List<RecordedRequest> creations = requests.stream()
                 .filter(request -> "POST".equals(request.method()) && request.target().equals("/repos/o/r/labels"))
                 .toList();
         assertThat(creations).hasSize(2);
         assertThat(creations.get(0).body()).contains("\"name\":\"factory:is:needs-me\"")
-                .contains("\"color\":\"" + ColumnLabels.colorOf("needs-me") + "\"");
+                .contains("\"color\":\"" + StageLabels.colorOf("needs-me") + "\"");
         assertThat(creations.get(1).body()).contains("\"name\":\"factory:is:done\"");
     }
 
     @Test
-    void writesTheDisplayNameOfAFreeColumn() {
+    void writesTheDisplayNameOfAFreeStage() {
         answerIssueWithLabels();
 
-        client.setColumn(issueWithLabels(), "needs-me");
+        client.setStage(issueWithLabels(), "needs-me");
 
         assertThat(requests.get(0).body())
-                .contains("\"description\":\"Factory column: Needs me. The factory sets this label.\"");
+                .contains("\"description\":\"Factory stage: Needs me. The factory sets this label.\"");
     }
 
     @Test
@@ -589,6 +591,31 @@ class HttpGitHubClientTest {
                 "GET /repos/{o}/{r}/issues/{n}/comments", 2));
     }
 
+    @ParameterizedTest
+    @CsvSource({"admin, true", "write, true", "read, false", "none, false"})
+    void readsTheWriteAccessOfALogin(String permission, boolean expected) {
+        responder = request -> new Answer(200, "{\"permission\":\"" + permission + "\"}");
+
+        assertThat(client.hasWriteAccess("dependabot[bot]")).isEqualTo(expected);
+        assertThat(requests.getFirst().target()).endsWith("/collaborators/dependabot%5Bbot%5D/permission");
+        assertThat(client.requestCounts())
+                .containsExactlyEntriesOf(Map.of("GET /repos/{o}/{r}/collaborators/{login}/permission", 1));
+    }
+
+    @Test
+    void anUnknownLoginHasNoWriteAccess() {
+        responder = request -> new Answer(404, "{\"message\":\"Not Found\"}");
+
+        assertThat(client.hasWriteAccess("ghost")).isFalse();
+    }
+
+    @Test
+    void aFailedReadOfTheWriteAccessIsAnError() {
+        responder = request -> new Answer(502, "{}");
+
+        assertThatThrownBy(() -> client.hasWriteAccess("mona")).isInstanceOf(GitHubException.class);
+    }
+
     @Test
     void resetsTheRequestCounts() {
         responder = request -> new Answer(200, issueJson());
@@ -794,5 +821,132 @@ class HttpGitHubClientTest {
         hasTheNewComment[0] = true;
 
         assertThat(client.comments(4)).hasSize(101).last().extracting(IssueComment::id).isEqualTo(101L);
+    }
+
+    private static String issueWithAParent(String parentUrl) {
+        return "{\"number\":7,\"title\":\"T\",\"body\":\"B\",\"labels\":[],\"parent_issue_url\":"
+                + parentUrl + "}";
+    }
+
+    private static String parentUrl(String repositoryName) {
+        return "\"https://api.github.com/repos/" + repositoryName + "/issues/170\"";
+    }
+
+    @Test
+    void readsTheParentOfAnIssueInTheList() {
+        responder = request -> new Answer(200, "[" + issueWithAParent(parentUrl("o/r")) + "]");
+
+        assertThat(client.openIssuesWithLabel("factory")).extracting(Issue::parentNumber)
+                .containsExactly(Optional.of(170));
+        assertThat(requests).hasSize(1);
+    }
+
+    @Test
+    void readsTheParentOfOneIssue() {
+        responder = request -> new Answer(200, issueWithAParent(parentUrl("o/r")));
+
+        assertThat(client.issue(7).parentNumber()).contains(170);
+        assertThat(requests).hasSize(1);
+    }
+
+    @Test
+    void readsTheParentWithAnotherLetterCase() {
+        responder = request -> new Answer(200, issueWithAParent(parentUrl("O/R")));
+
+        assertThat(client.issue(7).parentNumber()).contains(170);
+    }
+
+    @Test
+    void ignoresAParentInAnotherRepository() {
+        responder = request -> new Answer(200, issueWithAParent(parentUrl("other/project")));
+
+        assertThat(client.issue(7).parentNumber()).isEmpty();
+    }
+
+    @Test
+    void anIssueWithoutAParentHasNone() {
+        responder = request -> new Answer(200, issueJson());
+        assertThat(client.issue(4).parentNumber()).isEmpty();
+
+        responder = request -> new Answer(200, issueWithAParent("null"));
+        assertThat(client.issue(7).parentNumber()).isEmpty();
+    }
+
+    @Test
+    void findsTheKindOfAnIssue() {
+        Map<String, Answer> answers = Map.of(
+                "/repos/o/r/issues/1", new Answer(200, "{\"state\":\"open\"}"),
+                "/repos/o/r/issues/2", new Answer(200, "{\"state\":\"closed\"}"),
+                "/repos/o/r/issues/3", new Answer(200, "{\"state\":\"closed\",\"pull_request\":{}}"),
+                "/repos/o/r/issues/4", new Answer(404, "{}"),
+                "/repos/o/r/issues/5", new Answer(410, "{}"));
+        responder = request -> answers.get(request.target());
+
+        assertThat(client.findIssueKind(1)).isEqualTo(IssueKind.OPEN_ISSUE);
+        assertThat(client.findIssueKind(2)).isEqualTo(IssueKind.CLOSED_ISSUE);
+        assertThat(client.findIssueKind(3)).isEqualTo(IssueKind.PULL_REQUEST);
+        assertThat(client.findIssueKind(4)).isEqualTo(IssueKind.MISSING);
+        assertThat(client.findIssueKind(5)).isEqualTo(IssueKind.MISSING);
+    }
+
+    @Test
+    void failsToFindTheKindAfterAServerError() {
+        responder = request -> new Answer(502, "{}");
+
+        assertThatThrownBy(() -> client.findIssueKind(1)).isInstanceOf(GitHubException.class)
+                .hasMessageContaining("502");
+    }
+
+    @Test
+    void createsABranch() {
+        responder = request -> new Answer(201, "{}");
+
+        assertThat(client.createBranch("feature/isolation", "abc123")).isTrue();
+
+        RecordedRequest request = requests.get(0);
+        assertThat(request.method()).isEqualTo("POST");
+        assertThat(request.target()).isEqualTo("/repos/o/r/git/refs");
+        assertThat(request.body()).isEqualTo("{\"ref\":\"refs/heads/feature/isolation\",\"sha\":\"abc123\"}");
+    }
+
+    @Test
+    void tellsThatGitHubRefusesABranch() {
+        responder = request -> new Answer(422, "{}");
+
+        assertThat(client.createBranch("feature/isolation", "abc123")).isFalse();
+    }
+
+    @Test
+    void failsWhenTheTokenCannotCreateABranch() {
+        responder = request -> new Answer(403, "{\"message\":\"Resource not accessible by integration\"}");
+
+        assertThatThrownBy(() -> client.createBranch("feature/isolation", "abc123"))
+                .isExactlyInstanceOf(GitHubException.class).hasMessageContaining("403");
+    }
+
+    @Test
+    void readsTheBaseOfAPullRequest() {
+        responder = request -> new Answer(200, "{\"base\":{\"ref\":\"feature/isolation\"}}");
+
+        assertThat(client.pullRequestBase(12)).isEqualTo("feature/isolation");
+        assertThat(requests.get(0).target()).isEqualTo("/repos/o/r/pulls/12");
+    }
+
+    @Test
+    void refusesAPullRequestWithoutABase() {
+        responder = request -> new Answer(200, "{}");
+
+        assertThatThrownBy(() -> client.pullRequestBase(12)).isInstanceOf(GitHubException.class)
+                .hasMessageContaining("#12");
+    }
+
+    @Test
+    void closesAnIssue() {
+        client.closeIssue(7);
+
+        RecordedRequest request = requests.get(0);
+        assertThat(request.method()).isEqualTo("PATCH");
+        assertThat(request.target()).isEqualTo("/repos/o/r/issues/7");
+        assertThat(request.body()).isEqualTo("{\"state\":\"closed\",\"state_reason\":\"completed\"}");
     }
 }

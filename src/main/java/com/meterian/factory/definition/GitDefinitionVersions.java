@@ -109,11 +109,11 @@ public final class GitDefinitionVersions implements DefinitionSource {
         return current;
     }
 
-    /** Without a current version, the page shows the columns of the built-in definition. */
+    /** Without a current version, the page shows the stages of the built-in definition. */
     @Override
-    public List<String> findCurrentColumns() {
+    public List<String> findCurrentStages() {
         FactoryDefinition shown = current.map(DefinitionVersion::definition).orElse(builtIn);
-        return shown.workflow().columns();
+        return shown.workflow().workStages();
     }
 
     /** The reason why the newest commit does not load, while an older good version stays current. */

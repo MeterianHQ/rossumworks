@@ -19,6 +19,7 @@ public final class LiveFiles {
 
     private static final String PLUGIN_FOLDER_NAME = "plugin";
     private static final String HOOK_FILE_NAME = "continue-hook.sh";
+    private static final String DECISIONS_REMINDER_FILE_NAME = "decisions-reminder.md";
     private static final Pattern CONTINUE_MARKER_NAME = Pattern.compile("issue-\\d+\\.continue");
     private static final String FILE_PERMISSIONS = "rw-r--r--";
     private static final String EXECUTABLE_PERMISSIONS = "rwxr-xr-x";
@@ -36,7 +37,10 @@ public final class LiveFiles {
         liveFolder.prepare();
         writeResource("plugin.json", PLUGIN_FOLDER_NAME + "/.claude-plugin/plugin.json", FILE_PERMISSIONS);
         writeResource("continue.md", PLUGIN_FOLDER_NAME + "/commands/continue.md", FILE_PERMISSIONS);
+        writeResource("how-the-factory-works.md", PLUGIN_FOLDER_NAME + "/skills/how-the-factory-works/SKILL.md",
+                FILE_PERMISSIONS);
         writeResource(HOOK_FILE_NAME, HOOK_FILE_NAME, EXECUTABLE_PERMISSIONS);
+        writeResource(DECISIONS_REMINDER_FILE_NAME, DECISIONS_REMINDER_FILE_NAME, FILE_PERMISSIONS);
     }
 
     /** Runs before each open of a live conversation, and before the other files of the issue. */
@@ -105,21 +109,33 @@ public final class LiveFiles {
         return liveFolder.resolve(HOOK_FILE_NAME);
     }
 
+    private Path decisionsReminderFile() {
+        return liveFolder.resolve(DECISIONS_REMINDER_FILE_NAME);
+    }
+
     private byte[] createSettings(int issueNumber) {
         ObjectMapper mapper = new ObjectMapper();
-        ObjectNode hook = mapper.createObjectNode();
-        hook.put("type", "command");
-        hook.put("command", ShellQuoting.join(List.of(hookFile().toString(), continueMarker(issueNumber).toString())));
-        ObjectNode group = mapper.createObjectNode();
-        group.set("hooks", mapper.createArrayNode().add(hook));
-        ArrayNode groups = mapper.createArrayNode().add(group);
+        ObjectNode hooks = mapper.createObjectNode();
+        hooks.set("UserPromptSubmit", createHookGroups(mapper,
+                List.of(hookFile().toString(), continueMarker(issueNumber).toString())));
+        // Claude gives the output of this hook to the agent at each start, and again after it compacts the session.
+        hooks.set("SessionStart", createHookGroups(mapper, List.of("cat", decisionsReminderFile().toString())));
         ObjectNode root = mapper.createObjectNode();
-        root.set("hooks", mapper.createObjectNode().set("UserPromptSubmit", groups));
+        root.set("hooks", hooks);
         try {
             return mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(root);
         } catch (IOException exception) {
             throw new UncheckedIOException("Cannot create the settings of the issue " + issueNumber, exception);
         }
+    }
+
+    private static ArrayNode createHookGroups(ObjectMapper mapper, List<String> commandWords) {
+        ObjectNode hook = mapper.createObjectNode();
+        hook.put("type", "command");
+        hook.put("command", ShellQuoting.join(commandWords));
+        ObjectNode group = mapper.createObjectNode();
+        group.set("hooks", mapper.createArrayNode().add(hook));
+        return mapper.createArrayNode().add(group);
     }
 
     private void writeResource(String resourceName, String fileName, String permissions) {

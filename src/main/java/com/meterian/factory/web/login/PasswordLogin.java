@@ -30,7 +30,6 @@ public final class PasswordLogin implements PageLogin {
     public static final Duration LOCK_DURATION = Duration.ofMinutes(15);
     public static final Duration SESSION_LIFETIME = Duration.ofDays(30);
 
-    private static final String SESSION_COOKIE_NAME = "factory_session";
     private static final String FORM_CONTENT_TYPE = "application/x-www-form-urlencoded";
     private static final String WRONG_PASSWORD_MESSAGE = "The password is not correct.";
     private static final String LOCKED_MESSAGE = "Too many wrong passwords. Try again after %s.";
@@ -38,13 +37,19 @@ public final class PasswordLogin implements PageLogin {
 
     private final PasswordHash hash;
     private final Clock clock;
+    private final String cookieName;
     private final SessionStore sessions;
     private final WrongPasswordLock lock = new WrongPasswordLock(MAXIMUM_WRONG_PASSWORDS, LOCK_DURATION);
     private final PasswordFormReader formReader = new PasswordFormReader(MAXIMUM_BODY_BYTES);
 
-    public PasswordLogin(PasswordHash hash, Clock clock, SecureRandom random) {
+    /**
+     * @param cookieName the name of the session cookie. A browser sends the cookies of a host to all its ports, so
+     *                   two factories on one host need two names
+     */
+    public PasswordLogin(PasswordHash hash, Clock clock, SecureRandom random, String cookieName) {
         this.hash = hash;
         this.clock = clock;
+        this.cookieName = cookieName;
         this.sessions = new SessionStore(random, MAXIMUM_SESSIONS);
     }
 
@@ -64,7 +69,7 @@ public final class PasswordLogin implements PageLogin {
     }
 
     public String sessionCookie(String token) {
-        return SESSION_COOKIE_NAME + "=" + token + "; Max-Age=" + SESSION_LIFETIME.toSeconds()
+        return cookieName + "=" + token + "; Max-Age=" + SESSION_LIFETIME.toSeconds()
                 + "; Path=/; HttpOnly; SameSite=Strict";
     }
 
@@ -104,7 +109,7 @@ public final class PasswordLogin implements PageLogin {
     private boolean hasValidSessionCookie(String cookieHeader) {
         for (String cookie : cookieHeader.split(";")) {
             int separator = cookie.indexOf('=');
-            if (separator > 0 && cookie.substring(0, separator).trim().equals(SESSION_COOKIE_NAME)
+            if (separator > 0 && cookie.substring(0, separator).trim().equals(cookieName)
                     && isValidSession(cookie.substring(separator + 1).trim())) {
                 return true;
             }

@@ -6,7 +6,7 @@ import com.meterian.factory.board.BoardUpdates;
 import com.meterian.factory.board.CollectionSwitch;
 import com.meterian.factory.board.FactorySwitch;
 import com.meterian.factory.configuration.FactoryConfiguration;
-import com.meterian.factory.definition.ColumnNames;
+import com.meterian.factory.definition.StageNames;
 import com.meterian.factory.definition.DefinitionSource;
 import com.meterian.factory.definition.DefinitionVersion;
 import com.meterian.factory.definition.StateDefinition;
@@ -14,6 +14,7 @@ import com.meterian.factory.definition.WorkflowDefinition;
 import com.meterian.factory.environment.ResultFiles;
 import com.meterian.factory.events.FactoryVersion;
 import com.meterian.factory.events.WorkerEvents;
+import com.meterian.factory.feature.FeatureScope;
 import com.meterian.factory.github.GitHubClient;
 import com.meterian.factory.github.GitHubException;
 import com.meterian.factory.github.GitHubRateLimitException;
@@ -32,6 +33,7 @@ import com.meterian.factory.state.StatusComment;
 import com.meterian.factory.workflow.IssueDefinitionFacts;
 import com.meterian.factory.workflow.IssueText;
 import com.meterian.factory.workflow.IssueWorkflow;
+import com.meterian.factory.workflow.LiveDecisions;
 import com.meterian.factory.workflow.MergedIssue;
 import com.meterian.factory.workflow.MoveReport;
 import com.meterian.factory.workflow.OnAnyStateMoves;
@@ -88,8 +90,10 @@ public final class Worker {
     private final RestartPreparation restartPreparation;
     private final EnterRequests enterRequests;
     private final StartAgainRequests startAgainRequests;
+    private final OtherTargetBlock otherTargetBlock;
     private final LiveRecordCheck liveRecordCheck;
     private final LiveSessions liveSessions;
+    private final LiveDecisions liveDecisions;
     private final RateLimitWait rateLimitWait;
     private final IssueClaim issueClaim;
     private final OwnershipRelease ownershipRelease;
@@ -123,6 +127,8 @@ public final class Worker {
     private final WaitingTakeOvers waitingTakeOvers = new WaitingTakeOvers();
     private final StartRefusals startRefusals = new StartRefusals();
     private final UnassignedIssueNotices unassignedIssueNotices = new UnassignedIssueNotices();
+    private final FeatureScope featureScope;
+    private final IgnoredSubIssueNotices ignoredSubIssueNotices;
     private volatile boolean credentialMismatchFound;
     private boolean labelsEnsured;
 
@@ -137,6 +143,7 @@ public final class Worker {
         this.workflow = workflow;
         this.definitions = definitions;
         this.phaseStopper = phaseStopper;
+        this.liveDecisions = new LiveDecisions(gitHub, resultFiles);
         this.pageRequests = pageRequests;
         this.workerLogin = workerLogin;
         this.executor = executor;
@@ -149,8 +156,11 @@ public final class Worker {
         this.onAnyStateMoves = new OnAnyStateMoves(definitions, layout, events, resultFiles);
         this.workerMove = new WorkerMove(new MoveReport(events));
         this.restartPreparation = new RestartPreparation(gitHub, layout, definitions, workerMove);
-        this.enterRequests = new EnterRequests(gitHub, workflow);
-        this.startAgainRequests = new StartAgainRequests(gitHub, statusPublisher, definitions, workerMove);
+        this.enterRequests = new EnterRequests(gitHub, workflow, board, pageRequests);
+        this.startAgainRequests = new StartAgainRequests(gitHub, statusPublisher, definitions, workerMove,
+                configuration.feature());
+        this.otherTargetBlock = new OtherTargetBlock(configuration.feature(), gitHub, statusPublisher, definitions,
+                onAnyStateMoves, workerMove, phaseStopper, liveSessions);
         this.liveRecordCheck = new LiveRecordCheck(liveSessions, statusPublisher);
         this.liveSessions = liveSessions;
         this.rateLimitWait = new RateLimitWait(clock, events);
@@ -160,6 +170,8 @@ public final class Worker {
                 onAnyStateMoves, workerMove);
         this.earlierOwnerRecord = new EarlierOwnerRecord(gitHub, workerLogin);
         this.cardSlots = new CardSlots(new IssueDefinitionFacts(definitions));
+        this.featureScope = new FeatureScope(configuration.feature());
+        this.ignoredSubIssueNotices = new IgnoredSubIssueNotices(featureScope);
         this.pollWait = new PollWait(configuration.limits().pollInterval(), EARLY_POLL_DELAY);
     }
 
@@ -273,6 +285,11 @@ public final class Worker {
     /** Tells if the worker stopped because a claude session did not use the credential of the provider. */
     public boolean foundACredentialMismatch() {
         return credentialMismatchFound;
+    }
+
+    /** Tells why a feature factory starts no action, when its feature is not open. */
+    public Optional<String> findFeatureWarning() {
+        return featureScope.findWarning();
     }
 
     /**
@@ -419,7 +436,7 @@ public final class Worker {
     }
 
     private static boolean isQueued(IssueRecord record) {
-        return ColumnNames.QUEUED.equals(record.column());
+        return StageNames.QUEUED.equals(record.stage());
     }
 
     private void ensureLabelsOnce() {
@@ -436,12 +453,32 @@ public final class Worker {
         labelsEnsured = true;
     }
 
-    /** An issue with the label human is for a person only, so the factory does not see it. */
+    /**
+     * An issue with the label human is for a person only, and an issue out of the scope is for another factory. The
+     * factory does not see them. The read of the features comes second, so that their list is the newer list.
+     */
     private List<Issue> readLabeledIssues() {
-        return gitHub.openIssuesWithLabel(FACTORY_LABEL).stream()
-                .filter(issue -> !isForAHuman(issue))
+        List<Issue> labeledIssues = gitHub.openIssuesWithLabel(FACTORY_LABEL);
+        rememberOpenFeatures(gitHub.openIssuesWithLabel(RequestLabels.FEATURE));
+        reportIgnoredSubIssues(labeledIssues);
+        return labeledIssues.stream()
+                .filter(this::isForThisFactory)
                 .sorted(Comparator.comparingInt(Issue::number))
                 .toList();
+    }
+
+    /** The log gets a line only when the warning changes. */
+    private void rememberOpenFeatures(List<Issue> openFeatures) {
+        Optional<String> earlierWarning = featureScope.findWarning();
+        featureScope.rememberOpenFeatures(openFeatures);
+        featureScope.findWarning().filter(warning -> !earlierWarning.equals(Optional.of(warning)))
+                .ifPresent(warning -> LOGGER.log(System.Logger.Level.WARNING, warning));
+    }
+
+    private void reportIgnoredSubIssues(List<Issue> labeledIssues) {
+        List<Issue> issuesForAFactory = labeledIssues.stream().filter(issue -> !isForAHuman(issue)).toList();
+        ignoredSubIssueNotices.findNewLines(issuesForAFactory)
+                .forEach(line -> LOGGER.log(System.Logger.Level.INFO, line));
     }
 
     private static Set<Integer> numbersOf(List<Issue> issues) {
@@ -615,6 +652,15 @@ public final class Worker {
         }
         IssueRecord afterStartAgain = StartAgainRequests.isRequested(issue)
                 ? startAgainRequests.startAgain(issue, record) : record;
+        Optional<IssueRecord> recordOfAnotherTarget = otherTargetBlock.blockIfNeeded(issue, afterStartAgain);
+        if (recordOfAnotherTarget.isPresent()) {
+            cardSlots.forget(issueNumber);
+            board.recordIssue(issue, recordOfAnotherTarget.get());
+            if (OtherTargetBlock.hasTheNoteOfTheBlock(recordOfAnotherTarget.get())) {
+                enterRequests.refuseIfRequested(issue);
+            }
+            return Optional.empty();
+        }
         boolean entersNow = EnterRequests.isRequested(issue)
                 && (!mayOpenANewSession(afterStartAgain) || mayTakeANewSlot(issueNumber));
         boolean waitsForTheEnter = EnterRequests.isRequested(issue) && !entersNow;
@@ -792,7 +838,8 @@ public final class Worker {
     private Optional<IssueRecord> createQueuedRecord(int issueNumber) {
         Optional<DefinitionVersion> version = definitions.current();
         return version.map(current -> IssueRecord.queued(issueNumber, current.definition().workflow().start())
-                .withDefinitionVersion(current.identifier()));
+                .withDefinitionVersion(current.identifier())
+                .withFeature(configuration.feature()));
     }
 
     /** There is no record before the first record, so the publisher always writes it. */
@@ -888,7 +935,7 @@ public final class Worker {
         try {
             while (mayContinue(issueNumber) && !isEnterRequested(issueNumber) && !factorySwitch.isStopRequested()) {
                 Issue issue = gitHub.issue(issueNumber);
-                if (isForAHuman(issue) || !isOwnedBeforeTheAction(issue)) {
+                if (!isForThisFactory(issue) || !isOwnedBeforeTheAction(issue)) {
                     break;
                 }
                 IssueRecord next = workflow.advance(kept);
@@ -931,6 +978,10 @@ public final class Worker {
 
     private synchronized boolean mayContinue(int issueNumber) {
         return !isStopped() && !blockedIssues.contains(issueNumber) && !issuesOfAnotherOwner.contains(issueNumber);
+    }
+
+    private boolean isForThisFactory(Issue issue) {
+        return !isForAHuman(issue) && featureScope.contains(issue);
     }
 
     private static boolean isForAHuman(Issue issue) {
@@ -1057,6 +1108,7 @@ public final class Worker {
                 noteBlockWithoutEffect(moveToFinishState(base.get()), onGitHub);
                 return;
             }
+            postLiveDecisions(base.get());
             IssueRecord blocked = onAnyStateMoves.moveToBlockTarget(base.get(), OWNER_BLOCK_NOTE).withoutLive();
             statusPublisher.publish(gitHub.issue(issueNumber), onGitHub.orElse(null), blocked);
             liveSessions.clearContinueRequest(issueNumber);
@@ -1158,7 +1210,15 @@ public final class Worker {
             return record;
         }
         phaseStopper.closeLiveSession(record.issueNumber());
+        postLiveDecisions(record);
         return record.withoutLive();
+    }
+
+    /** A block also ends a conversation, so the decisions of the owner go to the issue. */
+    private void postLiveDecisions(IssueRecord record) {
+        if (record.live().isPresent()) {
+            liveDecisions.post(record.issueNumber(), layout.worktree(record.issueNumber()));
+        }
     }
 
     /** Fail closed: the worker stops and ends the phases that run. */

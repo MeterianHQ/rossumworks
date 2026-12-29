@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.entry;
 import com.meterian.factory.configuration.ClaudeSettings;
 import com.meterian.factory.environment.CommandContext;
 import com.meterian.factory.environment.CommandType;
+import com.meterian.factory.state.ActionType;
 import com.meterian.factory.testing.TestTools;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -94,7 +95,7 @@ class ClaudeCommandTest {
 
     @Test
     void usesTheAllowedToolsOfTheRequest() {
-        PhaseRequest request = new PhaseRequest(7, sessionId, true, Path.of("."), "Fix it",
+        PhaseRequest request = new PhaseRequest(7, ActionType.CODING, sessionId, true, Path.of("."), "Fix it",
                 List.of("Read", "Bash(npm test)"), CODING_SESSION);
 
         List<String> arguments = ClaudeCommand.arguments(settings, request);
@@ -102,6 +103,21 @@ class ClaudeCommandTest {
         int toolsStart = arguments.indexOf("--allowedTools") + 1;
         int toolsEnd = arguments.indexOf("--disallowedTools");
         assertThat(arguments.subList(toolsStart, toolsEnd)).containsExactly("Read", "Bash(npm test)");
+    }
+
+    @Test
+    void aReadOnlySessionHasOnlyTheToolsThatReadFiles() {
+        List<String> arguments = ClaudeCommand.arguments(settings, requestOf(false).asReadOnly());
+
+        assertThat(arguments).containsSequence("--tools", "Read,Glob,Grep", "--strict-mcp-config");
+        assertThat(arguments).containsSequence("--resume", sessionId.toString());
+    }
+
+    @Test
+    void aUsualSessionHasNoLimitOfItsTools() {
+        List<String> arguments = ClaudeCommand.arguments(settings, requestOf(false));
+
+        assertThat(arguments).doesNotContain("--tools", "--strict-mcp-config");
     }
 
     @Test
@@ -114,7 +130,7 @@ class ClaudeCommandTest {
     }
 
     private PhaseRequest requestOf(boolean newSession) {
-        return new PhaseRequest(7, sessionId, newSession, Path.of("."), "Fix it", TestTools.ALLOWED_TOOLS,
-                CODING_SESSION);
+        return new PhaseRequest(7, ActionType.CODING, sessionId, newSession, Path.of("."), "Fix it",
+                TestTools.ALLOWED_TOOLS, CODING_SESSION);
     }
 }

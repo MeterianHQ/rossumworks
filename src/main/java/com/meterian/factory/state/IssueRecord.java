@@ -1,5 +1,7 @@
 package com.meterian.factory.state;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -16,7 +18,7 @@ import java.util.function.Consumer;
  *
  * @param state         the name of the current state of the workflow
  * @param action        the action type of the state; empty for a state without an action
- * @param column        the column of the board of the state
+ * @param stage         the stage of the state; an earlier version wrote it as the property column
  * @param previousState the value of previous: the last state with an action that does not wait for you
  * @param entries       the count of the entries of each state with a limit
  * @param pendingPrompt the prompt of the next coding action
@@ -30,13 +32,17 @@ import java.util.function.Consumer;
  *                            in its work folder; empty after an approved round, or when the issue text changed
  * @param pausedEntry true when a live conversation paused the started action of the previous state, so the return
  *                    with continue continues this entry and does not count it again
+ * @param feature     the work of the feature factory that started the issue; empty for a normal factory.
+ *                    The status comment then has no key for it, so an older version can read the comment
+ * @param lastReadCommentId the id of the newest owner comment that the agent session read; empty when it read none.
+ *                          The status comment then has no key for it, so an older version can read the comment
  */
 public record IssueRecord(
         int issueNumber,
         UUID sessionId,
         String state,
         Optional<ActionType> action,
-        String column,
+        @JsonAlias("column") String stage,
         Optional<String> previousState,
         Map<String, Integer> entries,
         Optional<PendingPrompt> pendingPrompt,
@@ -67,9 +73,11 @@ public record IssueRecord(
         Optional<CheckRunWait> checkRunWait,
         Optional<String> reviewsApprovedTree,
         Optional<String> earlierFindingsHash,
-        boolean pausedEntry) {
+        boolean pausedEntry,
+        @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<FeatureTarget> feature,
+        @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Long> lastReadCommentId) {
 
-    private static final String QUEUED_COLUMN = "queued";
+    private static final String QUEUED_STAGE = "queued";
 
     /** A record from before a new field reads the field as empty. */
     public IssueRecord {
@@ -91,16 +99,19 @@ public record IssueRecord(
         checkRunWait = checkRunWait == null ? Optional.empty() : checkRunWait;
         reviewsApprovedTree = reviewsApprovedTree == null ? Optional.empty() : reviewsApprovedTree;
         earlierFindingsHash = earlierFindingsHash == null ? Optional.empty() : earlierFindingsHash;
+        feature = feature == null ? Optional.empty() : feature;
+        lastReadCommentId = lastReadCommentId == null ? Optional.empty() : lastReadCommentId;
     }
 
     /** A new issue in the start state, whose action is always prepare. previous is the start state. */
     public static IssueRecord queued(int issueNumber, String startState) {
         return new IssueRecord(issueNumber, UUID.randomUUID(), startState, Optional.of(ActionType.PREPARE),
-                QUEUED_COLUMN, Optional.of(startState), Map.of(), Optional.empty(), false, Map.of(),
+                QUEUED_STAGE, Optional.of(startState), Map.of(), Optional.empty(), false, Map.of(),
                 Optional.empty(), false, List.of(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), List.of(), false, 0, List.of(), Optional.empty(), Optional.empty(), 0,
                 Optional.empty(), Optional.empty(), false, Optional.empty(), Optional.empty(), Optional.empty(),
-                false, Optional.empty(), Optional.empty(), Optional.empty(), false);
+                false, Optional.empty(), Optional.empty(), Optional.empty(), false, Optional.empty(),
+                Optional.empty());
     }
 
     /** The count of the entries into the state, 0 when the issue did not enter it yet. */
@@ -117,11 +128,11 @@ public record IssueRecord(
      * The action of the new state did not start yet. A move ends a wait for check runs, so that a later entry
      * into the merge gate starts a new wait.
      */
-    public IssueRecord withMove(String newState, Optional<ActionType> newAction, String newColumn) {
+    public IssueRecord withMove(String newState, Optional<ActionType> newAction, String newStage) {
         return copy(fields -> {
             fields.state = newState;
             fields.action = newAction;
-            fields.column = newColumn;
+            fields.stage = newStage;
             fields.actionStarted = false;
             fields.checkRunWait = Optional.empty();
         });
@@ -157,11 +168,12 @@ public record IssueRecord(
         return copy(fields -> fields.actionStarted = true);
     }
 
-    /** A new session has not started yet, so the next agent run starts it. */
+    /** A new session did not start and did not read a comment, so the next agent run starts it. */
     public IssueRecord withSessionId(UUID newSessionId) {
         return copy(fields -> {
             fields.sessionId = newSessionId;
             fields.agentSessionStarted = false;
+            fields.lastReadCommentId = Optional.empty();
         });
     }
 
@@ -384,6 +396,15 @@ public record IssueRecord(
         return copy(fields -> fields.handOver = Optional.empty());
     }
 
+    public IssueRecord withFeature(Optional<FeatureTarget> newFeature) {
+        return copy(fields -> fields.feature = newFeature);
+    }
+
+    /** The next coding action gives the agent only the comments after this comment. */
+    public IssueRecord withLastReadComment(long commentId) {
+        return copy(fields -> fields.lastReadCommentId = Optional.of(commentId));
+    }
+
     private IssueRecord copy(Consumer<Fields> change) {
         Fields fields = new Fields(this);
         change.accept(fields);
@@ -397,7 +418,7 @@ public record IssueRecord(
         private UUID sessionId;
         private String state;
         private Optional<ActionType> action;
-        private String column;
+        private String stage;
         private Optional<String> previousState;
         private Map<String, Integer> entries;
         private Optional<PendingPrompt> pendingPrompt;
@@ -429,13 +450,15 @@ public record IssueRecord(
         private Optional<String> reviewsApprovedTree;
         private Optional<String> earlierFindingsHash;
         private boolean pausedEntry;
+        private Optional<FeatureTarget> feature;
+        private Optional<Long> lastReadCommentId;
 
         private Fields(IssueRecord record) {
             issueNumber = record.issueNumber;
             sessionId = record.sessionId;
             state = record.state;
             action = record.action;
-            column = record.column;
+            stage = record.stage;
             previousState = record.previousState;
             entries = record.entries;
             pendingPrompt = record.pendingPrompt;
@@ -467,15 +490,18 @@ public record IssueRecord(
             reviewsApprovedTree = record.reviewsApprovedTree;
             earlierFindingsHash = record.earlierFindingsHash;
             pausedEntry = record.pausedEntry;
+            feature = record.feature;
+            lastReadCommentId = record.lastReadCommentId;
         }
 
         private IssueRecord toRecord() {
-            return new IssueRecord(issueNumber, sessionId, state, action, column, previousState, entries,
+            return new IssueRecord(issueNumber, sessionId, state, action, stage, previousState, entries,
                     pendingPrompt, actionStarted, reviews, risk, small, riskReasons, reviewedTreeHash, reviewedPatchId,
                     builtTreeHash, pullRequestNumber, statusCommentId, notes, agentSessionStarted,
                     failedReviewRounds, conflictedPaths, issueTextHash, reviewedHeadCommit, failedForwardChecks,
                     failedForwardTree, live, afterConversation, definitionVersion, approvedTree, handOver,
-                    conflictEntry, checkRunWait, reviewsApprovedTree, earlierFindingsHash, pausedEntry);
+                    conflictEntry, checkRunWait, reviewsApprovedTree, earlierFindingsHash, pausedEntry,
+                    feature, lastReadCommentId);
         }
     }
 }

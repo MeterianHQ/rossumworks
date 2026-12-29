@@ -85,7 +85,7 @@ public final class ClaudeAgentRunner implements AgentRunner {
     /** The usage and the cost of the session stay in the report. */
     private static SessionReport createUnsuccessfulReport(SessionReport report, boolean stopped) {
         return new SessionReport(false, report.resultText(), report.apiKeySource(),
-                report.contextUsage(), report.usageWindows(), stopped, report.costUsd());
+                report.contextUsage(), report.usageWindows(), stopped, report.costUsd(), report.claudeVersion());
     }
 
     @Override

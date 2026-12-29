@@ -17,6 +17,7 @@ import java.util.Optional;
 final class FactoryFolder {
 
     private static final String QUESTION_FILE = "question.md";
+    private static final String DECISIONS_FILE = "decisions.md";
     private static final String PENDING_FINDINGS_FILE = "pending-findings.json";
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final TypeReference<List<Finding>> FINDINGS_TYPE = new TypeReference<>() {
@@ -39,9 +40,23 @@ final class FactoryFolder {
         return read(QUESTION_FILE);
     }
 
-    /** The live conversation answers the question, so the merge gate does not see an open question. */
+    /** The live conversation or an owner comment answers the question, so the merge gate sees no open question. */
     void deleteQuestion() {
         delete(QUESTION_FILE);
+    }
+
+    /** The decisions of the owner that the agent wrote in the live conversation. Empty when it wrote none. */
+    Optional<String> readDecisions() {
+        return Optional.of(AgentTextFile.read(resultFiles, worktree, DECISIONS_FILE).strip())
+                .filter(decisions -> !decisions.isEmpty());
+    }
+
+    boolean hasDecisionsFile() {
+        return resultFiles.exists(worktree, DECISIONS_FILE);
+    }
+
+    void deleteDecisions() {
+        delete(DECISIONS_FILE);
     }
 
     /** Keeps the findings of the pending prompt for the next coding action, also after a restart of the worker. */

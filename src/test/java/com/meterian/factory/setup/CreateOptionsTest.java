@@ -27,6 +27,17 @@ class CreateOptionsTest {
         assertEquals(Optional.empty(), options.web());
         assertFalse(options.noWeb());
         assertFalse(options.yes());
+        assertFalse(options.signCommits());
+    }
+
+    @Test
+    void readsSignCommits() throws SetupException {
+        assertTrue(CreateOptions.parse(List.of("--sign-commits")).signCommits());
+    }
+
+    @Test
+    void theUsageShowsSignCommits() {
+        assertTrue(CreateOptions.USAGE.contains("[--sign-commits]"));
     }
 
     @Test

@@ -1,12 +1,14 @@
 package com.meterian.factory.workflow;
 
+import com.meterian.factory.definition.Condition;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.StateDefinition;
-import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.ActionType;
+import com.meterian.factory.state.IssueRecord;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** The facts of the definition of an issue that the status comment and the card show. */
 public final class IssueDefinitionFacts {
@@ -55,5 +57,35 @@ public final class IssueDefinitionFacts {
         } catch (IllegalStateException exception) {
             return false;
         }
+    }
+
+    /** The stop of the work. Empty when the state works. The record gives the values that the definition does not have. */
+    public Optional<WorkStop> findStop(IssueRecord record) {
+        Map<String, StateDefinition> states = findStates(record);
+        Condition condition = Optional.ofNullable(states.get(record.state()))
+                .filter(StateDefinition::waitsForYou)
+                .map(StateDefinition::condition)
+                .orElseGet(() -> readCondition(record));
+        if (condition == Condition.WORKING) {
+            return Optional.empty();
+        }
+        String workState = record.previousState().orElse(record.state());
+        String stage = Optional.ofNullable(states.get(workState)).map(StateDefinition::stage).orElse(record.stage());
+        return Optional.of(new WorkStop(condition, workState, stage));
+    }
+
+    /** Empty when the definition does not load. */
+    private Map<String, StateDefinition> findStates(IssueRecord record) {
+        try {
+            return definitions.definitionOf(record).workflow().states();
+        } catch (IllegalStateException exception) {
+            return Map.of();
+        }
+    }
+
+    private static Condition readCondition(IssueRecord record) {
+        Condition conditionWithoutAction = record.stage().equals(Condition.BLOCKED.stage())
+                ? Condition.BLOCKED : Condition.WAITING;
+        return record.action().map(Condition::ofAction).orElse(conditionWithoutAction);
     }
 }

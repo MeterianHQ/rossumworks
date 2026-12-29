@@ -4,7 +4,7 @@ In this tutorial, you give a small project to RossumWorks. The factory fixes a b
 [Glossary](glossary.md) gives the meaning of the terms. The
 [demo video](https://www.youtube.com/watch?v=fjbBpt8t38E) shows the factory on a sample project.
 
-<img width="1600" height="700" alt="image" src="https://github.com/user-attachments/assets/d2ace119-429e-46e5-9e45-75271845b12c" />
+![The board, with a card in each column, and the badges "Blocked", "Live", and "Waits for you"](images/board.png)
 
 ## Before you start
 
@@ -118,9 +118,15 @@ to new issues. A change of `worker.yaml` needs a restart.
 | Queued | The issue waits for a free slot. A slot is a place for one card in work. |
 | In progress | The agent changes the code. Then the worker runs the build. |
 | In review | Four reviews check the change. Then the risk check gives the risk of the change. |
-| Waits for you | The factory needs your decision. |
-| Blocked | The factory cannot continue. |
 | Done | The change is in the default branch. |
+
+When the work on an issue stops, the card stays in its column and gets a badge:
+
+| Badge | What it tells |
+|---|---|
+| Waits for you | The factory needs your decision. |
+| Live | A live conversation is open, for example for a question of the agent. |
+| Blocked | The factory cannot continue. |
 
 ![The card in the column In review, with one review that approved the change](images/tutorial/in-review.png)
 
@@ -129,10 +135,10 @@ A card can go back from "In review" to "In progress". Then a review found a prob
 The risk decides the merge:
 
 - The risk is low and the change is small: the factory merges the PR.
-- Else, the card goes to "Waits for you". Read the reason on the card. If the merge needs approval, read the PR. Then
-  push "Approve" on the card. Do not merge the PR on GitHub.
+- Else, the card gets the badge "Waits for you". Read the reason on the card. If the merge needs approval, read the
+  PR. Then push "Approve" on the card. Do not merge the PR on GitHub.
 
-A question of the agent also moves the card to "Waits for you". See [Problems](#problems).
+A question of the agent gives the card the badge "Live". See [Problems](#problems).
 
 ![The card in the column Done](images/tutorial/done.png)
 
@@ -192,19 +198,19 @@ tutorial/create-issues.sh block
 2. Add the label `factory` to the issue.
 3. Wait until the card is in "In progress".
 4. Push "Block" on the card. Confirm.
-5. Wait until the card is in "Blocked".
+5. Wait until the card has the badge "Blocked".
 6. Push "Continue". The agent continues its work.
 7. Wait as in step 3. Push "Block" again. Confirm.
-8. Wait until the card is in "Blocked".
+8. Wait until the card has the badge "Blocked".
 9. Push "Start again". Confirm. The factory discards the work and starts a new agent.
 10. If the merge needs approval, read the PR. Then push "Approve".
 11. Wait until the card is in "Done".
 
-**Expected board.** The card goes to "Blocked" in a few seconds. "Continue" moves it to "In progress". "Start again"
+**Expected board.** The card gets the badge "Blocked" in a few seconds. "Continue" removes the badge. "Start again"
 moves it to "Queued", and then to "In progress". Last, the card goes to "Done". When the risk is low and the change is
 small, the factory merges the PR without your approval.
 
-![The card in the column Blocked, with the buttons Start again and Continue](images/tutorial/blocked.png)
+![The card of the blocked issue, with the buttons Start again and Continue](images/tutorial/blocked.png)
 
 **Other results.**
 
@@ -245,7 +251,7 @@ tutorial/create-issues.sh approval
 
 5. Assign the issue to the GitHub account of the token.
 6. Add the label `factory` to the issue.
-7. Wait until the card is in "Waits for you".
+7. Wait until the card has the badge "Waits for you".
 8. Open the PR on GitHub. Read it.
 9. Push "Approve" on the card.
 10. Wait until the card is in "Done".
@@ -259,10 +265,10 @@ git commit -am "Let the risk decide the merge"
 git push
 ```
 
-**Expected board.** The card waits in "Waits for you" after the reviews and the risk check. It goes to "Done" in a few
-seconds after your approval.
+**Expected board.** The card gets the badge "Waits for you" after the reviews and the risk check. It goes to
+"Done" in a few seconds after your approval.
 
-![The card in the column Waits for you, with the button Approve](images/tutorial/waits-for-approval.png)
+![The card that waits for you, with the button Approve](images/tutorial/waits-for-approval.png)
 
 **Other results.**
 
@@ -283,7 +289,7 @@ tutorial/create-issues.sh factory-change
 
 1. Assign the issue to the GitHub account of the token.
 2. Add the label `factory` to the issue.
-3. Wait until the card is in "Waits for you".
+3. Wait until the card has the badge "Waits for you".
 4. Open the PR on GitHub. Read it. Make sure that it changes only `.factory/prompts/review-quality.md`.
 5. Push "Approve" on the card.
 6. Wait until the card is in "Done".
@@ -310,12 +316,12 @@ tutorial/create-issues.sh parallel
 2. Add the label `factory` to one of the new issues.
 3. Add the label `factory` to the other new issue immediately.
 4. Wait until the two cards are on the board.
-5. Wait until the two cards are in "Waits for you" or in "Done".
-6. Read the PR of one card in "Waits for you". Push "Approve" on this card.
+5. Wait until each card has the badge "Waits for you" or is in "Done".
+6. Read the PR of one card with the badge "Waits for you". Push "Approve" on this card.
 7. Wait until this card is in "Done".
 8. Do steps 5 to 7 again until the two cards are in "Done".
 
-If a card is in "Blocked", see [Problems](#problems).
+If a card has the badge "Blocked", see [Problems](#problems).
 
 Then check the result:
 
@@ -339,7 +345,7 @@ same time.
 
 - A conflict occurs: the second card goes back to "In progress", and the agent solves the conflict. The card can then
   wait for a second approval.
-- No slot is free: one card stays in "Queued". A card in "Waits for you" also holds a slot.
+- No slot is free: one card stays in "Queued". A card with the badge "Waits for you" also holds a slot.
 
 ## Problems
 
@@ -354,7 +360,7 @@ same time.
 | No card comes on the board. | Make sure that you merged the PR `factory/setup`. Make sure that the issue is assigned to the GitHub account of the token. Read the top of the board and the output of the worker in its terminal. |
 | The output of the worker has a warning about the assignee. | Use an account that can write to the repository. |
 | The work waits for the usage window or for the daily budget. | A usage window is a period with a limit on the use of the subscription. Do not stop the worker. It continues when the limit permits it. See [Providers](providers.md). |
-| The card is in "Blocked". | Read the note on the card. Push "Continue" to keep the work, or "Start again" to discard it. |
+| The card has the badge "Blocked". | Read the note on the card. Push "Continue" to keep the work, or "Start again" to discard it. |
 
 ## Clean up
 

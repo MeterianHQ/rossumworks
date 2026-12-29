@@ -125,7 +125,7 @@ class MergeGateTest {
     void asksTheOwnerWhenTheRiskIsUnknown() {
         IssueRecord record = approvedRecord(RiskLevel.LOW, true);
         record = new IssueRecord(record.issueNumber(), record.sessionId(), record.state(), record.action(),
-                record.column(), record.previousState(), record.entries(), record.pendingPrompt(),
+                record.stage(), record.previousState(), record.entries(), record.pendingPrompt(),
                 record.actionStarted(), record.reviews(), Optional.empty(), true, record.riskReasons(), record.reviewedTreeHash(),
                 record.reviewedPatchId(), record.builtTreeHash(), record.pullRequestNumber(),
                 record.statusCommentId(), record.notes(), record.agentSessionStarted(),
@@ -133,7 +133,8 @@ class MergeGateTest {
                 record.reviewedHeadCommit(), record.failedForwardChecks(), record.failedForwardTree(),
                 record.live(), record.afterConversation(), record.definitionVersion(), record.approvedTree(),
                 record.handOver(), record.conflictEntry(), record.checkRunWait(), record.reviewsApprovedTree(),
-                record.earlierFindingsHash(), record.pausedEntry());
+                record.earlierFindingsHash(), record.pausedEntry(), record.feature(),
+                record.lastReadCommentId());
 
         MergeDecision decision = MergeGate.decide(record, "a", false, false, MergeMode.RISK, checksOf(RecordStates.REVIEW_NAMES));
 

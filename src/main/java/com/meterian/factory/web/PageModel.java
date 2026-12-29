@@ -4,9 +4,12 @@ import com.meterian.factory.agent.ContextUsage;
 import com.meterian.factory.agent.UsageWindow;
 import com.meterian.factory.board.BoardSnapshot;
 import com.meterian.factory.board.FactoryState;
+import com.meterian.factory.board.IssueCard;
 import com.meterian.factory.configuration.IsolationMode;
+import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.state.LivePlace;
 import com.meterian.factory.usage.BudgetStatus;
+import com.meterian.factory.workflow.WorkStop;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -21,13 +24,15 @@ import java.util.stream.Collectors;
  * @param limits            the limits of the states of each card, by issue number, from the definition of its record
  * @param reviewNames       the names of the reviews of each card, by issue number, from the definition of its record
  * @param inBlockTarget     the issues whose state is the block target of the definition of their record
+ * @param stops             the stop of the work of each stopped card, by issue number
  * @param phasesResumeAt    the end of the wait of the guard, for the usage windows or for the daily budget
  * @param liveModeAvailable false in API key mode: the page then shows no live mode button
- * @param definitionWarning the reason why the definition of the default branch does not load, if it does not
+ * @param warning           the reason why the feature is not open, or why the definition does not load
  * @param factoryState      the state of the whole factory: running, stopping, or stopped
  * @param collectionPaused  true when the owner paused the collection of new issues
  * @param budget            the cost of today and the daily budget, only in API key mode
- * @param columns           the columns of the page: queued, then the columns of the newest good definition
+ * @param columns           the columns of the page: queued, then one column for each stage of the newest good definition
+ * @param feature           the feature issue and the feature branch; empty in a normal factory
  */
 public record PageModel(
         BoardSnapshot board,
@@ -37,6 +42,7 @@ public record PageModel(
         Map<Integer, Map<String, Integer>> limits,
         Map<Integer, List<String>> reviewNames,
         Set<Integer> inBlockTarget,
+        Map<Integer, WorkStop> stops,
         IsolationMode isolationMode,
         Duration pollInterval,
         List<UsageWindow> usageWindows,
@@ -49,15 +55,17 @@ public record PageModel(
         String repositoryFullName,
         boolean viewerOnThisMachine,
         boolean liveModeAvailable,
-        Optional<String> definitionWarning,
+        Optional<String> warning,
         FactoryState factoryState,
         boolean collectionPaused,
-        List<String> columns) {
+        List<String> columns,
+        Optional<FeatureTarget> feature) {
 
     public PageModel {
         limits = Map.copyOf(limits);
         reviewNames = Map.copyOf(reviewNames);
         inBlockTarget = Set.copyOf(inBlockTarget);
+        stops = Map.copyOf(stops);
         usageWindows = List.copyOf(usageWindows);
         contexts = Map.copyOf(contexts);
         continueRequested = Set.copyOf(continueRequested);
@@ -79,6 +87,16 @@ public record PageModel(
 
     public boolean isInBlockTarget(int issueNumber) {
         return inBlockTarget.contains(issueNumber);
+    }
+
+    /** The stop of the work of the card. Empty when the card is not stopped. */
+    public Optional<WorkStop> findStop(int issueNumber) {
+        return Optional.ofNullable(stops.get(issueNumber));
+    }
+
+    /** One stage is one column. A stopped card stays in the column where its work stopped. */
+    public String columnOf(IssueCard card) {
+        return findStop(card.issueNumber()).map(WorkStop::stage).orElse(card.record().stage());
     }
 
     /** The labels that the page asked for on this issue. */

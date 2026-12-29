@@ -21,8 +21,8 @@ public interface DefinitionLookup {
         return Optional.empty();
     }
 
-    /** The columns of the newest good version, in the order of the workflow. Empty when the lookup has no version. */
-    default List<String> findCurrentColumns() {
+    /** The work stages of the newest good version, in the order of the workflow. Empty when the lookup has no version. */
+    default List<String> findCurrentStages() {
         return List.of();
     }
 
@@ -34,8 +34,8 @@ public interface DefinitionLookup {
             }
 
             @Override
-            public List<String> findCurrentColumns() {
-                return builtIn.workflow().columns();
+            public List<String> findCurrentStages() {
+                return builtIn.workflow().workStages();
             }
         };
     }

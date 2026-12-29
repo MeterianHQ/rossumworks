@@ -58,4 +58,39 @@ class ConflictResolutionTest {
         assertThat(git.conflictedPaths(clone)).isEmpty();
         assertThat(finding).isPresent();
     }
+
+    @Test
+    void aMergeCommitWithTheMarkOfTheFactoryIsUnfinished() {
+        git.commitAll(clone, ConflictResolution.markAsUnfinishedMerge("Fix #7: Change the greeting"));
+
+        assertThat(conflictResolution.hasUnfinishedMergeCommit(clone)).isTrue();
+    }
+
+    @Test
+    void aMergeCommitWithoutTheMarkIsNotUnfinished() {
+        git.commitAll(clone, "Merge main");
+
+        assertThat(conflictResolution.hasUnfinishedMergeCommit(clone)).isFalse();
+    }
+
+    @Test
+    void noMergeCommitIsUnfinishedDuringAnOpenMerge() {
+        git.commitAll(clone, ConflictResolution.markAsUnfinishedMerge("Fix #7: Change the greeting"));
+        run(clone, "checkout", "-q", "main");
+        commitFile(clone, "other.txt", "other\n", "Other change");
+        run(clone, "checkout", "-q", "feature");
+
+        git.mergeWithoutCommit(clone, "main");
+
+        assertThat(git.hasOpenMerge(clone)).isTrue();
+        assertThat(conflictResolution.hasUnfinishedMergeCommit(clone)).isFalse();
+    }
+
+    @Test
+    void theOneCommitHasNoMark() {
+        conflictResolution.commitAsOneCommit(clone, "Fix #7: Change the greeting");
+
+        assertThat(git.messageOf(clone, "HEAD")).isEqualTo("Fix #7: Change the greeting");
+        assertThat(git.parentsOf(clone, "HEAD")).containsExactly(git.commitOf(clone, "main"));
+    }
 }

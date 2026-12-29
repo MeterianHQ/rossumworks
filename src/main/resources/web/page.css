@@ -184,7 +184,8 @@ button {
     font-weight: 650;
 }
 
-.repository {
+.repository,
+.feature {
     min-width: 0;
     overflow-wrap: anywhere;
     color: var(--text);
@@ -411,8 +412,27 @@ button {
     box-shadow: 0 0 0 1px rgba(210, 153, 34, 0.45);
 }
 
+.stop-waiting {
+    --stop-color: var(--yellow);
+}
+
+.stop-live {
+    --stop-color: var(--blue);
+}
+
+.stop-blocked {
+    --stop-color: var(--red);
+}
+
+.card.stopped,
+.card.stopped:hover {
+    border-left-color: var(--stop-color);
+    box-shadow: 0 0 0 1px var(--stop-color);
+}
+
 /* A card with a sent request waits for the worker: all of it is gray, except the sent text. */
-.card.pending {
+.card.pending,
+.card.pending:hover {
     border-left-color: var(--grey);
     box-shadow: none;
 }
@@ -427,7 +447,23 @@ button {
 }
 
 .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.3rem;
     margin-bottom: 0.3rem;
+}
+
+.badge {
+    padding: 0.05rem 0.5rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--background);
+    border-radius: 999px;
+    background: var(--stop-color);
 }
 
 .phase {
@@ -626,6 +662,50 @@ button {
 
 .review.negative::before {
     content: "\2717";
+}
+
+.review a {
+    color: inherit;
+}
+
+.review-results {
+    max-width: 60rem;
+    margin: 0 auto;
+    padding: 1rem;
+    overflow-wrap: anywhere;
+}
+
+.review-results h2 {
+    margin-top: 2rem;
+    font-size: 1.1rem;
+}
+
+.review-result {
+    margin: 0.75rem 0;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+.review-result:target {
+    border-color: var(--blue);
+}
+
+.review-result h3,
+.review-result h4 {
+    margin: 0.25rem 0;
+}
+
+.review-result ul {
+    margin: 0.25rem 0 0.75rem;
+    padding-left: 1.25rem;
+}
+
+.review-detail {
+    margin: 0.1rem 0 0.5rem;
+    white-space: pre-wrap;
+    color: var(--text-muted);
 }
 
 .entries {
@@ -971,7 +1051,7 @@ button {
     overflow-wrap: anywhere;
 }
 
-/* On a phone, the columns go one under the other, and "Waits for you" is at the top. */
+/* On a phone, the columns go one under the other. */
 @media (max-width: 800px) {
     #board {
         height: auto;
@@ -993,10 +1073,6 @@ button {
     .controls button {
         min-width: 44px;
         min-height: 44px;
-    }
-
-    .status-waits-for-you {
-        order: -1;
     }
 
     .columns {

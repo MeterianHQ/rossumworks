@@ -18,13 +18,14 @@ import org.junit.jupiter.api.TestFactory;
 
 /**
  * Loads each full example of the reference docs/factory-definition.md. A full example is a yaml block that starts
- * with "version: 1". A block that starts with another key is a fragment, and the test does not load it.
+ * with "version: 2". A block that starts with another key is a fragment, and the test does not load it.
  */
 class DocumentExamplesTest {
 
     private static final Path REFERENCE = Path.of("docs", "factory-definition.md");
+    private static final Path VERSION_1_PAGE = Path.of("docs", "factory-definition-version-1.md");
     private static final Pattern YAML_BLOCK = Pattern.compile("```yaml\\n(.*?)```", Pattern.DOTALL);
-    private static final String FULL_EXAMPLE_START = "version: 1\n";
+    private static final String FULL_EXAMPLE_START = "version: 2\n";
 
     @TestFactory
     Stream<DynamicTest> loadsEachFullExample() throws IOException {
@@ -41,6 +42,13 @@ class DocumentExamplesTest {
         String defaultWorkflow = new ClasspathDefinitionFiles().read(DefinitionNode.MAIN_FILE).orElseThrow();
 
         assertThat(findFullExamples()).contains(defaultWorkflow);
+    }
+
+    @Test
+    void theHistoryPageShowsTheDefaultWorkflowOfVersion1() throws IOException {
+        String version1 = Files.readString(Path.of("src", "test", "resources", "definition-version-1", "factory.yaml"));
+
+        assertThat(Files.readString(VERSION_1_PAGE)).contains("```yaml\n" + version1 + "```");
     }
 
     private static List<String> findFullExamples() throws IOException {

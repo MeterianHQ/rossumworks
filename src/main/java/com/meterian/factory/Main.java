@@ -35,6 +35,10 @@ import com.meterian.factory.events.EventLinesFanOut;
 import com.meterian.factory.events.EventsFile;
 import com.meterian.factory.events.FactoryVersion;
 import com.meterian.factory.events.WorkerEvents;
+import com.meterian.factory.feature.FeatureDefinitionSource;
+import com.meterian.factory.feature.FeatureIssueCheck;
+import com.meterian.factory.feature.FeatureStart;
+import com.meterian.factory.feature.WorkFolderLock;
 import com.meterian.factory.git.Gatekeeper;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.GitException;
@@ -48,15 +52,21 @@ import com.meterian.factory.ownership.OwnershipGuard;
 import com.meterian.factory.provider.Provider;
 import com.meterian.factory.provider.Providers;
 import com.meterian.factory.provider.SubscriptionProvider;
+import com.meterian.factory.reviews.ReviewResultsStore;
 import com.meterian.factory.setup.CreateCommand;
 import com.meterian.factory.setup.CreateOptions;
 import com.meterian.factory.setup.DefaultConfiguration;
 import com.meterian.factory.setup.DefaultDefinitionChooser;
+import com.meterian.factory.setup.ProcessGitSettingReader;
 import com.meterian.factory.setup.RunningProgram;
 import com.meterian.factory.setup.SystemSetupConsole;
 import com.meterian.factory.setup.WorkerFileFinder;
+import com.meterian.factory.state.FeatureTarget;
+import com.meterian.factory.statistics.StatisticsReader;
+import com.meterian.factory.statistics.StatisticsTable;
 import com.meterian.factory.usage.ContextTracker;
 import com.meterian.factory.usage.CostEvents;
+import com.meterian.factory.usage.CostRecorder;
 import com.meterian.factory.usage.PhaseGuard;
 import com.meterian.factory.usage.UsageProbe;
 import com.meterian.factory.usage.UsageTracker;
@@ -67,6 +77,7 @@ import com.meterian.factory.web.NoPasswordLogin;
 import com.meterian.factory.web.PageActions;
 import com.meterian.factory.web.PageLogin;
 import com.meterian.factory.web.PageModelSource;
+import com.meterian.factory.web.ReviewResultsPage;
 import com.meterian.factory.web.WebServer;
 import com.meterian.factory.web.login.PasswordHash;
 import com.meterian.factory.web.login.PasswordLogin;
@@ -102,14 +113,20 @@ import java.util.concurrent.Executors;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
-/** The command line: run [--config <file> | --defaults] [--definition <folder>], hash-password, or create. */
+/**
+ * The command line: run [--config <file> | --defaults] [--definition <folder>]
+ * [--feature <issue> --feature-branch <branch>], stats, hash-password, or create.
+ */
 public final class Main {
 
     public static final int EXIT_SUCCESS = 0;
     public static final int EXIT_FAILURE = 1;
     static final int EXIT_CREDENTIAL_MISMATCH = 2;
 
+    private static final String STATS_COMMAND = "stats";
+    private static final String STATS_COMMAND_LINE = "rossumworks stats [--config <file> | --defaults]";
     private static final String USAGE = RunOptions.USAGE + "\n"
+            + "       " + STATS_COMMAND_LINE + "\n"
             + "       rossumworks hash-password\n"
             + "       " + CreateOptions.COMMAND_LINE + "\n"
             + "       rossumworks self-check\n"
@@ -123,6 +140,7 @@ public final class Main {
     private static final String CLAUDE_HOME_VARIABLE = "CLAUDE_CONFIG_DIR";
     private static final String LAN_WARNING = "The web page is open to the LAN with plain HTTP. "
             + "Another device on the LAN can read the password and the cookie.";
+    private static final String SESSION_COOKIE_NAME = "factory_session";
     private static final String NO_PASSWORD_NOTE = "The web page has no password.";
     private static final String LAN_WITHOUT_PASSWORD_WARNING = "The web page is open to the LAN without a password. "
             + "Every device on the LAN can use the page.";
@@ -153,17 +171,18 @@ public final class Main {
             EventLines destinations = new EventLinesFanOut(List.of(eventsFile, consoleLines,
                     line -> board.recordRequestChange()));
             WorkerEvents events = new WorkerEvents(destinations, Clock.systemUTC());
-            PhaseGuard guard = createGuard(provider, usage, new CostEvents(eventsFile.file(), events));
+            PhaseGuard guard = createGuard(provider, usage, new CostEvents(eventsFile.file()), events);
             return new SharedState(board, new ContextTracker(),
                     new PageRequests(Clock.systemUTC()), usage, guard,
                     new FactorySwitch(configuration.workDirectory()),
                     new CollectionSwitch(configuration.workDirectory()), new LostIssues(), events, consoleLines);
         }
 
-        private static PhaseGuard createGuard(Provider provider, UsageTracker usage, CostEvents costEvents)
-                throws StartupException {
+        private static PhaseGuard createGuard(Provider provider, UsageTracker usage, CostEvents costEvents,
+                                              WorkerEvents events) throws StartupException {
             try {
-                return provider.createPhaseGuard(usage, costEvents, Clock.systemDefaultZone());
+                PhaseGuard guard = provider.createPhaseGuard(usage, costEvents, Clock.systemDefaultZone());
+                return new CostRecorder(guard, events, provider.paysEachSession(), costEvents.readSessionTotals());
             } catch (IOException exception) {
                 throw new StartupException("The worker cannot read the cost of today from " + EventsFile.FILE_NAME
                         + ": " + exception.getMessage() + ". Make the file readable, and start the worker again.");
@@ -186,6 +205,11 @@ public final class Main {
         }
         if (isCreateCommand(arguments)) {
             System.exit(create(Arrays.asList(arguments).subList(1, arguments.length), System.out, System.err));
+        }
+        if (isStatsCommand(arguments)) {
+            WorkerFileFinder finder = WorkerFileFinder.ofCurrentFolder(Path.of(System.getProperty("user.home")),
+                    Path.of("").toAbsolutePath());
+            System.exit(showStatistics(arguments, finder, System.out, System.err));
         }
         System.exit(run(arguments, System.getenv(), System.err));
     }
@@ -211,12 +235,51 @@ public final class Main {
         return arguments.length >= 1 && arguments[0].equals("create");
     }
 
+    static boolean isStatsCommand(String[] arguments) {
+        return arguments.length >= 1 && arguments[0].equals(STATS_COMMAND);
+    }
+
+    /** Prints the time and the cost of each action of each issue. It needs no token and no network. */
+    static int showStatistics(String[] arguments, WorkerFileFinder finder, PrintStream output, PrintStream errors) {
+        try {
+            RunOptions options = readStatsOptions(arguments);
+            Path workDirectory = readConfiguration(options, finder, errors).configuration().workDirectory();
+            Path eventsFile = EventsFile.inWorkFolder(workDirectory).file();
+            if (!Files.exists(eventsFile)) {
+                throw new StartupException("The file " + eventsFile + " does not exist. The worker writes it when it "
+                        + "runs.");
+            }
+            StatisticsTable.format(StatisticsReader.read(eventsFile)).forEach(output::println);
+            return EXIT_SUCCESS;
+        } catch (StartupException | ConfigurationException exception) {
+            errors.println(exception.getMessage());
+            return EXIT_FAILURE;
+        } catch (IOException exception) {
+            errors.println("The file " + EventsFile.FILE_NAME + " cannot be read: " + exception.getMessage());
+            return EXIT_FAILURE;
+        }
+    }
+
+    /** The options of run without --definition, --feature, and --feature-branch. */
+    private static RunOptions readStatsOptions(String[] arguments) throws StartupException {
+        try {
+            RunOptions options = RunOptions.parse(STATS_COMMAND, arguments);
+            if (options.definitionFolder().isEmpty() && options.feature().isEmpty()) {
+                return options;
+            }
+        } catch (StartupException exception) {
+            throw new StartupException(USAGE);
+        }
+        throw new StartupException(USAGE);
+    }
+
     /** Runs the command create with the console, the environment, and the folders of this process. */
     static int create(List<String> arguments, PrintStream output, PrintStream errors) {
         CreateCommand command = new CreateCommand(new SystemSetupConsole(), System.getenv(), output, errors,
                 StartChecks::readTokenFromGh, new ProcessGit(),
-                (repository, token) -> new HttpGitHubClient(GITHUB_API, token, repository, createHttpClient()),
-                Path.of("").toAbsolutePath(), Path.of(System.getProperty("user.home")), RunningProgram.find());
+                Main::connectToGitHub,
+                Path.of("").toAbsolutePath(), Path.of(System.getProperty("user.home")), RunningProgram.find(),
+                new ProcessGitSettingReader(Path.of("").toAbsolutePath()));
         return command.run(arguments);
     }
 
@@ -271,28 +334,40 @@ public final class Main {
                    WorkerStarter workerStarter, Git git) {
         WorkerFileFinder finder = WorkerFileFinder.ofCurrentFolder(Path.of(System.getProperty("user.home")),
                 Path.of("").toAbsolutePath());
-        return run(arguments, environment, errors, ghToken, workerStarter, git, finder);
+        return run(arguments, environment, errors, ghToken, workerStarter, git, finder, Main::connectToGitHub);
     }
 
     static int run(String[] arguments, Map<String, String> environment, PrintStream errors,
                    StartChecks.TokenSource ghToken,
-                   WorkerStarter workerStarter, Git git, WorkerFileFinder finder) {
+                   WorkerStarter workerStarter, Git git, WorkerFileFinder finder,
+                   CreateCommand.GitHubConnector gitHubConnector) {
         try {
             RunOptions options = readRunOptions(arguments);
             LoadedConfiguration loaded = readConfiguration(options, finder, errors);
-            FactoryConfiguration configuration = loaded.configuration();
+            FactoryConfiguration configuration = options.feature()
+                    .map(loaded.configuration()::forFeature)
+                    .orElse(loaded.configuration());
             ConfigurationReport.describe(configuration, loaded.keysFromFile()).forEach(errors::println);
             Optional<Path> definitionFolder = options.verifyDefinitionFolder();
             RetrySettings retries = readRetrySettings();
             StartChecks.verifyCredential(environment, configuration.claude().provider());
             verifyCommands(configuration, environment.getOrDefault("PATH", ""));
-            Gatekeeper.ensure(configuration.gatekeeperDirectory().toAbsolutePath(), configuration.repository().sshUrl());
-            String token = StartChecks.readToken(environment, ghToken);
-            cloneRepositoryIfMissing(configuration, git);
-            DefinitionChoice definition = chooseDefinition(options, definitionFolder, configuration, git);
-            Provider provider = Providers.create(configuration, environment);
-            errors.println(provider.describe());
-            return workerStarter.start(configuration, provider, retries, token, errors, definition);
+            if (configuration.feature().isPresent()) {
+                String token = StartChecks.readToken(environment, ghToken);
+                new FeatureIssueCheck(gitHubConnector.connect(configuration.repository(), token))
+                        .verifyIsOpenIssue(configuration.feature().get().issueNumber());
+            }
+            WorkFolderUse workFolderUse = () -> {
+                Gatekeeper.ensure(configuration.gatekeeperDirectory().toAbsolutePath(),
+                        configuration.repository().sshUrl());
+                String token = StartChecks.readToken(environment, ghToken);
+                cloneRepositoryIfMissing(configuration, git);
+                DefinitionChoice definition = chooseDefinition(options, definitionFolder, configuration, git);
+                Provider provider = Providers.create(configuration, environment);
+                errors.println(provider.describe());
+                return workerStarter.start(configuration, provider, retries, token, errors, definition);
+            };
+            return runInWorkFolder(configuration, workFolderUse);
         } catch (StartupException | ConfigurationException | GitException | GitHubException exception) {
             errors.println(exception.getMessage());
             return EXIT_FAILURE;
@@ -300,6 +375,23 @@ public final class Main {
             Thread.currentThread().interrupt();
             errors.println("The factory was interrupted.");
             return EXIT_FAILURE;
+        }
+    }
+
+    /** The part of a run that writes into the work folder: the preparation of the folder, and then the worker. */
+    @FunctionalInterface
+    private interface WorkFolderUse {
+        int run() throws InterruptedException, StartupException;
+    }
+
+    /** Only a feature factory locks its work folder. It keeps the lock until its worker ends. */
+    private static int runInWorkFolder(FactoryConfiguration configuration, WorkFolderUse workFolderUse)
+            throws InterruptedException, StartupException {
+        if (configuration.feature().isEmpty()) {
+            return workFolderUse.run();
+        }
+        try (WorkFolderLock lock = WorkFolderLock.acquire(configuration.workDirectory())) {
+            return workFolderUse.run();
         }
     }
 
@@ -376,6 +468,10 @@ public final class Main {
         StartChecks.verifyCommandsOnPath(StartChecks.listRequiredCommands(configuration.claude().command()), path);
     }
 
+    private static GitHubClient connectToGitHub(RepositoryName repository, String token) {
+        return new HttpGitHubClient(GITHUB_API, token, repository, createHttpClient());
+    }
+
     static HttpClient createHttpClient() {
         return HttpClient.newBuilder()
                 .followRedirects(HttpClient.Redirect.NEVER)
@@ -391,15 +487,16 @@ public final class Main {
         IssueEnvironment environment =
                 new SameUserEnvironment(claudeHome, configuration.liveDirectory(), System.getenv());
         LiveFiles liveFiles = installLiveFiles(environment.liveFolder());
-        GitHubClient gitHub = new HttpGitHubClient(GITHUB_API, token, configuration.repository(), createHttpClient());
+        GitHubClient gitHub = connectToGitHub(configuration.repository(), token);
         String workerLogin = gitHub.authenticatedLogin();
         SharedState shared = SharedState.create(configuration, provider);
         ClaudeAgentRunner agentRunner = new ClaudeAgentRunner(configuration.claude(), Clock.systemUTC(), provider,
                 environment);
         findIgnoredBuildVariables(configuration, environment).ifPresent(errors::println);
-        Git git = environment.worktreeGit();
-        DefinitionSource definitions = createDefinitionSource(git, configuration, definition.folder());
-        definitions.refresh();
+        Git git = environment.worktreeGit().withCommitIdentity(configuration.commitIdentity());
+        DefinitionSource source = createDefinitionSource(git, configuration, definition.folder());
+        source.refresh();
+        DefinitionSource definitions = prepareFeatureDefinitions(configuration, gitHub, git, source);
         DefinitionReport.describe(definition, definitions).forEach(errors::println);
         BuildRunner buildRunner = new BuildRunner(environment);
         LiveSessions liveSessions = createLiveSessions(configuration, provider, liveFiles, environment);
@@ -413,7 +510,7 @@ public final class Main {
                 shared.collectionSwitch(), shared.lostIssues(), shared.events(), environment.resultFiles());
         Optional<WebServer> webServer = createWebServer(configuration, shared, liveSessions, provider.hasLiveMode(),
                 createLabelWriter(gitHub),
-                definitions, definitions::warning,
+                definitions, () -> worker.findFeatureWarning().or(definitions::warning),
                 worker::countUsedSlots, worker::countRunningWork, worker::requestEarlyPoll,
                 environment.sessionFiles());
         startWebServerIfPresent(webServer, configuration, errors, worker);
@@ -451,6 +548,18 @@ public final class Main {
         }
         return Optional.of("The worker ignores build.environment of worker.yaml: the builds run in a container, and"
                 + " its image sets the variables of the tools.");
+    }
+
+    /** A feature factory starts its feature, and then merges into the feature branch. */
+    static DefinitionSource prepareFeatureDefinitions(FactoryConfiguration configuration, GitHubClient gitHub,
+                                                      Git git, DefinitionSource source)
+            throws StartupException {
+        if (configuration.feature().isEmpty()) {
+            return source;
+        }
+        FeatureTarget feature = configuration.feature().get();
+        new FeatureStart(gitHub, git.defaultBranch(configuration.cloneDirectory())).prepare(feature, source);
+        return new FeatureDefinitionSource(source, feature.branch());
     }
 
     /** API key mode has no live mode: an interactive claude gets no answer with the key. */
@@ -500,34 +609,42 @@ public final class Main {
      *
      * @param liveModeAvailable false when the provider has no live mode: the page then hides the live buttons
      * @param definitions       the definition version of each record, for the limits and the block target of its card
-     * @param definitionWarning the reason why the definition of the default branch does not load
+     * @param warning           the reason why the feature is not open, or why the definition does not load
      */
     static Optional<WebServer> createWebServer(FactoryConfiguration configuration, SharedState shared,
                                                LiveSessions liveSessions, boolean liveModeAvailable,
                                                LabelWriter labels, DefinitionLookup definitions,
-                                               Supplier<Optional<String>> definitionWarning,
+                                               Supplier<Optional<String>> warning,
                                                IntSupplier usedSlots, IntSupplier runningWork,
                                                Runnable earlyPollRequest,
                                                SessionFiles sessionFiles) {
         return configuration.web().map(settings -> new WebServer(settings,
-                createLogin(settings),
+                createLogin(settings, configuration.feature()),
                 new PageModelSource(shared.board(), shared.factorySwitch(), shared.collectionSwitch(), shared.usage(),
                         shared.guard(),
                         shared.contexts(), new LiveContextReader(sessionFiles), liveSessions, liveModeAvailable,
                         shared.pageRequests(),
                         new WorkspaceLayout(configuration.workDirectory()), configuration, definitions,
-                        definitionWarning, usedSlots, runningWork, Clock.systemUTC()),
+                        warning, usedSlots, runningWork, Clock.systemUTC()),
                 new BoardPage(ZoneId.systemDefault()), shared.board(),
                 new PageActions(labels, shared.pageRequests(), liveSessions, liveModeAvailable, shared.board(),
                         shared.factorySwitch(), shared.collectionSwitch(), earlyPollRequest, definitions),
-                new ConsoleRenderer(shared.consoleLines(), ZoneId.systemDefault(), Clock.systemUTC())));
+                new ConsoleRenderer(shared.consoleLines(), ZoneId.systemDefault(), Clock.systemUTC()),
+                new ReviewResultsStore(configuration.workDirectory()),
+                new ReviewResultsPage(configuration.repository().fullName(), ZoneId.systemDefault())));
     }
 
     /** Without a password hash, the page has no login. */
-    static PageLogin createLogin(WebSettings settings) {
+    static PageLogin createLogin(WebSettings settings, Optional<FeatureTarget> feature) {
         return settings.passwordHash()
-                .<PageLogin>map(hash -> new PasswordLogin(hash, Clock.systemDefaultZone(), new SecureRandom()))
+                .<PageLogin>map(hash -> new PasswordLogin(hash, Clock.systemDefaultZone(), new SecureRandom(),
+                        nameSessionCookie(feature)))
                 .orElseGet(NoPasswordLogin::new);
+    }
+
+    /** The boards of a normal factory and of the feature factories on one host keep separate logins. */
+    private static String nameSessionCookie(Optional<FeatureTarget> feature) {
+        return SESSION_COOKIE_NAME + feature.map(target -> "_feature_" + target.issueNumber()).orElse("");
     }
 
     /** A web server that cannot start stops the worker before its first poll. */
