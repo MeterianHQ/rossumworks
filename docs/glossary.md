@@ -79,7 +79,7 @@ When a new document needs a new term, add the term to this page first.
 | slot | A place for one card in work. A card in Queued, a card in Done, and a blocked card hold no slot. `limits.parallel-issues` gives the number of slots. See [Configuration](configuration.md). |
 | snapshot | A git commit of all the files of a worktree, without the files that git ignores. A transfer uses it. It is not a commit of the branch of the issue. |
 | stage | How far the work of an issue is, for example `in-progress`. Several states can have the same stage. The board shows each stage as a column. See [Factory definition](factory-definition.md#9-the-stages-the-conditions-and-the-labels). |
-| start network | In the isolation mode `container`, the Docker network of the checks at the start of the worker, of the usage session, and of the login of `claude`. It has the same rules as the network of an issue. |
+| start network | In the isolation mode `container`, the Docker network of the checks at the start of the worker. The usage session and the login of `claude` also use it. It has the same rules as the network of an issue. |
 | start state | The first state of the workflow. In the default workflow, it is `prepare`. |
 | state | One step of the workflow. An issue is always in one state. |
 | statistics | The time and the cost of each action of each issue. The command `stats` prints them. See [Events](events.md#the-statistics). |

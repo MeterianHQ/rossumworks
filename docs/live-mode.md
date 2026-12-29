@@ -197,7 +197,7 @@ starts `claude` with `env -i` and `TERM=tmux-256color`. Thus the environment of 
 credential to the session.
 
 In the isolation mode `container`, the live files and the launch script are in `/workspace/live` of the container
-of the issue, not in the live folder of the machine. The worker writes them before each open.
+of the issue. They are not in the live folder of the machine. The worker writes them before each open.
 
 ## Limits
 

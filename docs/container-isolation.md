@@ -132,9 +132,14 @@ The rules of `isolation.allowed-hosts`:
 The rules of `isolation.read-only-mounts`:
 
 - `host` is an absolute path of a folder. The worker checks the real path, after the symbolic links.
-- The worker refuses `/`, your home folder or a folder above it, `~/.ssh`, `~/.gnupg`, `~/.config/gh`,
-  `~/.docker`, `~/.claude`, the work folder, the gatekeeper folder, the live folder, and the sockets of Docker
-  and of the SSH agent. It also refuses a folder that contains one of these paths.
+- The worker refuses these paths:
+  - `/`
+  - your home folder or a folder above it
+  - `~/.ssh`, `~/.gnupg`, `~/.config/gh`, `~/.docker`, and `~/.claude`
+  - the work folder, the gatekeeper folder, and the live folder
+  - the sockets of Docker and of the SSH agent
+
+  It also refuses a folder that contains one of these paths.
 - `container` is an absolute path in the container. It must not be `/`, `/claude`, `/workspace`, or `/tmp`, and it
   must not contain one of them. The worker uses its clean form, for example `/opt/tools` for `/opt/tools/`.
 - A feature factory has its own work folder, gatekeeper folder, and live folder. The worker checks the mounts again
@@ -188,8 +193,8 @@ With `container`, the worker stops at start when one of these checks fails. It n
 1. The system is Linux.
 2. `docker version` gives an answer from the server.
 3. The image is on the machine.
-4. The image has all the programs, its user is not root, it has `/claude` with the correct owner, and it has no
-   `/workspace` of a third user.
+4. The image has all the programs, and its user is not root. It has `/claude` with the correct owner, and it has
+   no `/workspace` of a third user.
 5. Each read-only mount has no writable folder below it.
 6. The proxy starts in the start network. The bridge of the start network has no IPv4 address on this machine. An
    old Docker accepts the gateway mode `isolated` and does not apply it: then the check fails, and the message
@@ -206,7 +211,8 @@ The worker then removes each container of the work folder that has no worktree.
   this at start. The image sets the variables of its tools. The variables of `.factory` apply.
 - **The git attributes:** the agent can write a file `.gitattributes`. In this mode, the worker writes a rule in
   `info/attributes` of its clone: `* -text -eol -working-tree-encoding -filter -ident`. Thus git writes the bytes of
-  git in the worktrees of the worker, with no conversion of the line ends, no change of the encoding, and no filter.
+  git in the worktrees of the worker. Git does no conversion of the line ends, no change of the encoding, and no
+  filter.
   A transfer then cannot make files that are larger than its size limit. A filter of Git LFS also does not run: the
   worktree has the pointer files.
 
@@ -231,7 +237,7 @@ The worker then removes each container of the work folder that has no worktree.
 | Log of Docker | 10 MB, with the log driver `local` |
 | Rights | No capability, and no new privilege |
 | Disk | No limit. The files of the container are on the disk of Docker. A build can fill this disk. |
-| Size of a transfer | 500 MB for the bundle from the container |
+| Size of a transfer | 500 MB for the bundle from the container. After git expands the files, the files can be 500 MB larger than the files of the snapshot, and not more. |
 
 The proxy has its own limits: 256 MB of memory, 1024 processes, and 500 connections at the same time.
 

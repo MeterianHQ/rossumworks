@@ -160,10 +160,11 @@ The life of the container:
 5. At start, the worker removes each container with its label that has no worktree on the host.
 
 The owner can change the image, the memory limit, or the mounts in `worker.yaml`. Docker cannot change them in a
-container that exists. Thus a label of the container holds a hash of these values, of the image ID, and of the
-version of the container definition in the worker. A new worker with other options of `docker run` thus also
-replaces the container. When the hash
-is different at the next prepare, the worker replaces the container. The recovery step runs first, so the work of the
+container that exists. Thus a label of the container holds a hash of these values and of the image ID. The hash
+also contains the version of the container definition in the worker. A new worker with other options of
+`docker run` thus also replaces the container.
+
+When the hash is different at the next prepare, the worker replaces the container. The recovery step runs first, so the work of the
 agent is not lost. The ignored files are lost, for example `target/`. The worker does not replace a container with an
 open live conversation: it does this after the close. `allowed-hosts` applies to the proxy, so the worker starts the
 proxy again at each start.
@@ -194,6 +195,9 @@ container as on the host. The prompts do not change.
    500 MB. My call for the size. The issue goes to the block state. The note gives the `docker exec` command that
    opens a shell in the container. The owner deletes the large files there, and then uses Continue.
 3. The worker imports it with `fetch.fsckObjects=true` into `refs/factory/issue-<n>-result` of its clone.
+   A small bundle can contain very large files. Thus the worker also refuses a result whose files, after git expands
+   them, are more than 500 MB larger than the files of the snapshot. The worker makes this check before the clone
+   gets the result. The issue goes to the block state, as in step 2.
 4. The worker removes the path `.factory-work` from the snapshot, when the agent added it to git. The work continues,
    and the worker writes a note.
 5. The worker writes the snapshot to its worktree with `git read-tree -u --reset` and `core.symlinks=false`.

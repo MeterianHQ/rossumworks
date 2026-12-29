@@ -14,7 +14,7 @@ import java.util.stream.Stream;
 
 /**
  * The isolation mode of each worktree. In the mode container, git writes a symbolic link of the agent as a small text
- * file, so a worktree of one mode has wrong links in the other mode. The file of the mode is in the git folder of the
+ * file. Thus a worktree of one mode has wrong links in the other mode. The file of the mode is in the git folder of the
  * worktree: git deletes it with the worktree, and the agent never writes there. Only the mode container writes the
  * file, so a worktree without it has the mode same-user.
  */
