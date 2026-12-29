@@ -561,6 +561,18 @@ Do not start issue 8 before the test of the section "macOS" passes.
 After issue 7, a person runs one real issue in the mode `container`, from the label `factory` to the merge, before a
 release.
 
+On 2026-12-29, a person ran this test on Linux with the commit 2a666e5 of the shared branch. The repository was a
+small Maven project. The image came from the Maven example of `docs/container-isolation.md`. The test passed:
+
+- Two issues ran at the same time, each in its own container. Both arrived at the merge.
+- The Maven build downloaded its wrapper and its dependencies through the proxy.
+- The second merge had a conflict. The agent resolved it in its container, and the issue arrived at the merge again.
+- The worker removed the container of each issue after Done.
+- The proxy refused only `http-intake.logs.us5.datadoghq.com` and `mcp-proxy.anthropic.com`. `claude` does not
+  need these hosts.
+
+The test found two defects in the messages at start. Issue #189 corrects them.
+
 ## What is left to the builder
 
 - The exact methods and the division of `IssueEnvironment`.
