@@ -11,10 +11,10 @@ import java.util.List;
 final class ImageRequirements {
 
     /**
-     * The programs on the PATH of the image. The scripts of the transfer, of the stop, of the result files, and of
-     * the live mode use the programs after claude, tmux, and jq.
+     * The programs on the PATH of the image, after claude.command. The scripts of the transfer, of the stop, of the
+     * result files, and of the live mode use the programs after tmux and jq.
      */
-    static final List<String> PROGRAMS = List.of("bash", "sh", "git", "claude", "tmux", "jq", "setsid", "kill",
+    static final List<String> PROGRAMS = List.of("bash", "sh", "git", "tmux", "jq", "setsid", "kill",
             "sleep", "id", "env", "mktemp", "find", "grep", "head", "tail", "dirname", "cp", "cat", "rm", "mv",
             "chmod", "mkdir");
     /** Root runs these programs before the code of the agent, so their paths are absolute. */
@@ -58,9 +58,12 @@ final class ImageRequirements {
         this.imageName = imageName;
     }
 
-    /** @throws DockerException with each requirement that the image does not meet */
-    void verify(String imageId) {
-        List<String> problems = findProblems(docker.run(createCommand(imageId)).lines().toList());
+    /**
+     * @param claudeCommand claude.command of worker.yaml: the sessions in the containers run this command
+     * @throws DockerException with each requirement that the image does not meet
+     */
+    void verify(String imageId, String claudeCommand) {
+        List<String> problems = findProblems(docker.run(createCommand(imageId, claudeCommand)).lines().toList());
         if (!problems.isEmpty()) {
             throw new DockerException("The image " + imageName + " is not ready for the isolation mode container. "
                     + String.join(" ", problems) + " See docs/container-isolation.md.");
@@ -90,11 +93,11 @@ final class ImageRequirements {
         return problems;
     }
 
-    private static List<String> createCommand(String imageId) {
+    private static List<String> createCommand(String imageId, String claudeCommand) {
         List<String> command = new ArrayList<>(List.of("container", "run", "--rm", "--pull", "never",
                 "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"));
         command.addAll(ProxyVariables.createEmptyOptions());
-        command.addAll(List.of("--entrypoint", "sh", imageId, "-c", CHECK, "factory"));
+        command.addAll(List.of("--entrypoint", "sh", imageId, "-c", CHECK, "factory", claudeCommand));
         command.addAll(PROGRAMS);
         command.addAll(ROOT_PROGRAMS);
         return command;

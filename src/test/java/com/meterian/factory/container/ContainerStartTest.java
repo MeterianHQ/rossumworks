@@ -21,6 +21,7 @@ class ContainerStartTest {
     private static final String NETWORK_ID = "0123456789abcdef0123456789abcdef";
     private static final String BRIDGE = "br-0123456789ab";
     private static final String READY_IMAGE = "user 1000\n";
+    private static final String CLAUDE = "claude";
     private static final ContainerSettings SETTINGS =
             new ContainerSettings("factory-maven:1", "6g", List.of(), List.of());
 
@@ -46,7 +47,7 @@ class ContainerStartTest {
 
     @Test
     void aReadyImageStartsTheProxyInTheStartNetwork() throws Exception {
-        UsageSessionContainer usageSession = createEnvironment(SETTINGS, "Linux").start();
+        UsageSessionContainer usageSession = createEnvironment(SETTINGS, "Linux").start(CLAUDE);
 
         assertThat(docker.commands())
                 .contains("network create --internal --ipv6=false --opt "
@@ -61,7 +62,7 @@ class ContainerStartTest {
 
     @Test
     void anotherSystemThanLinuxStopsTheStart() {
-        assertThatThrownBy(() -> createEnvironment(SETTINGS, "Mac OS X").start())
+        assertThatThrownBy(() -> createEnvironment(SETTINGS, "Mac OS X").start(CLAUDE))
                 .isInstanceOf(DockerException.class)
                 .hasMessageContaining("only on Linux")
                 .hasMessageContaining("Mac OS X");
@@ -71,7 +72,7 @@ class ContainerStartTest {
     void aDockerThatDoesNotAnswerStopsTheStart() throws Exception {
         docker.fail("version --format", "Cannot connect to the Docker daemon");
 
-        assertThatThrownBy(() -> createEnvironment(SETTINGS, "Linux").start())
+        assertThatThrownBy(() -> createEnvironment(SETTINGS, "Linux").start(CLAUDE))
                 .hasMessageContaining("Docker does not answer");
     }
 
@@ -80,7 +81,7 @@ class ContainerStartTest {
         docker.answer("container run", "missing tmux\nmissing /bin/chmod\nuser 0\nclaude-folder other-owner\n"
                 + "workspace other-owner\n");
 
-        assertThatThrownBy(() -> createEnvironment(SETTINGS, "Linux").start())
+        assertThatThrownBy(() -> createEnvironment(SETTINGS, "Linux").start(CLAUDE))
                 .hasMessageContaining("The image factory-maven:1 is not ready")
                 .hasMessageContaining("these programs: tmux, /bin/chmod.")
                 .hasMessageContaining("It runs as root.")
@@ -90,10 +91,49 @@ class ContainerStartTest {
 
     @Test
     void theCheckOfTheImageAsksForTheProgramsOfTheTransfers() throws Exception {
-        createEnvironment(SETTINGS, "Linux").start();
+        createEnvironment(SETTINGS, "Linux").start(CLAUDE);
 
         assertThat(docker.commands()).anyMatch(command -> command.endsWith(
                 "mktemp find grep head tail dirname cp cat rm mv chmod mkdir /bin/mkdir /bin/chmod"));
+    }
+
+    /** The sessions in the containers run claude.command, so the checks and the login use it too. */
+    @Test
+    void theChecksAndTheLoginUseTheCommandOfClaudeOfTheConfiguration() throws Exception {
+        UsageSessionContainer usageSession = createEnvironment(SETTINGS, "Linux").start("/opt/claude/bin/claude");
+        usageSession.findMissingLogin();
+
+        assertThat(docker.commands())
+                .anyMatch(command -> command.startsWith(" factory /opt/claude/bin/claude bash sh git tmux"))
+                .anyMatch(command -> command.startsWith("container run --rm --name ")
+                        && command.endsWith("--entrypoint /opt/claude/bin/claude sha256:1 auth status"));
+        assertThat(usageSession.describeLoginCommand("factory-maven:1"))
+                .endsWith("'--entrypoint' '/opt/claude/bin/claude' 'factory-maven:1'");
+    }
+
+    @Test
+    void anAnswerOfClaudeWithoutALoginIsAMissingLogin() throws Exception {
+        UsageSessionContainer usageSession = createEnvironment(SETTINGS, "Linux").start(CLAUDE);
+        docker.answer("container run", "{\"loggedIn\": false}\n");
+
+        assertThat(usageSession.findMissingLogin()).contains("{\"loggedIn\": false}");
+    }
+
+    @Test
+    void aFailedLoginStatusIsAMissingLoginWithItsReason() throws Exception {
+        UsageSessionContainer usageSession = createEnvironment(SETTINGS, "Linux").start(CLAUDE);
+        docker.fail("container run", "Not logged in");
+
+        assertThat(usageSession.findMissingLogin()).hasValueSatisfying(
+                reason -> assertThat(reason).contains("Not logged in"));
+    }
+
+    @Test
+    void anAnswerOfClaudeWithALoginIsNoMissingLogin() throws Exception {
+        UsageSessionContainer usageSession = createEnvironment(SETTINGS, "Linux").start(CLAUDE);
+        docker.answer("container run", "{\"loggedIn\": true, \"authMethod\": \"claude.ai\"}\n");
+
+        assertThat(usageSession.findMissingLogin()).isEmpty();
     }
 
     /** An old Docker accepts the gateway mode isolated, and the bridge keeps its IPv4 address. */
@@ -101,7 +141,7 @@ class ContainerStartTest {
     void aBridgeWithAnIpv4AddressStopsTheStart() throws Exception {
         bridgeAddresses = Optional.of(List.of(InetAddress.getByName("172.18.0.1")));
 
-        assertThatThrownBy(() -> createEnvironment(SETTINGS, "Linux").start())
+        assertThatThrownBy(() -> createEnvironment(SETTINGS, "Linux").start(CLAUDE))
                 .hasMessageContaining(BRIDGE)
                 .hasMessageContaining("172.18.0.1")
                 .hasMessageContaining("Update Docker to version 28 or later");
@@ -111,7 +151,7 @@ class ContainerStartTest {
     void aMissingBridgeStopsTheStart() {
         bridgeAddresses = Optional.empty();
 
-        assertThatThrownBy(() -> createEnvironment(SETTINGS, "Linux").start())
+        assertThatThrownBy(() -> createEnvironment(SETTINGS, "Linux").start(CLAUDE))
                 .hasMessageContaining("cannot find the bridge " + BRIDGE)
                 .hasMessageContaining("not Docker Desktop");
     }
@@ -125,7 +165,7 @@ class ContainerStartTest {
         ContainerSettings settings = new ContainerSettings("factory-maven:1", "6g",
                 List.of(new ReadOnlyMount(Path.of("/opt/tools"), "/opt/tools")), List.of());
 
-        assertThatThrownBy(() -> createEnvironment(settings, "Linux").start())
+        assertThatThrownBy(() -> createEnvironment(settings, "Linux").start(CLAUDE))
                 .hasMessageContaining("/opt/tools/cache")
                 .hasMessageContaining("Docker 25 or later and Linux 5.12 or later");
     }
@@ -137,7 +177,7 @@ class ContainerStartTest {
         ContainerSettings settings = new ContainerSettings("factory-maven:1", "6g",
                 List.of(new ReadOnlyMount(Path.of("/opt/tools"), "/opt/tools")), List.of());
 
-        createEnvironment(settings, "Linux").start();
+        createEnvironment(settings, "Linux").start(CLAUDE);
 
         assertThat(docker.commands()).anyMatch(command -> command.contains("bind-recursive=readonly")
                 && command.endsWith("/proc/self/mountinfo"));

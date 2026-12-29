@@ -11,6 +11,13 @@ USER factory
 # The entry point of an image must not replace the main process of the container.
 ENTRYPOINT ["false"]
 
+# A claude with a login: the usage session gives the stream of a successful session.
+FROM normal-user AS logged-in-claude
+USER root
+RUN mv /usr/local/bin/claude /usr/local/bin/fake-claude
+COPY --chmod=755 fake-claude-logged-in.sh /usr/local/bin/claude
+USER factory
+
 FROM normal-user AS user-path
 ENV PATH=/home/factory/bin:$PATH
 

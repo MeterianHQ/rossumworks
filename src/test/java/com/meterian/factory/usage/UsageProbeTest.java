@@ -123,16 +123,6 @@ class UsageProbeTest {
         assertThat(tracker.windows()).extracting(UsageWindow::name).containsExactly("seven_day");
     }
 
-    /** The start in the isolation mode container needs this difference to find a claude without login. */
-    @Test
-    void aWorkingSessionWithoutUsageIsNotAFailedSession() throws IOException {
-        Path working = writeFakeClaude(printLines(INIT_WITHOUT_API_KEY, SUCCESS_RESULT));
-        assertThat(probe(working, Map.of()).readUsageWindowsOfAWorkingSession()).contains(List.of());
-
-        Path failing = writeFakeClaude(printLines(INIT_WITHOUT_API_KEY) + "exit 1\n");
-        assertThat(probe(failing, Map.of()).readUsageWindowsOfAWorkingSession()).isEmpty();
-    }
-
     @Test
     void anotherSessionProcessGetsTheArgumentsAndEndsTheSession() throws IOException {
         Path claude = writeFakeClaude(printLines(INIT_WITHOUT_API_KEY, RATE_LIMIT_EVENT, SUCCESS_RESULT));

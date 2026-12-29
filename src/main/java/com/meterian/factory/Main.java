@@ -352,6 +352,7 @@ public final class Main {
             FactoryConfiguration configuration = options.feature()
                     .map(loaded.configuration()::forFeature)
                     .orElse(loaded.configuration());
+            ConfigurationLoader.verifyReadOnlyMounts(configuration);
             ConfigurationReport.describe(configuration, loaded.keysFromFile()).forEach(errors::println);
             Optional<Path> definitionFolder = options.verifyDefinitionFolder();
             RetrySettings retries = readRetrySettings();

@@ -2,6 +2,8 @@ package com.meterian.factory.configuration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
+import com.meterian.factory.container.ContainerSettings;
+import com.meterian.factory.container.ReadOnlyMount;
 import com.meterian.factory.git.CommitIdentity;
 import com.meterian.factory.git.CommitSigning;
 import com.meterian.factory.git.SigningFormat;
@@ -52,8 +54,8 @@ public final class ConfigurationLoader {
         Path gatekeeperDirectory = root.requirePath("gatekeeper-directory");
         Path liveDirectory =
                 root.findPath("live-directory").orElse(FactoryConfiguration.defaultLiveDirectory(workDirectory));
-        ReadOnlyMountRules mountRules = new ReadOnlyMountRules(home,
-                List.of(workDirectory, gatekeeperDirectory, liveDirectory), environment);
+        ReadOnlyMountRules mountRules = createMountRules(home, workDirectory, gatekeeperDirectory, liveDirectory,
+                environment);
         IsolationSectionReader.Isolation isolation = new IsolationSectionReader(mountRules).read(root);
         return new FactoryConfiguration(
                 repository,
@@ -70,6 +72,32 @@ public final class ConfigurationLoader {
                 Optional.empty(),
                 readCommitIdentity(root),
                 isolation.containerSettings());
+    }
+
+    /**
+     * A feature factory has other folders than the ones of worker.yaml, so its mounts need the check again.
+     *
+     * @throws ConfigurationException when a container could read a folder of the final configuration
+     */
+    public static void verifyReadOnlyMounts(FactoryConfiguration configuration) throws ConfigurationException {
+        verifyReadOnlyMounts(configuration, Path.of(System.getProperty("user.home")), System.getenv());
+    }
+
+    static void verifyReadOnlyMounts(FactoryConfiguration configuration, Path home, Map<String, String> environment)
+            throws ConfigurationException {
+        ReadOnlyMountRules mountRules = createMountRules(home, configuration.workDirectory(),
+                configuration.gatekeeperDirectory(), configuration.liveDirectory(), environment);
+        List<ReadOnlyMount> mounts = configuration.containerSettings()
+                .map(ContainerSettings::readOnlyMounts)
+                .orElse(List.of());
+        for (ReadOnlyMount mount : mounts) {
+            mountRules.verify(mount);
+        }
+    }
+
+    private static ReadOnlyMountRules createMountRules(Path home, Path workDirectory, Path gatekeeperDirectory,
+            Path liveDirectory, Map<String, String> environment) {
+        return new ReadOnlyMountRules(home, List.of(workDirectory, gatekeeperDirectory, liveDirectory), environment);
     }
 
     /** The dotted paths of all the keys of the file, for example limits and limits.parallel-issues. */

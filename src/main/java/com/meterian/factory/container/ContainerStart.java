@@ -39,19 +39,20 @@ final class ContainerStart {
     /**
      * Makes the checks and starts the proxy.
      *
+     * @param claudeCommand claude.command of worker.yaml: the command of claude in the image
      * @return the container of the usage session, which has the checked image
      * @throws DockerException with a message for the owner
      */
-    UsageSessionContainer run() {
+    UsageSessionContainer run(String claudeCommand) {
         verifyLinux();
         verifyServer();
         String imageId = containers.readImageId();
-        new ImageRequirements(docker, settings.image()).verify(imageId);
+        new ImageRequirements(docker, settings.image()).verify(imageId, claudeCommand);
         verifyReadOnlyMounts(imageId);
         startTheProxyWithTheStartNetwork();
         removeContainersWithoutWorktree();
         return new UsageSessionContainer(docker, names, names.nameUsageContainer(workFolder), startNetwork.name(),
-                imageId);
+                imageId, claudeCommand);
     }
 
     /** The tests of the network filter ran only on Linux. On macOS, a container can possibly connect to the Mac. */

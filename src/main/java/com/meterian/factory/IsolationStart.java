@@ -1,7 +1,6 @@
 package com.meterian.factory;
 
 import com.meterian.factory.Main.StartupException;
-import com.meterian.factory.agent.UsageWindow;
 import com.meterian.factory.configuration.FactoryConfiguration;
 import com.meterian.factory.configuration.IsolationMode;
 import com.meterian.factory.configuration.ProviderName;
@@ -76,33 +75,34 @@ final class IsolationStart {
 
     /**
      * Makes the checks of the containers, starts the proxy, and gives the credential to the volume of claude.
-     * With the subscription, a usage session in a container proves the login of claude.
+     * With the subscription, the start stops only when claude has no login. A usage session that fails for another
+     * reason, for example at the usage limit, gives a warning, as in the mode same-user.
      */
     static void startContainers(ContainerEnvironment environment, FactoryConfiguration configuration,
             Provider provider, Map<String, String> variables, UsageTracker usage) throws StartupException {
         try {
-            UsageSessionContainer usageSession = environment.start();
+            UsageSessionContainer usageSession = environment.start(configuration.claude().command());
             if (provider.name() == ProviderName.ANTHROPIC_API_KEY) {
                 environment.writeApiKeyFiles(variables.get(API_KEY_VARIABLE).strip());
                 return;
             }
             environment.deleteApiKeyFiles();
-            usage.record(readUsageOfALoggedInClaude(usageSession, configuration));
+            verifyLogin(usageSession, configuration);
+            usage.record(new UsageProbe(usageSession, Clock.systemUTC(), UsageProbe.DEFAULT_TIMEOUT)
+                    .readUsageWindows());
         } catch (DockerException exception) {
             throw new StartupException(exception.getMessage());
         }
     }
 
-    private static List<UsageWindow> readUsageOfALoggedInClaude(UsageSessionContainer usageSession,
-            FactoryConfiguration configuration) throws StartupException {
-        UsageProbe probe = new UsageProbe(usageSession, Clock.systemUTC(), UsageProbe.DEFAULT_TIMEOUT);
-        Optional<List<UsageWindow>> windows = probe.readUsageWindowsOfAWorkingSession();
-        if (windows.isEmpty()) {
+    private static void verifyLogin(UsageSessionContainer usageSession, FactoryConfiguration configuration)
+            throws StartupException {
+        Optional<String> missingLogin = usageSession.findMissingLogin();
+        if (missingLogin.isPresent()) {
             String image = configuration.containerSettings().orElseThrow().image();
-            throw new StartupException("A claude session in the image " + image + " does not work with the"
-                    + " subscription. Log in to claude in the volume of the containers with this command, and start"
-                    + " the worker again: " + usageSession.describeLoginCommand(image));
+            throw new StartupException("claude in the image " + image + " has no login in the volume of claude."
+                    + " claude auth status gives: " + missingLogin.get() + " Log in to claude with this command,"
+                    + " and start the worker again: " + usageSession.describeLoginCommand(image));
         }
-        return windows.get();
     }
 }

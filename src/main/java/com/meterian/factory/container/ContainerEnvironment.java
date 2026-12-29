@@ -175,11 +175,12 @@ public final class ContainerEnvironment implements IssueEnvironment {
      * Makes the checks at the start of the worker: the system, Docker, the gateway mode isolated, the image, and the
      * read-only mounts. Then it starts the proxy, and removes the containers without a worktree.
      *
+     * @param claudeCommand claude.command of worker.yaml: the sessions in the containers run this command
      * @return the container of the usage session, with the login command of claude
      * @throws DockerException with a message for the owner
      */
-    public UsageSessionContainer start() {
-        return start.run();
+    public UsageSessionContainer start(String claudeCommand) {
+        return start.run(claudeCommand);
     }
 
     /**

@@ -23,6 +23,8 @@ import org.junit.jupiter.api.io.TempDir;
 /** Runs the checks at start in a real Docker, on the network interfaces of this machine. */
 class ContainerStartDockerTest {
 
+    private static final String CLAUDE = "claude";
+
     private static RealDocker docker;
 
     @TempDir
@@ -54,7 +56,7 @@ class ContainerStartDockerTest {
     void aReadyImagePassesTheChecksAndThisDockerAppliesTheGatewayMode() {
         String image = docker.buildImage("normal-user");
 
-        createEnvironment(image, List.of()).start();
+        createEnvironment(image, List.of()).start(CLAUDE);
 
         assertThat(docker.run("container", "inspect", "--format", "{{json .NetworkSettings.Networks}}",
                 names.nameProxyContainer(workFolder))).contains(names.nameStartNetwork(workFolder));
@@ -64,7 +66,7 @@ class ContainerStartDockerTest {
     void anImageThatRunsAsRootWithoutClaudeIsRefused() {
         String image = docker.buildImage("root-user");
 
-        assertThatThrownBy(() -> createEnvironment(image, List.of()).start())
+        assertThatThrownBy(() -> createEnvironment(image, List.of()).start(CLAUDE))
                 .hasMessageContaining("these programs: claude.")
                 .hasMessageContaining("It runs as root.")
                 .hasMessageContaining("It has no folder /claude.");
@@ -74,7 +76,7 @@ class ContainerStartDockerTest {
     void aWorkspaceOfAThirdUserIsRefused() {
         String image = docker.buildImage("other-user-workspace");
 
-        assertThatThrownBy(() -> createEnvironment(image, List.of()).start())
+        assertThatThrownBy(() -> createEnvironment(image, List.of()).start(CLAUDE))
                 .hasMessageContaining("The folder /workspace belongs to a user");
     }
 
@@ -82,7 +84,7 @@ class ContainerStartDockerTest {
     void aWorkspaceOfRootIsAccepted() {
         String image = docker.buildImage("root-workspace");
 
-        createEnvironment(image, List.of()).start();
+        createEnvironment(image, List.of()).start(CLAUDE);
     }
 
     /** The mount table of the container proves that Docker made the mount read-only. */
@@ -91,22 +93,41 @@ class ContainerStartDockerTest {
         String image = docker.buildImage("normal-user");
         Path tools = Files.createDirectory(directory.resolve("tools"));
 
-        createEnvironment(image, List.of(new ReadOnlyMount(tools, "/opt/tools"))).start();
+        createEnvironment(image, List.of(new ReadOnlyMount(tools, "/opt/tools"))).start(CLAUDE);
     }
 
-    /** The fake claude gets no stream in this container, as a claude without login gives no usage. */
+    /** The usage windows arrive only when the container starts, and claude in it gives its stream. */
     @Test
     void theUsageSessionRunsInAContainerThatGoesAway() {
-        String image = docker.buildImage("normal-user");
-        UsageSessionContainer usageSession = createEnvironment(image, List.of()).start();
-
+        String image = docker.buildImage("logged-in-claude");
+        UsageSessionContainer usageSession = createEnvironment(image, List.of()).start(CLAUDE);
         UsageProbe probe = new UsageProbe(usageSession, Clock.systemUTC(), Duration.ofSeconds(60));
 
-        Optional<List<UsageWindow>> windows = probe.readUsageWindowsOfAWorkingSession();
+        Optional<String> missingLogin = usageSession.findMissingLogin();
+        List<UsageWindow> windows = probe.readUsageWindows();
 
-        assertThat(windows).isEmpty();
+        assertThat(missingLogin).isEmpty();
+        assertThat(windows).extracting(UsageWindow::name).containsExactly("seven_day");
         assertThat(docker.run("container", "ls", "--all", "--quiet", "--filter",
                 "name=" + names.nameUsageContainer(workFolder))).isEmpty();
+    }
+
+    /** The command of docs/container-isolation.md must find the proxy, and not an issue of a repository *-proxy-*. */
+    @Test
+    void theFilterOfTheDocumentsFindsOnlyTheProxies() {
+        String image = docker.buildImage("normal-user");
+        createEnvironment(image, List.of()).start(CLAUDE);
+        String issueOfAProxyRepository = "rossumworks-tests-" + UUID.randomUUID() + "-proxy-app-issue-3";
+        docker.run("container", "create", "--name", issueOfAProxyRepository, image);
+        try {
+            String found = docker.run("container", "ls", "--all", "--format", "{{.Names}}", "--filter",
+                    "name=rossumworks-.*-proxy-[0-9a-f]{12}$");
+
+            assertThat(found.lines()).contains(names.nameProxyContainer(workFolder))
+                    .doesNotContain(issueOfAProxyRepository);
+        } finally {
+            docker.run("container", "rm", "--force", issueOfAProxyRepository);
+        }
     }
 
     private ContainerEnvironment createEnvironment(String image, List<ReadOnlyMount> mounts) {

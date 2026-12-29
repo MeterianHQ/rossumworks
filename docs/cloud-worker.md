@@ -122,7 +122,9 @@ session of issue `<n>` has the name `factory-issue-<n>`. You can attach to this 
 
 1. Open the live conversation with the button Browser or the label `factory:enter`.
 2. Log in to the VM with SSH, as the user of the service.
-3. Run `tmux -L rossumworks attach -t factory-issue-<n>`.
+3. Run `tmux -L rossumworks attach -t factory-issue-<n>`. In the isolation mode `container`, run
+   `docker exec -it rossumworks-<owner>-<name>-issue-<n> tmux -L rossumworks attach -d -t factory-issue-<n>`.
+   The name of the container is in lower case.
 4. To detach, type `Ctrl-b d`. Do not type `/exit`, because it ends the session.
 5. To give the issue back to the factory, type `/factory:continue`.
 

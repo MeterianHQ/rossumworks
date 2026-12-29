@@ -122,6 +122,15 @@ To see a session, run `tmux -L rossumworks attach -t factory-issue-<n>`. The fac
 session, so the mouse wheel scrolls the history. To select text for the clipboard, hold Shift. When two
 terminals of different sizes attach to one session, tmux uses the smaller size.
 
+In the isolation mode `container`, the tmux server runs in the container of the issue, so the command above
+finds no session. Run this command:
+
+```bash
+docker exec -it rossumworks-<owner>-<name>-issue-<n> tmux -L rossumworks attach -d -t factory-issue-<n>
+```
+
+The name of the container is in lower case, for example `rossumworks-octocat-hello-world-issue-7`.
+
 ## The factory skill
 
 In a live conversation, the agent has the skill `/factory:how-the-factory-works`. The skill tells the agent which
@@ -144,6 +153,9 @@ never reaches the factory.
 A hook of the factory sees `/factory:continue` and writes the marker `<live-directory>/issue-<n>.continue`. The
 marker is outside the worktree. The worker watches the live folder. It sees the marker in about 2
 seconds, closes the session, and continues the work.
+
+In the isolation mode `container`, the hook writes the marker in `/workspace/live` of the container of the issue.
+The worker reads this folder with `docker exec` about every 2 seconds.
 
 After `/factory:continue`:
 
@@ -183,6 +195,9 @@ The worker stops with the exit code 1 when one of these rules fails:
 The worker writes the launch script `<live-directory>/issue-<n>.launch.sh` with the mode `0700`. The script
 starts `claude` with `env -i` and `TERM=tmux-256color`. Thus the environment of the tmux server adds no
 credential to the session.
+
+In the isolation mode `container`, the live files and the launch script are in `/workspace/live` of the container
+of the issue, not in the live folder of the machine. The worker writes them before each open.
 
 ## Limits
 

@@ -236,7 +236,8 @@ link of the change is then a small text file on the host, and stays a link in gi
 setting. The mode `same-user` does not use it.
 
 When the owner changes `isolation.mode`, a worktree of the other mode can have wrong links. Thus the worker keeps the
-mode of each worktree in a file next to it, and the worker refuses to start when a worktree has another mode. The
+mode `container` of each worktree in the file `rossumworks-isolation-mode` of the git folder of the worktree. A
+worktree without this file has the mode `same-user`. The worker refuses to start when a worktree has another mode. The
 message names the issues, and tells the owner to finish them or to delete their worktrees. My call.
 
 The agent can write `.gitattributes`. With `working-tree-encoding` or a filter, git writes files in the worktree of
@@ -408,7 +409,10 @@ With `container`, the worker stops at start when one of these checks fails. Each
 3. The image has the necessary programs, its user is not root, its user owns `/claude`, and it has no `/workspace`
    of a third user.
 4. The proxy starts.
-5. `claude` in the container has a login or the API key, as the provider needs.
+5. `claude` in the container has a login or the API key, as the provider needs. With the subscription,
+   `claude auth status` in a container of the start network checks the login. Only a missing login stops the start.
+   A usage session that fails for another reason, for example at the usage limit, gives a warning, as in the mode
+   `same-user`.
 6. Each read-only mount has no writable folder below it. The worker reads `/proc/self/mountinfo` in a container
    with the mounts. The mounts use `bind-recursive=readonly`, which needs Docker 25 and Linux 5.12.
 7. Each worktree has the isolation mode of the configuration.
@@ -418,6 +422,9 @@ worker starts the proxy in the start network `rossumworks-<owner>-<name>-start-<
 `br-<12 characters of the network ID>` has no IPv4 address on this machine. A bridge that the worker cannot find
 also stops the start, for example with Docker Desktop or the rootless mode. The usage session and the login of
 `claude` also use the start network.
+
+In the mode `container`, `claude.command` of `worker.yaml` is the command of `claude` in the image. The sessions, the
+check of the image, the usage session, and the login command use it. The default is `claude`.
 
 The worker does not need `claude`, `tmux`, or `jq` on the host in this mode. It needs `docker` and `setsid`. Without
 `setsid`, a Ctrl-C in the terminal of the worker ends `docker exec` before the worker stops the session.

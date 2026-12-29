@@ -43,6 +43,9 @@ The image must have:
 - These programs on the `PATH`: `bash`, `sh`, `git`, `claude`, `tmux`, `jq`, `setsid`, `kill`, `sleep`, `id`,
   `env`, `mktemp`, `find`, `grep`, `head`, `tail`, `dirname`, `cp`, `cat`, `rm`, `mv`, `chmod`, and `mkdir`. The
   transfers use many of them.
+- `claude` at the place of `claude.command` in `worker.yaml`. In this mode, `claude.command` is the command of
+  `claude` in the image, not on your machine. The sessions, the check of the image, the usage session, and the
+  login command use it. The default `claude` finds the program on the `PATH` of the image.
 - The programs `/bin/mkdir` and `/bin/chmod`, at these paths. Root runs them before the code of the agent.
 - A user that is not root. Set it with `USER` in the Dockerfile.
 - The folder `/claude`, with the user of the image as its owner. The **volume of claude** goes there.
@@ -133,7 +136,9 @@ The rules of `isolation.read-only-mounts`:
   `~/.docker`, `~/.claude`, the work folder, the gatekeeper folder, the live folder, and the sockets of Docker
   and of the SSH agent. It also refuses a folder that contains one of these paths.
 - `container` is an absolute path in the container. It must not be `/`, `/claude`, `/workspace`, or `/tmp`, and it
-  must not contain one of them.
+  must not contain one of them. The worker uses its clean form, for example `/opt/tools` for `/opt/tools/`.
+- A feature factory has its own work folder, gatekeeper folder, and live folder. The worker checks the mounts again
+  with these folders.
 - Docker makes the folder read-only, with each mount below it. At start, the worker reads the mount table of a
   container, and it refuses a mount with a writable folder below it.
 
@@ -147,14 +152,17 @@ is `rossumworks-<owner>-<name>-claude-<hash>`, in lower case. The hash comes fro
 
 With the subscription, you log in one time:
 
-1. Start the worker. When `claude` in the volume has no login, the worker stops with a message. The message gives
-   the `docker run -it` command with the image, the volume, and the network of the proxy.
+1. Start the worker. The worker runs `claude auth status` in a container with the volume. When `claude` has no
+   login, the worker stops with a message. The message gives the answer of `claude auth status`, and the
+   `docker run -it` command with the image, the volume, and the network of the proxy.
 2. Run this command. `claude` starts in a container.
 3. Log in to `claude` with the procedure that it shows. Then close `claude`.
 4. Start the worker again.
 
-At start, the worker runs a **usage session** in a container of the image. It reads the usage windows, and it proves
-the login. The usage session is in the **start network**, so it uses the proxy as the containers of the issues do.
+After the check of the login, the worker runs a **usage session** in a container of the image. It reads the usage
+windows. The usage session is in the **start network**, so it uses the proxy as the containers of the issues do.
+When the usage session fails, for example at the usage limit, the worker starts with a warning, as in the mode
+`same-user`. Only a missing login stops the start.
 
 The login ends after about 29 days. Then the worker stops at the next start, and you log in again.
 
@@ -185,8 +193,9 @@ With `container`, the worker stops at start when one of these checks fails. It n
 5. Each read-only mount has no writable folder below it.
 6. The proxy starts in the start network. The bridge of the start network has no IPv4 address on this machine. An
    old Docker accepts the gateway mode `isolated` and does not apply it: then the check fails, and the message
-   tells you to update Docker.
-7. With the subscription, the usage session works, so `claude` has a login.
+   tells you to update Docker. The worker also finds a bridge without an address, for example on a machine with
+   IPv6 off, in `/sys/class/net`.
+7. With the subscription, `claude auth status` tells that `claude` has a login.
 8. Each worktree of the work folder has the same isolation mode as the configuration.
 
 The worker then removes each container of the work folder that has no worktree.
@@ -204,8 +213,11 @@ The worker then removes each container of the work folder that has no worktree.
 - **The worktrees:** each worktree keeps the isolation mode of its creation. When you change `isolation.mode`, the
   worker does not start while a worktree has the other mode. The message names the issues. Finish these issues with
   the old mode, or remove their worktrees with `git worktree remove`.
-- **The live mode:** `tmux` runs in the container. The terminal window runs `docker exec` to attach. See
-  [Live mode](live-mode.md).
+- **The live mode:** `tmux` runs in the container. The terminal window runs `docker exec` to attach. The live
+  files, the launch script, and the continue marker are in `/workspace/live` of the container. To attach yourself,
+  for example over SSH, run
+  `docker exec -it rossumworks-<owner>-<name>-issue-<n> tmux -L rossumworks attach -d -t factory-issue-<n>`. The
+  name of the container is in lower case. See [Live mode](live-mode.md#see-a-session-in-tmux).
 - **The symbolic links:** a symbolic link of the agent is a small text file in the worktree of the worker. It stays
   a link in git.
 
@@ -252,11 +264,12 @@ because these commands remove all the proxies. Then run:
 
 ```bash
 docker image pull alpine:3.22
-docker container rm --force $(docker container ls --all --quiet --filter name=rossumworks-.*-proxy-)
+docker container rm --force $(docker container ls --all --quiet --filter 'name=rossumworks-.*-proxy-[0-9a-f]{12}$')
 docker image rm $(docker image ls --quiet rossumworks-proxy)
 ```
 
-The next start builds the image again with the new base image.
+The filter ends with the hash of 12 characters. Thus it does not find the container of an issue of a repository
+with `-proxy-` in its name. The next start builds the image again with the new base image.
 
 ## Remove the Docker objects of the factory
 

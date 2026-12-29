@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.meterian.factory.container.AllowedHost;
 import com.meterian.factory.container.ContainerSettings;
 import com.meterian.factory.container.ReadOnlyMount;
+import com.meterian.factory.state.FeatureTarget;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -45,6 +46,43 @@ class ContainerConfigurationTest {
         assertThat(configuration.isolationMode()).isEqualTo(IsolationMode.CONTAINER);
         assertThat(configuration.containerSettings()).contains(new ContainerSettings("my-project-factory:1", "8g",
                 List.of(new ReadOnlyMount(tools, "/opt/tools")), List.of(new AllowedHost("repo.maven.apache.org"))));
+    }
+
+    /** The kernel writes the clean path in its mount table, so the check at start compares the clean path. */
+    @Test
+    void theContainerFolderOfAMountHasItsCleanForm() throws Exception {
+        FactoryConfiguration configuration = load("""
+                isolation:
+                  mode: container
+                  image: my-project-factory:1
+                  read-only-mounts:
+                    - { host: %s/, container: /opt/tools/ }
+                    - { host: %s, container: /opt//x/../more-tools }
+                """.formatted(tools, tools));
+
+        assertThat(configuration.containerSettings().orElseThrow().readOnlyMounts())
+                .extracting(ReadOnlyMount::containerFolder)
+                .containsExactly("/opt/tools", "/opt/more-tools");
+    }
+
+    /** A feature factory has its own work folder and gatekeeper, next to the work folder of worker.yaml. */
+    @Test
+    void aFeatureFactoryRefusesAMountOfItsOwnWorkFolder() throws Exception {
+        Path featureWorkFolder = Files.createDirectories(folder.resolve("work-feature-5"));
+        FactoryConfiguration configuration = load("""
+                isolation:
+                  mode: container
+                  image: my-project-factory:1
+                  read-only-mounts:
+                    - { host: %s, container: /opt/feature }
+                """.formatted(featureWorkFolder));
+        ConfigurationLoader.verifyReadOnlyMounts(configuration, home, Map.of());
+
+        FactoryConfiguration feature = configuration.forFeature(new FeatureTarget(5, "feature/five"));
+
+        assertThatThrownBy(() -> ConfigurationLoader.verifyReadOnlyMounts(feature, home, Map.of()))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("is or contains");
     }
 
     @Test

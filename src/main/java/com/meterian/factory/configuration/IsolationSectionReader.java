@@ -105,10 +105,15 @@ final class IsolationSectionReader {
         List<ReadOnlyMount> mounts = new ArrayList<>();
         for (ConfigurationSection mountSection : section.findSectionList(READ_ONLY_MOUNTS_KEY)) {
             ReadOnlyMount mount = new ReadOnlyMount(mountSection.requirePath("host"),
-                    mountSection.requireText(CONTAINER));
+                    normalizeContainerFolder(mountSection.requireText(CONTAINER)));
             mountRules.verify(mount);
             mounts.add(mount);
         }
         return mounts;
+    }
+
+    /** The mount table of the kernel has the clean path: no "/" at the end, no "//", and no "..". */
+    private static String normalizeContainerFolder(String containerFolder) {
+        return Path.of(containerFolder).normalize().toString();
     }
 }

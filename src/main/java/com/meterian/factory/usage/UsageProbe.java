@@ -96,7 +96,7 @@ public final class UsageProbe {
     }
 
     /** Returns the usage windows of the session, or nothing when the session does not work with the subscription. */
-    public Optional<List<UsageWindow>> readUsageWindowsOfAWorkingSession() {
+    private Optional<List<UsageWindow>> readUsageWindowsOfAWorkingSession() {
         Path workingDirectory = null;
         try {
             workingDirectory = Files.createTempDirectory("factory-usage-probe");
