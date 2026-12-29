@@ -41,7 +41,7 @@ final class CardRenderer {
         this.dateFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(zone);
     }
 
-    String render(IssueCard card, PageModel model, BoardView view) {
+    String render(IssueCard card, PageModel model, BoardViewSelection selection) {
         IssueRecord record = card.record();
         boolean waits = record.action().filter(ActionType::waitsForYou).isPresent();
         Optional<WorkStop> stop = model.findStop(card.issueNumber());
@@ -52,7 +52,7 @@ final class CardRenderer {
                 .append(card.issueNumber()).append("\">");
         appendHead(html, stop.map(WorkStop::state).orElse(record.state()), stop);
         appendTitle(html, card, model.repositoryFullName());
-        if (view == BoardView.CLASSIC) {
+        if (selection.shown() == BoardView.CLASSIC) {
             stop.ifPresent(found -> appendStoppedIn(html, found));
         }
         appendRequests(html, requestLines);
@@ -60,7 +60,7 @@ final class CardRenderer {
         if (showsTheReason) {
             appendReason(html, record);
         }
-        appendLiveBox(html, card, model, suspended);
+        appendLiveBox(html, card, model, selection, suspended);
         appendReviews(html, record, model.reviewNamesOf(record.issueNumber()));
         appendFacts(html, record, model.limitsOf(record.issueNumber()));
         appendContext(html, Optional.ofNullable(model.contexts().get(card.issueNumber())));
@@ -69,7 +69,7 @@ final class CardRenderer {
             appendNewestNote(html, record);
         }
         card.doneAt().ifPresent(doneAt -> appendDoneDate(html, doneAt));
-        appendActions(html, card, model, suspended);
+        appendActions(html, card, model, selection, suspended);
         html.append("</article>");
         return html.toString();
     }
@@ -161,13 +161,14 @@ final class CardRenderer {
     }
 
     /** The box shows where the owner opened the live conversation, and the places where it opens again. */
-    private void appendLiveBox(StringBuilder html, IssueCard card, PageModel model, boolean suspended) {
+    private void appendLiveBox(StringBuilder html, IssueCard card, PageModel model, BoardViewSelection selection,
+            boolean suspended) {
         Optional<String> link = card.record().live().flatMap(live -> live.link());
         if (link.isEmpty()) {
             return;
         }
         LivePlace chosenPlace = card.record().live().orElseThrow().place();
-        String openGroup = createOpenGroup(card, model, link.get(), chosenPlace, suspended);
+        String openGroup = createOpenGroup(card, model, selection, link.get(), chosenPlace, suspended);
         html.append("<div class=\"live-box\"><p class=\"live-title\">Live conversation open</p>")
                 .append("<p class=\"open-label\">").append(describeChosenPlace(chosenPlace));
         if (!openGroup.isEmpty()) {
@@ -192,13 +193,13 @@ final class CardRenderer {
     }
 
     /** Only a full match of the Remote Control pattern becomes the Browser link. Any other value is text. */
-    private String createOpenGroup(IssueCard card, PageModel model, String link, LivePlace chosenPlace,
-            boolean suspended) {
+    private String createOpenGroup(IssueCard card, PageModel model, BoardViewSelection selection, String link,
+            LivePlace chosenPlace, boolean suspended) {
         StringBuilder group = new StringBuilder();
         String fingerprint = CardFingerprint.of(card);
         if (isPossible(PageAction.OPEN_TERMINAL, card, model)) {
             appendPlaceForm(group, card.issueNumber(), PageAction.OPEN_TERMINAL, chosenPlace == LivePlace.TERMINAL,
-                    fingerprint, suspended);
+                    selection, fingerprint, suspended);
         }
         if (TmuxLiveSessions.isRemoteControlLink(link)) {
             appendExternalLinkStart(group, link, createPlaceAttributes(chosenPlace == LivePlace.BROWSER,
@@ -290,7 +291,8 @@ final class CardRenderer {
      * Each form sends the fingerprint of the card, so that the server refuses a form from an old page.
      * The Enter buttons are one group after the other forms. When an Enter becomes possible, the other buttons do not move.
      */
-    private void appendActions(StringBuilder html, IssueCard card, PageModel model, boolean suspended) {
+    private void appendActions(StringBuilder html, IssueCard card, PageModel model, BoardViewSelection selection,
+            boolean suspended) {
         String fingerprint = CardFingerprint.of(card);
         List<PageAction> enterActions = ENTER_ACTIONS.stream()
                 .filter(action -> isPossible(action, card, model))
@@ -298,7 +300,7 @@ final class CardRenderer {
         html.append("<div class=\"actions\">");
         for (PageAction action : OTHER_ACTIONS) {
             if (isPossible(action, card, model)) {
-                appendFormStart(html, card.issueNumber(), action, fingerprint);
+                appendFormStart(html, card.issueNumber(), action, selection, fingerprint);
                 html.append(suspended ? "<button disabled>" : "<button>").append(action.buttonText())
                         .append("</button></form>");
             }
@@ -306,7 +308,7 @@ final class CardRenderer {
         if (!enterActions.isEmpty()) {
             html.append("<div class=\"enter-group\">");
             for (PageAction action : enterActions) {
-                appendPlaceForm(html, card.issueNumber(), action, false, fingerprint, suspended);
+                appendPlaceForm(html, card.issueNumber(), action, false, selection, fingerprint, suspended);
             }
             html.append("</div>");
         }
@@ -321,8 +323,8 @@ final class CardRenderer {
 
     /** A button of a place has a tooltip. Its accessible name has the name of the button and the tooltip. */
     private void appendPlaceForm(StringBuilder html, int issueNumber, PageAction action, boolean current,
-            String fingerprint, boolean suspended) {
-        appendFormStart(html, issueNumber, action, fingerprint);
+            BoardViewSelection selection, String fingerprint, boolean suspended) {
+        appendFormStart(html, issueNumber, action, selection, fingerprint);
         html.append("<button").append(createPlaceAttributes(current, action.buttonText(), action.tooltip()))
                 .append(suspended ? " disabled>" : ">").append(action.buttonText()).append("</button></form>");
     }
@@ -331,9 +333,11 @@ final class CardRenderer {
      * The form of Enter in Browser opens the wait page in a new tab, so that the browser does not block it.
      * The key lets page.js remove the form of an action that goes away, so the focus does not go to another action.
      */
-    private void appendFormStart(StringBuilder html, int issueNumber, PageAction action, String fingerprint) {
-        html.append("<form method=\"post\" action=\"/issues/").append(issueNumber).append('/')
-                .append(action.pathName()).append("\" data-key=\"").append(action.pathName()).append('"');
+    private void appendFormStart(StringBuilder html, int issueNumber, PageAction action, BoardViewSelection selection,
+            String fingerprint) {
+        String formAddress = selection.keepViewOfAddress("/issues/" + issueNumber + "/" + action.pathName());
+        html.append("<form method=\"post\" action=\"").append(formAddress)
+                .append("\" data-key=\"").append(action.pathName()).append('"');
         if (action == PageAction.BLOCK) {
             html.append(" class=\"confirm-block\" data-issue=\"").append(issueNumber).append('"');
         }

@@ -531,6 +531,26 @@ class BoardPageTest {
     }
 
     @Test
+    void theFormsOfACardKeepTheViewOfTheAddress() {
+        BoardViewSelection fromAddress = new BoardViewSelection(BoardView.CLASSIC, BoardView.STAGES, true);
+
+        String html = page.renderBoard(model(List.of(card(waitsForApproval(12)))), fromAddress);
+
+        assertThat(html).contains("action=\"/issues/12/approve?view=classic\"",
+                "action=\"/issues/12/block?view=classic\"", "action=\"/issues/12/enter-browser?view=classic\"");
+    }
+
+    @Test
+    void theFormsOfACardHaveNoViewWithoutTheViewInTheAddress() {
+        PageModel model = model(List.of(card(waitsForApproval(12))));
+
+        assertThat(page.renderBoard(model, BoardViewSelection.DEFAULT))
+                .contains("action=\"/issues/12/approve\"").doesNotContain("?view=");
+        assertThat(page.renderBoard(model, CLASSIC))
+                .contains("action=\"/issues/12/approve\"").doesNotContain("?view=");
+    }
+
+    @Test
     void sortsTheCardsByNumberAndTheDoneCardsNewestFirst() {
         IssueCard olderDone = new IssueCard(20, "Older", Set.of(), record(20, "done"),
                 Optional.of(NOW.minus(Duration.ofDays(2))));

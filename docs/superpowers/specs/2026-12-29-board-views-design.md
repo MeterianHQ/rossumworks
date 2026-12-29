@@ -85,6 +85,8 @@ When the address of the board page has the parameter `view`, the attribute `data
 parameter, for example `/board?view=classic`. Thus page.js fetches the same view at each live update. page.js does
 not change: it already reads the address of its content from `data-source`.
 
+After a click on a card button, the board keeps the view of its address.
+
 ## 3. The selector on the Settings page
 
 A new panel **Board view** on the Settings page:

@@ -457,6 +457,26 @@ class WebServerTest {
     }
 
     @Test
+    void anActionGoesBackToTheBoardWithTheViewOfItsAddress() {
+        recordCard(mergeWaitsForApproval());
+
+        HttpResponse<String> answer = postAction("/issues/12/approve?view=classic", logIn());
+
+        assertThat(answer.statusCode()).isEqualTo(303);
+        assertThat(answer.headers().firstValue("Location")).contains("/?view=classic");
+    }
+
+    @Test
+    void anActionWithAnUnknownViewGoesBackToTheBoardWithoutAView() {
+        recordCard(mergeWaitsForApproval());
+
+        HttpResponse<String> answer = postAction("/issues/12/approve?view=other", logIn());
+
+        assertThat(answer.statusCode()).isEqualTo(303);
+        assertThat(answer.headers().firstValue("Location")).contains("/");
+    }
+
+    @Test
     void continueWritesTheMarkerAndNoLabel() {
         recordCard(liveConversation());
 

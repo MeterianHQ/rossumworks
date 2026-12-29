@@ -32,8 +32,21 @@ record BoardViewSelection(BoardView shown, BoardView saved, boolean inAddress) {
 
     /** The live updates fetch this address, so that they keep the view of the address of the page. */
     String boardContentAddress() {
-        String address = PageName.BOARD.contentAddress();
-        return inAddress ? address + "?" + PARAMETER_NAME + "=" + shown.value() : address;
+        return keepViewOfAddress(PageName.BOARD.contentAddress());
+    }
+
+    /** Adds the view to an address of this site, only when the address of the page has the view. */
+    String keepViewOfAddress(String address) {
+        return inAddress ? addView(address, shown) : address;
+    }
+
+    static String addView(String address, BoardView view) {
+        return address + "?" + PARAMETER_NAME + "=" + view.value();
+    }
+
+    /** Empty when the address has no parameter view, or has an unknown value. */
+    static Optional<BoardView> findViewInAddress(URI address) {
+        return readParameter(address).flatMap(BoardView::find);
     }
 
     /** The cookie has the same attributes as the login cookie. */

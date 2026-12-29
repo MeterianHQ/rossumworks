@@ -150,6 +150,7 @@ view at its next update.
 
 To open a view with a link, add `?view=classic` or `?view=stages` to the address of the board, for example
 `http://127.0.0.1:8090/?view=classic`. The link does not change the view of the cookie. An unknown value opens Stages.
+After a click on a card button, the board keeps the view of its address.
 
 ### The cards
 
@@ -363,5 +364,3 @@ A pause stays after a restart of the worker. The marker file is `<work folder>/c
 - If GitHub does not show a new label at the early poll, a button has its effect after one poll interval at most.
 - A browser opens about 6 connections to one address. With many tabs of the board in one browser, the board can
   stop its updates, and the page and the buttons can fail.
-- A click on a card button such as Approve goes back to the board without the parameter `view`. Then the board
-  shows the view of the cookie.

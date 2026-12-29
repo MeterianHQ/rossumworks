@@ -37,14 +37,14 @@ public final class BoardPage {
         StringBuilder html = new StringBuilder(header.render(model))
                 .append("<h1 class=\"visually-hidden\">Board</h1><main class=\"columns\">");
         for (String column : columns.columns()) {
-            appendColumn(html, column, columns, model, selection.shown());
+            appendColumn(html, column, columns, model, selection);
         }
         return html.append("</main>").toString();
     }
 
     /** The key lets page.js find the same column in the next board, so that the column keeps its scroll position. */
     private void appendColumn(StringBuilder html, String column, BoardColumns columns, PageModel model,
-            BoardView view) {
+            BoardViewSelection selection) {
         List<IssueCard> cards = findCardsOfColumn(column, columns, model);
         html.append("<section class=\"column status-").append(Html.escape(BoardColumns.styleName(column)))
                 .append("\" data-key=\"").append(Html.escape(column)).append("\"><h2>")
@@ -56,7 +56,7 @@ public final class BoardPage {
             html.append("<p class=\"empty\">No issues</p>");
         }
         for (IssueCard card : cards) {
-            html.append(cardRenderer.render(card, model, view));
+            html.append(cardRenderer.render(card, model, selection));
         }
         html.append("</div></section>");
     }
