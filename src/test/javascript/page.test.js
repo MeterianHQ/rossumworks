@@ -445,6 +445,7 @@ test("a board with a view in its address fetches the same view at each update", 
     assert.deepStrictEqual(page.requests, ["/board?view=classic"]);
 });
 
+// The fake DOM has no selection of the user. A browser keeps that selection when the select and its options stay.
 test("an update of the Settings content keeps the select of the board view and its options", async () => {
     const settings = "<main class=\"settings\"><form method=\"post\" action=\"/board-view\" data-key=\"board-view\">"
             + "<label for=\"board-view\">View of the board</label><select id=\"board-view\" name=\"view\">"

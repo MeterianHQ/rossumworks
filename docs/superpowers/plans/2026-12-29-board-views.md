@@ -1382,6 +1382,12 @@ EOF
 
 ---
 
+### Added after Task 8: the card forms keep the view
+
+The review of Task 8 found that a card button sent the browser back to `/` without `?view=`. Commit 54226fa adds the
+parameter to each card form when the address of the board has it, and `ActionHandler` sends the browser back to
+`/?view=<view>`. See section 2 of the spec.
+
 ### Task 9: The final checks
 
 - [ ] **Step 1: Run all the checks**

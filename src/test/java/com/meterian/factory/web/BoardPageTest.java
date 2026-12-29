@@ -19,6 +19,7 @@ import com.meterian.factory.state.RiskLevel;
 import com.meterian.factory.state.Verdict;
 import com.meterian.factory.testing.RecordStates;
 import com.meterian.factory.workflow.IssueDefinitionFacts;
+import com.meterian.factory.definition.Condition;
 import com.meterian.factory.workflow.WorkStop;
 import java.time.Duration;
 import java.time.Instant;
@@ -944,5 +945,16 @@ class BoardPageTest {
 
         String column = html.substring(html.indexOf("data-key=\"view:blocked\""), html.indexOf("data-key=\"done\""));
         assertThat(column).contains("data-key=\"5\"").contains("<span class=\"badge\">");
+    }
+
+    @Test
+    void classicDoesNotShowTheLineStoppedInWhenTheStopKnowsOnlyItsCondition() {
+        IssueCard blockedCard = card(record(8, "blocked"));
+        PageModel model = new PageModelBuilder().cards(blockedCard)
+                .stops(Map.of(8, new WorkStop(Condition.BLOCKED, "blocked", "blocked"))).build();
+
+        String html = page.renderBoard(model, CLASSIC);
+
+        assertThat(html).contains("data-key=\"8\"").doesNotContain("stopped-in");
     }
 }

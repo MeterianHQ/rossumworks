@@ -130,4 +130,17 @@ class BoardColumnsTest {
         assertThat(StageNames.isValid(BoardColumns.WAITS_FOR_YOU)).isFalse();
         assertThat(StageNames.isValid(BoardColumns.BLOCKED)).isFalse();
     }
+
+    @Test
+    void classicPutsABlockedCardWithoutItsDefinitionInBlockedWithNoExtraColumn() {
+        IssueRecord record = RecordStates.queued(7).withMove("blocked", Optional.empty(), "blocked");
+        IssueCard card = new IssueCard(7, "Title 7", Set.of("factory"), record, Optional.empty());
+        WorkStop stopWithoutDefinition = new WorkStop(Condition.BLOCKED, "blocked", "blocked");
+        PageModel model = new PageModelBuilder().columns("queued").cards(card).stops(Map.of(7, stopWithoutDefinition))
+                .build();
+        BoardColumns columns = new BoardColumns(model, BoardView.CLASSIC);
+
+        assertThat(columns.columnOf(card)).isEqualTo(BoardColumns.BLOCKED);
+        assertThat(columns.columns()).containsExactly("queued", BoardColumns.WAITS_FOR_YOU, BoardColumns.BLOCKED);
+    }
 }

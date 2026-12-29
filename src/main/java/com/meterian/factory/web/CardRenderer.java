@@ -53,7 +53,7 @@ final class CardRenderer {
         appendHead(html, stop.map(WorkStop::state).orElse(record.state()), stop);
         appendTitle(html, card, model.repositoryFullName());
         if (selection.shown() == BoardView.CLASSIC) {
-            stop.ifPresent(found -> appendStoppedIn(html, found));
+            stop.filter(CardRenderer::knowsTheStage).ifPresent(found -> appendStoppedIn(html, found));
         }
         appendRequests(html, requestLines);
         boolean showsTheReason = (waits || stop.isPresent()) && !suspended;
@@ -101,6 +101,11 @@ final class CardRenderer {
      * In Classic, the column of a stopped card gives its condition, so the card tells the stage where its work
      * stopped.
      */
+    /** Without its definition, the stop has the stage of its condition, which the column of the card already gives. */
+    private static boolean knowsTheStage(WorkStop stop) {
+        return !stop.stage().equals(stop.condition().stage());
+    }
+
     private static void appendStoppedIn(StringBuilder html, WorkStop stop) {
         html.append("<p class=\"stopped-in\">Stopped in: ").append(Html.escape(StageNames.displayName(stop.stage())))
                 .append("</p>");

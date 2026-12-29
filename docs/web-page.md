@@ -116,7 +116,8 @@ The totals of the stopped cards are, for example, "2 wait for you, 1 live, 1 blo
 The board has the column Queued, and then one column for each stage of the workflow, in the order of their first use in
 `.factory/factory.yaml`. For the default workflow, the columns are Queued, In progress, In review, and Done.
 
-A state with a condition, for example `blocked`, has no column. See [The stopped cards](#the-stopped-cards).
+In the view Stages, a state with a condition, for example `blocked`, has no column. See
+[The stopped cards](#the-stopped-cards) and [The board views](#the-board-views).
 
 The board shows the columns of the newest version of `.factory` that loads. A card whose column is not in that
 version goes to an extra column at the end. The column of the
@@ -168,8 +169,9 @@ A card shows:
 
 ### The stopped cards
 
-When the work on an issue stops, the card stays in the column where the work stopped. It goes to the top of the
-column. The card shows the state where the work stopped, a badge, and the reason. The border of the card has the
+In the view Stages, when the work on an issue stops, the card stays in the column where the work stopped. It goes
+to the top of the column. In the view Classic, the card goes to Waits for you or Blocked. See
+[The board views](#the-board-views). The card shows the state where the work stopped, a badge, and the reason. The border of the card has the
 color of the badge.
 
 | Badge | Color | Condition of the state |
@@ -183,8 +185,9 @@ The [definition](factory-definition.md#9-the-stages-the-conditions-and-the-label
 The GitHub label and the status comment do not follow this rule. For example, a card with the badge "Blocked" can be
 in the column In review. The issue then has the label `factory:is:blocked`.
 
-When the definition of the issue does not load, the board does not know the column where the work stopped. The card
-then goes to an extra column at the end, for example Blocked. It keeps its badge, and the totals of the settings
+When the definition of the issue does not load, the board does not know the column where the work stopped. In the
+view Stages, the card then goes to an extra column at the end, for example Blocked. In the view Classic, it goes to
+the column of its condition. It keeps its badge, and the totals of the settings
 page count it.
 
 ### The updates of the board
