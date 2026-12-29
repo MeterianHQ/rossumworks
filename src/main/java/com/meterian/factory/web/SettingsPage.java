@@ -73,11 +73,11 @@ public final class SettingsPage {
                 : "The factory takes the new issues with the label factory.";
         html.append("<div class=\"panel-row\"><div class=\"switch-text\">")
                 .append("<span id=\"collection-label\">Collect new issues</span>")
-                .append("<span class=\"panel-note\">").append(help).append("</span></div>")
+                .append("<span id=\"collection-note\" class=\"panel-note\">").append(help).append("</span></div>")
                 .append("<form method=\"post\" action=\"/collection/").append(action)
                 .append("\" data-key=\"collection-").append(action).append("\">")
                 .append("<button class=\"switch\" role=\"switch\" aria-checked=\"").append(!paused)
-                .append("\" aria-labelledby=\"collection-label\"></button></form></div>");
+                .append("\" aria-labelledby=\"collection-label\" aria-describedby=\"collection-note\"></button></form></div>");
     }
 
     private void appendWorkerPanel(StringBuilder html, PageModel model) {

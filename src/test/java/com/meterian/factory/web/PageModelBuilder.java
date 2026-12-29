@@ -37,6 +37,11 @@ final class PageModelBuilder {
         return this;
     }
 
+    PageModelBuilder noCheckYet() {
+        lastCheckAt = Optional.empty();
+        return this;
+    }
+
     PageModelBuilder issuesInWork(int count) {
         issuesInWork = count;
         return this;

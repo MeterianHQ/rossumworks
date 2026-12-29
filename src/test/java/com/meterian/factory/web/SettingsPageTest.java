@@ -67,8 +67,9 @@ class SettingsPageTest {
         assertThat(html).contains("<span id=\"collection-label\">Collect new issues</span>")
                 .contains("<form method=\"post\" action=\"/collection/pause\" data-key=\"collection-pause\">"
                         + "<button class=\"switch\" role=\"switch\" aria-checked=\"true\" "
-                        + "aria-labelledby=\"collection-label\"></button></form>")
-                .contains("The factory takes the new issues with the label factory.");
+                        + "aria-labelledby=\"collection-label\" aria-describedby=\"collection-note\"></button></form>")
+                .contains("<span id=\"collection-note\" class=\"panel-note\">"
+                        + "The factory takes the new issues with the label factory.</span>");
     }
 
     @Test
@@ -77,8 +78,9 @@ class SettingsPageTest {
 
         assertThat(html).contains("<form method=\"post\" action=\"/collection/resume\" data-key=\"collection-resume\">"
                         + "<button class=\"switch\" role=\"switch\" aria-checked=\"false\" "
-                        + "aria-labelledby=\"collection-label\"></button></form>")
-                .contains("The factory finishes the issues on the board, and takes no new issue.");
+                        + "aria-labelledby=\"collection-label\" aria-describedby=\"collection-note\"></button></form>")
+                .contains("<span id=\"collection-note\" class=\"panel-note\">"
+                        + "The factory finishes the issues on the board, and takes no new issue.</span>");
     }
 
     @Test
@@ -99,6 +101,30 @@ class SettingsPageTest {
         assertThat(html).contains("<dt>Issues in work</dt><dd><meter aria-hidden=\"true\" min=\"0\" max=\"2\" value=\"1\"></meter> "
                         + "1 of 2</dd>")
                 .contains("<dt>Stopped cards</dt><dd>1 waits for you, 1 blocked</dd>");
+    }
+
+    @Test
+    void theCapacityPanelTellsThatNoCardIsStopped() {
+        String html = page.renderContent(new PageModelBuilder().build());
+
+        assertThat(html).contains("<dt>Stopped cards</dt><dd>none</dd>");
+    }
+
+    @Test
+    void theCapacityPanelCountsTheStopsOfEachConditionInTheOrderOfTheConditions() {
+        String html = page.renderContent(new PageModelBuilder().stops(Map.of(
+                12, new WorkStop(Condition.LIVE, "live", "in-progress"),
+                13, new WorkStop(Condition.WAITING, "waits-for-approval", "in-review"),
+                14, new WorkStop(Condition.WAITING, "waits-for-approval", "in-review"))).build());
+
+        assertThat(html).contains("<dt>Stopped cards</dt><dd>2 wait for you, 1 live</dd>");
+    }
+
+    @Test
+    void theWorkerPanelTellsThatThereIsNoGitHubCheckYet() {
+        String html = page.renderContent(new PageModelBuilder().noCheckYet().build());
+
+        assertThat(html).contains("<dt>Last GitHub check</dt><dd>none yet</dd>");
     }
 
     @Test
