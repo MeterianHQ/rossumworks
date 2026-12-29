@@ -104,7 +104,7 @@ class WebServerTest {
         PageActions actions = createPageActions();
         WebSettings settings = new WebSettings("127.0.0.1", 0, Optional.of(PasswordHash.create(PASSWORD.toCharArray(),
                 FAST_ITERATIONS)));
-        server = new WebServer(settings, login, createModelSource(), new BoardPage(ZoneOffset.UTC), board, actions,
+        server = new WebServer(settings, login, createModelSource(), createPages(), board, actions,
                 new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock),
                 createReviewResults(), new ReviewResultsPage("MeterianHQ/target", ZoneOffset.UTC));
         server.start();
@@ -304,10 +304,16 @@ class WebServerTest {
         assertThat(labelCalls).isEmpty();
     }
 
+    private WebPages createPages() {
+        return new WebPages(new BoardPage(ZoneOffset.UTC),
+                new ConsolePage(ZoneOffset.UTC, new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock)),
+                new SettingsPage(ZoneOffset.UTC, "0.11.0"));
+    }
+
     private void startServerWithoutPassword() throws IOException {
         server.stop();
         WebSettings settings = new WebSettings("127.0.0.1", 0, Optional.empty());
-        server = new WebServer(settings, new NoPasswordLogin(), createModelSource(), new BoardPage(ZoneOffset.UTC),
+        server = new WebServer(settings, new NoPasswordLogin(), createModelSource(), createPages(),
                 board, createPageActions(), new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock),
                 createReviewResults(), new ReviewResultsPage("MeterianHQ/target", ZoneOffset.UTC));
         server.start();
@@ -397,7 +403,7 @@ class WebServerTest {
         HttpResponse<String> answer = postForm("/factory/stop", logIn(), "");
 
         assertThat(answer.statusCode()).isEqualTo(303);
-        assertThat(answer.headers().firstValue("Location")).contains("/");
+        assertThat(answer.headers().firstValue("Location")).contains("/settings");
         assertThat(factorySwitch.isStopRequested()).isTrue();
     }
 
@@ -409,6 +415,7 @@ class WebServerTest {
 
         assertThat(answer.statusCode()).isEqualTo(303);
         assertThat(factorySwitch.isStopRequested()).isFalse();
+        assertThat(answer.headers().firstValue("Location")).contains("/settings");
         assertThat(earlyPollRequests).hasValue(1);
     }
 
@@ -438,7 +445,7 @@ class WebServerTest {
         HttpResponse<String> answer = postForm("/collection/pause", logIn(), "");
 
         assertThat(answer.statusCode()).isEqualTo(303);
-        assertThat(answer.headers().firstValue("Location")).contains("/");
+        assertThat(answer.headers().firstValue("Location")).contains("/settings");
         assertThat(collectionSwitch.isPaused()).isTrue();
         assertThat(factorySwitch.isStopRequested()).isFalse();
     }
@@ -452,6 +459,7 @@ class WebServerTest {
         assertThat(answer.statusCode()).isEqualTo(303);
         assertThat(collectionSwitch.isPaused()).isFalse();
         assertThat(earlyPollRequests).hasValue(1);
+        assertThat(answer.headers().firstValue("Location")).contains("/settings");
     }
 
     @Test
@@ -979,7 +987,7 @@ class WebServerTest {
         consoleLines.append("{\"time\":\"2026-11-02T09:00:00Z\",\"type\":\"blocked\",\"issue\":12,"
                 + "\"reason\":\"No build\"}");
 
-        HttpResponse<String> console = get("/console", logIn());
+        HttpResponse<String> console = get("/console/lines", logIn());
 
         assertThat(console.statusCode()).isEqualTo(200);
         assertThat(console.body()).contains("Blocked: No build").doesNotContain("<html");
@@ -988,16 +996,51 @@ class WebServerTest {
     }
 
     @Test
+    void eachPageNeedsTheLoginAndEachContentGives401() {
+        for (String address : List.of("/", "/console", "/settings")) {
+            HttpResponse<String> page = get(address, Optional.empty());
+
+            assertThat(page.statusCode()).isEqualTo(303);
+            assertThat(page.headers().firstValue("Location")).contains("/login");
+        }
+        for (String address : List.of("/board", "/console/content", "/console/lines", "/settings/content")) {
+            assertThat(get(address, Optional.empty()).statusCode()).isEqualTo(401);
+        }
+    }
+
+    @Test
+    void eachPageHasItsContentAddressAndTheSideBar() {
+        Optional<String> cookie = logIn();
+
+        assertThat(get("/", cookie).body()).contains("data-source=\"/board\"").contains("class=\"side-bar\"");
+        assertThat(get("/console", cookie).body()).contains("data-source=\"/console/content\"");
+        assertThat(get("/settings", cookie).body()).contains("data-source=\"/settings/content\"")
+                .contains("<h2>Factory</h2>");
+    }
+
+    @Test
+    void eachContentIsAFragment() {
+        Optional<String> cookie = logIn();
+
+        for (String address : List.of("/board", "/console/content", "/settings/content", "/console/lines")) {
+            HttpResponse<String> fragment = get(address, cookie);
+
+            assertThat(fragment.statusCode()).isEqualTo(200);
+            assertThat(fragment.body()).doesNotContain("<html");
+        }
+    }
+
+    @Test
     void theConsoleNeedsTheLogin() {
-        assertThat(get("/console", Optional.empty()).statusCode()).isEqualTo(401);
+        assertThat(get("/console/lines", Optional.empty()).statusCode()).isEqualTo(401);
     }
 
     @Test
     void theConsoleAcceptsOnlyGetOnItsAddress() {
         Optional<String> cookie = logIn();
 
-        assertThat(post("/console", cookie, sameOrigin()).statusCode()).isEqualTo(405);
-        assertThat(get("/console/other", cookie).statusCode()).isEqualTo(404);
+        assertThat(post("/console/lines", cookie, sameOrigin()).statusCode()).isEqualTo(405);
+        assertThat(get("/console/lines/other", cookie).statusCode()).isEqualTo(404);
     }
 
     @Test

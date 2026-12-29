@@ -67,6 +67,7 @@ import com.meterian.factory.usage.PhaseGuard;
 import com.meterian.factory.usage.UsageProbe;
 import com.meterian.factory.usage.UsageTracker;
 import com.meterian.factory.web.BoardPage;
+import com.meterian.factory.web.ConsolePage;
 import com.meterian.factory.web.ConsoleRenderer;
 import com.meterian.factory.web.LabelWriter;
 import com.meterian.factory.web.NoPasswordLogin;
@@ -74,7 +75,9 @@ import com.meterian.factory.web.PageActions;
 import com.meterian.factory.web.PageLogin;
 import com.meterian.factory.web.PageModelSource;
 import com.meterian.factory.web.ReviewResultsPage;
+import com.meterian.factory.web.SettingsPage;
 import com.meterian.factory.web.WebServer;
+import com.meterian.factory.web.WebPages;
 import com.meterian.factory.web.login.PasswordHash;
 import com.meterian.factory.web.login.PasswordLogin;
 import com.meterian.factory.web.login.PasswordRules;
@@ -607,12 +610,21 @@ public final class Main {
                         shared.pageRequests(),
                         new WorkspaceLayout(configuration.workDirectory()), configuration, definitions,
                         warning, usedSlots, runningWork, Clock.systemUTC()),
-                new BoardPage(ZoneId.systemDefault()), shared.board(),
+                createPages(shared), shared.board(),
                 new PageActions(labels, shared.pageRequests(), liveSessions, liveModeAvailable, shared.board(),
                         shared.factorySwitch(), shared.collectionSwitch(), earlyPollRequest, definitions),
                 new ConsoleRenderer(shared.consoleLines(), ZoneId.systemDefault(), Clock.systemUTC()),
                 new ReviewResultsStore(configuration.workDirectory()),
                 new ReviewResultsPage(configuration.repository().fullName(), ZoneId.systemDefault())));
+    }
+
+    /** The console page and the lines of the console read the same log events. */
+    private static WebPages createPages(SharedState shared) {
+        ConsoleRenderer console = new ConsoleRenderer(shared.consoleLines(), ZoneId.systemDefault(),
+                Clock.systemUTC());
+        return new WebPages(new BoardPage(ZoneId.systemDefault()),
+                new ConsolePage(ZoneId.systemDefault(), console),
+                new SettingsPage(ZoneId.systemDefault(), FactoryVersion.current()));
     }
 
     /** Without a password hash, the page has no login. */
