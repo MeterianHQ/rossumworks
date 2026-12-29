@@ -5,7 +5,10 @@ import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
 import java.util.Map;
 
-/** Serves the forms of the two controls in the header: the state of the factory, and the collection of new issues. */
+/**
+ * Serves the forms of the two controls of the Settings page: the state of the factory, and the collection of new
+ * issues. After an action, the browser goes back to the Settings page.
+ */
 final class SwitchHandler implements HttpHandler {
 
     private static final System.Logger LOGGER = System.getLogger(SwitchHandler.class.getName());
@@ -43,7 +46,7 @@ final class SwitchHandler implements HttpHandler {
     private void runAction(HttpExchange exchange, Runnable action) throws IOException {
         try {
             action.run();
-            HttpAnswers.sendRedirect(exchange, "/");
+            HttpAnswers.sendRedirect(exchange, PageName.SETTINGS.address());
         } catch (RuntimeException exception) {
             LOGGER.log(System.Logger.Level.ERROR, "The action " + exchange.getRequestURI().getPath() + " failed.",
                     exception);

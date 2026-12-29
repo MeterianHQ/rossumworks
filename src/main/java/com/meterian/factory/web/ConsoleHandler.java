@@ -4,10 +4,10 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import java.io.IOException;
 
-/** Serves the lines of the console at /console. page.js reads them only when the console is open. */
+/** Serves the lines of the console at /console/lines. page.js reads them only on the Console page. */
 final class ConsoleHandler implements HttpHandler {
 
-    private static final String CONSOLE_PATH = "/console";
+    static final String LINES_ADDRESS = "/console/lines";
 
     private final PageLogin login;
     private final ConsoleRenderer renderer;
@@ -20,7 +20,7 @@ final class ConsoleHandler implements HttpHandler {
     @Override
     public void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
-            if (!CONSOLE_PATH.equals(exchange.getRequestURI().getPath())) {
+            if (!LINES_ADDRESS.equals(exchange.getRequestURI().getPath())) {
                 HttpAnswers.sendStatus(exchange, 404);
             } else if (!"GET".equals(exchange.getRequestMethod())) {
                 HttpAnswers.sendMethodNotAllowed(exchange, "GET");

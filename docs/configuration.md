@@ -107,7 +107,7 @@ blocked card hold no slot.
   waits for a person, and that comes from the factory of another person. The poll checks all the other cards
   before it decides these two. See [Live mode](live-mode.md) and [More than one factory](multiple-factories.md).
 - An issue that left Queued gets a slot before an issue in Queued, also after a restart of the worker.
-- The button Stop of the board waits for the running actions and the live conversations. It does not wait for a
+- The button Stop of the settings page waits for the running actions and the live conversations. It does not wait for a
   card that waits for you.
 
 ### The signed commits

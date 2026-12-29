@@ -31,11 +31,11 @@ public final class WebServer {
     private HttpServer server;
     private ExecutorService executor;
 
-    public WebServer(WebSettings settings, PageLogin login, PageModelSource models, BoardPage page,
+    public WebServer(WebSettings settings, PageLogin login, PageModelSource models, WebPages pages,
             BoardState board, PageActions actions, ConsoleRenderer console,
             ReviewResultsStore reviewResults, ReviewResultsPage reviewResultsPage) {
         this.settings = settings;
-        this.pageHandler = new PageHandler(login, models, page);
+        this.pageHandler = new PageHandler(login, models, pages);
         this.loginHandler = new LoginHandler(login);
         this.eventsHandler = new EventsHandler(login, board);
         this.actionHandler = new ActionHandler(login, actions);
@@ -55,7 +55,7 @@ public final class WebServer {
         addContext("/", pageHandler);
         addContext("/login", loginHandler);
         addContext("/events", eventsHandler);
-        addContext("/console", consoleHandler);
+        addContext(ConsoleHandler.LINES_ADDRESS, consoleHandler);
         addContext("/reviews/", reviewResultsHandler);
         addContext("/issues/", actionHandler);
         addContext("/factory/", switchHandler);

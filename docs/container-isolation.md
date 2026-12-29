@@ -147,7 +147,7 @@ The rules of `isolation.read-only-mounts`:
 - Docker makes the folder read-only, with each mount below it. At start, the worker reads the mount table of a
   container, and it refuses a mount with a writable folder below it.
 
-The printed configuration at start shows each key. The board shows the mode in the tile Isolation.
+The printed configuration at start shows each key. The settings page shows the mode in the line Isolation.
 
 ## The login of claude
 

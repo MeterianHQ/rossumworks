@@ -9,14 +9,21 @@ const { FakeDocument, ELEMENT_NODE, TEXT_NODE, CARD_HEIGHT, LIST_HEIGHT } = requ
 
 const PAGE_SCRIPT = path.join(__dirname, "..", "..", "main", "resources", "web", "page.js");
 
-/** The factory action is "stop" for a running factory and "start" for a stopped factory. */
-function renderHeader(lastCheck, factoryAction) {
-    const action = factoryAction || "stop";
-    const buttonText = action === "stop" ? "Stop" : "Start";
+function renderHeader(lastCheck) {
     return "<header class=\"topbar\"><div class=\"health\"><div class=\"tile\"><span class=\"tile-label\">"
-            + "Last GitHub check</span><span class=\"tile-value\">" + lastCheck + "</span></div></div>"
-            + "<div class=\"factory-state state-running\"><form method=\"post\" action=\"/factory/" + action
-            + "\" data-key=\"factory-" + action + "\"><button>" + buttonText + "</button></form></div></header>";
+            + "Last GitHub check</span><span class=\"tile-value\">" + lastCheck + "</span></div></div></header>";
+}
+
+/** The factory action is "stop" for a running factory and "start" for a stopped factory. */
+function renderSettings(factoryAction, collectionAction) {
+    const buttonText = factoryAction === "stop" ? "Stop" : "Start";
+    return "<header class=\"topbar\"></header><main class=\"settings\"><h1>Settings</h1><div class=\"panels\">"
+            + "<section class=\"panel\"><h2>Factory</h2><div class=\"panel-row\">"
+            + "<form method=\"post\" action=\"/factory/" + factoryAction + "\" data-key=\"factory-" + factoryAction
+            + "\"><button>" + buttonText + "</button></form></div>"
+            + "<div class=\"panel-row\"><form method=\"post\" action=\"/collection/" + collectionAction
+            + "\" data-key=\"collection-" + collectionAction + "\"><button class=\"switch\"></button></form></div>"
+            + "</section></div></main>";
 }
 
 function renderForm(issueNumber, action) {
@@ -40,8 +47,8 @@ function renderColumn(column, cards) {
 }
 
 /** The warnings are the paragraphs between the header and the columns, for example the old check. */
-function renderBoard(lastCheck, columns, warnings, factoryAction) {
-    return renderHeader(lastCheck, factoryAction) + (warnings || "") + "<main class=\"columns\">" + columns.join("")
+function renderBoard(lastCheck, columns, warnings) {
+    return renderHeader(lastCheck) + (warnings || "") + "<main class=\"columns\">" + columns.join("")
             + "</main>";
 }
 
@@ -56,15 +63,16 @@ function renderCards(issueNumbers, title) {
     return issueNumbers.map((issueNumber) => renderCard(issueNumber, title || "Title"));
 }
 
-/** Loads page.js in a page that shows the board, with a fake fetch, event stream, and session storage. */
-function openPage(boardHtml, storedValues) {
+/** Loads page.js in a page whose content comes from the address, with a fake fetch and event stream. */
+function openPage(boardHtml, contentAddress) {
     const document = new FakeDocument();
     const board = document.createElement("div");
     board.setAttribute("id", "board");
+    board.setAttribute("data-source", contentAddress || "/board");
     board.innerHTML = boardHtml;
     document.body.appendChild(board);
     const page = { document, board, serverHtml: boardHtml, consoleHtml: renderConsoleLines([]), eventSources: [],
-        requests: [], storedValues: storedValues || new Map() };
+        requests: [], frameMarkers: [], confirmQuestions: [], answerStatus: 200, reloads: 0 };
     class FakeEventSource {
         constructor() {
             this.listeners = {};
@@ -77,23 +85,26 @@ function openPage(boardHtml, storedValues) {
         }
     }
     FakeEventSource.CLOSED = 2;
-    const fetch = (address) => {
+    const fetch = (address, options) => {
         page.requests.push(address);
+        page.frameMarkers.push(options.headers["X-Page-Frame"]);
         return Promise.resolve({
-            status: 200,
-            ok: true,
-            text: () => Promise.resolve(address === "/console" ? page.consoleHtml : page.serverHtml),
+            status: page.answerStatus,
+            ok: page.answerStatus === 200,
+            text: () => Promise.resolve(address === "/console/lines" ? page.consoleHtml : page.serverHtml),
         });
     };
     const window = {
         addEventListener() {},
         setTimeout() {},
-        confirm: () => true,
-        location: { reload() {} },
-        sessionStorage: {
-            getItem: (name) => page.storedValues.has(name) ? page.storedValues.get(name) : null,
-            setItem: (name, value) => page.storedValues.set(name, value),
-            removeItem: (name) => page.storedValues.delete(name),
+        confirm: (question) => {
+            page.confirmQuestions.push(question);
+            return true;
+        },
+        location: {
+            reload() {
+                page.reloads += 1;
+            },
         },
     };
     const context = vm.createContext({ document, window, fetch, EventSource: FakeEventSource,
@@ -110,34 +121,26 @@ function renderConsoleLines(numbers) {
             + "\">Line " + number + "</li>").join("") + "</ol>";
 }
 
-const BOARD_WITH_CONSOLE = "<header class=\"topbar\"><button type=\"button\" id=\"console-button\" "
-        + "aria-expanded=\"false\">Console</button></header><div class=\"workspace\"><main class=\"columns\"></main>"
-        + "<aside id=\"console\" data-keep=\"\"><button type=\"button\" id=\"console-close\">x</button>"
-        + "<div id=\"console-content\"></div></aside></div>";
+function renderConsolePage(lines) {
+    return "<header class=\"topbar\"></header><main class=\"console-page\"><div id=\"console-content\" "
+            + "data-keep=\"\">" + lines + "</div></main>";
+}
 
 function waitForAnswers() {
     return new Promise((resolve) => setImmediate(resolve));
 }
 
-async function click(page, id) {
-    page.document.dispatch("click", page.document.getElementById(id));
-    await waitForAnswers();
-}
-
-async function openPageWithOpenConsole(numbers) {
-    const page = openPage(BOARD_WITH_CONSOLE);
+async function openConsolePage(numbers) {
+    const page = openPage(renderConsolePage(renderConsoleLines(numbers)), "/console/content");
+    page.serverHtml = renderConsolePage("");
     page.consoleHtml = renderConsoleLines(numbers);
-    await click(page, "console-button");
+    await waitForAnswers();
     return page;
 }
 
 async function sendConsoleLines(page, numbers) {
     page.consoleHtml = renderConsoleLines(numbers);
-    await sendBoardEvent(page, BOARD_WITH_CONSOLE);
-}
-
-function isConsoleOpen(page) {
-    return page.document.body.classList.contains("console-open");
+    await sendBoardEvent(page, renderConsolePage(""));
 }
 
 function findConsoleList(page) {
@@ -297,13 +300,25 @@ test("the button of an action that stays keeps the focus when an earlier action 
 });
 
 test("the Stop button that becomes Start does not keep the focus", async () => {
-    const columns = [renderColumn("queued", renderCards([1]))];
-    const page = openPage(renderBoard("10:00", columns, "", "stop"));
-    page.board.querySelector("header.topbar").querySelector("button").focus();
+    const page = openPage(renderSettings("stop", "pause"), "/settings/content");
+    page.board.querySelector("main.settings").querySelector("button").focus();
 
-    await sendBoardEvent(page, renderBoard("10:00", columns, "", "start"));
+    await sendBoardEvent(page, renderSettings("start", "pause"));
 
-    assert.match(page.board.querySelector("header.topbar").textContent, /Start/);
+    assert.match(page.board.querySelector("main.settings").textContent, /Start/);
+    assertSameNode(page.document.activeElement, page.document.body, "The focus");
+});
+
+test("the switch of the collection that becomes the other switch does not keep the focus", async () => {
+    const page = openPage(renderSettings("stop", "pause"), "/settings/content");
+    const form = page.board.querySelectorAll("form").find((candidate) =>
+            candidate.getAttribute("data-key") === "collection-pause");
+    form.querySelector("button.switch").focus();
+
+    await sendBoardEvent(page, renderSettings("stop", "resume"));
+
+    const keys = page.board.querySelectorAll("form").map((candidate) => candidate.getAttribute("data-key"));
+    assert.ok(keys.includes("collection-resume") && !keys.includes("collection-pause"));
     assertSameNode(page.document.activeElement, page.document.body, "The focus");
 });
 
@@ -413,63 +428,62 @@ test("the board after the update has the HTML of the server", async () => {
     assert.strictEqual(serialize(page.board), serialize(openPage(newHtml).board));
 });
 
-test("the console is closed at first, and the page does not read its lines", async () => {
-    const page = openPage(BOARD_WITH_CONSOLE);
+test("the page reads its content from the address of the page", async () => {
+    const page = openPage(renderBoard("10:00", []), "/settings/content");
 
-    await sendBoardEvent(page, BOARD_WITH_CONSOLE);
+    await sendBoardEvent(page, renderBoard("10:05", []));
 
-    assert.ok(!isConsoleOpen(page));
+    assert.deepStrictEqual(page.requests, ["/settings/content"]);
+});
+
+test("a page without the console does not read the lines", async () => {
+    const page = openPage(renderBoard("10:00", []));
+
+    await sendBoardEvent(page, renderBoard("10:05", []));
+
     assert.deepStrictEqual(page.requests, ["/board"]);
 });
 
-test("the button opens the console with its lines, and closes it", async () => {
-    const page = await openPageWithOpenConsole([1, 2]);
-    const button = page.document.getElementById("console-button");
-
-    assert.ok(isConsoleOpen(page));
-    assert.strictEqual(button.getAttribute("aria-expanded"), "true");
-    assert.match(findConsoleList(page).textContent, /Line 1Line 2/);
-
-    await click(page, "console-button");
-
-    assert.ok(!isConsoleOpen(page));
-    assert.strictEqual(button.getAttribute("aria-expanded"), "false");
-});
-
-test("the button in the panel closes the console and gives the focus back", async () => {
-    const page = await openPageWithOpenConsole([1]);
-
-    await click(page, "console-close");
-
-    assert.ok(!isConsoleOpen(page));
-    assertSameNode(page.document.activeElement, page.document.getElementById("console-button"), "The focus");
-});
-
-test("a reload of the tab keeps the console open, and a new tab does not", async () => {
-    const page = await openPageWithOpenConsole([1]);
-
-    assert.ok(isConsoleOpen(openPage(BOARD_WITH_CONSOLE, page.storedValues)));
-    assert.ok(!isConsoleOpen(openPage(BOARD_WITH_CONSOLE)));
-
-    await click(page, "console-button");
-
-    assert.ok(!isConsoleOpen(openPage(BOARD_WITH_CONSOLE, page.storedValues)));
-});
-
-test("an update of the board keeps the console open and its lines", async () => {
-    const page = await openPageWithOpenConsole([1, 2]);
+test("the console page reads its content and the new lines at each event", async () => {
+    const page = await openConsolePage([1, 2]);
     const list = findConsoleList(page);
 
     await sendConsoleLines(page, [1, 2, 3]);
 
-    assert.ok(isConsoleOpen(page));
-    assert.strictEqual(page.document.getElementById("console-button").getAttribute("aria-expanded"), "true");
+    assert.deepStrictEqual(page.requests, ["/console/content", "/console/lines"]);
     assertSameNode(findConsoleList(page), list, "The list");
     assert.strictEqual(list.children.length, 3);
 });
 
+test("each fetch of the page sends the frame marker", async () => {
+    const page = await openConsolePage([1]);
+
+    await sendConsoleLines(page, [1, 2]);
+
+    assert.deepStrictEqual(page.requests, ["/console/content", "/console/lines"]);
+    assert.deepStrictEqual(page.frameMarkers, ["2", "2"]);
+});
+
+test("a 401 of the content reloads the tab and does not change the page", async () => {
+    const page = openPage(renderBoard("10:00", [renderColumn("queued", renderCards([1]))]));
+    await waitForAnswers();
+    const card = findCard(page, 1);
+    page.answerStatus = 401;
+
+    await sendBoardEvent(page, renderBoard("10:05", [renderColumn("queued", renderCards([2]))]));
+
+    assert.strictEqual(page.reloads, 1);
+    assertSameNode(findCard(page, 1), card, "The card");
+});
+
+test("the Console page starts at the end of the lines", () => {
+    const page = openPage(renderConsolePage(renderConsoleLines([1, 2, 3, 4, 5, 6])), "/console/content");
+
+    assert.strictEqual(findConsoleList(page).scrollTop, 6 * CARD_HEIGHT);
+});
+
 test("the console follows the new lines when its end is in view", async () => {
-    const page = await openPageWithOpenConsole([1, 2, 3, 4, 5]);
+    const page = await openConsolePage([1, 2, 3, 4, 5]);
     const list = findConsoleList(page);
     list.scrollTop = 5 * CARD_HEIGHT - LIST_HEIGHT;
 
@@ -479,13 +493,25 @@ test("the console follows the new lines when its end is in view", async () => {
 });
 
 test("the console does not move when the user reads the older lines", async () => {
-    const page = await openPageWithOpenConsole([1, 2, 3, 4, 5, 6]);
+    const page = await openConsolePage([1, 2, 3, 4, 5, 6]);
     const list = findConsoleList(page);
     list.scrollTop = 150;
 
     await sendConsoleLines(page, [2, 3, 4, 5, 6, 7]);
 
     assert.strictEqual(list.scrollTop, 150 - CARD_HEIGHT);
+});
+
+test("the Stop form of the factory asks for a confirm", () => {
+    const form = "<form method=\"post\" action=\"/factory/stop\" data-key=\"factory-stop\" "
+            + "class=\"confirm-stop-factory\"><button>Stop</button></form>";
+    const page = openPage(form, "/settings/content");
+
+    page.document.dispatch("submit", page.board.querySelector("form"));
+
+    assert.deepStrictEqual(page.confirmQuestions,
+            ["Stop the factory? Each issue in work ends its current action, and then stops."]);
+    assert.ok(page.board.querySelector("button").classList.contains("busy"));
 });
 
 function serialize(node) {

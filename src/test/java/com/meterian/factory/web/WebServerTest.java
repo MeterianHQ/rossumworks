@@ -85,6 +85,7 @@ class WebServerTest {
     private final MutableClock clock = new MutableClock(NOW);
     private final BoardState board = new BoardState(clock);
     private final ConsoleLines consoleLines = new ConsoleLines();
+    private final ConsoleRenderer consoleRenderer = new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock);
     private final FakeLiveSessions liveSessions = new FakeLiveSessions();
     private final PageRequests pageRequests = new PageRequests(clock);
     private final List<LabelCall> labelCalls = new CopyOnWriteArrayList<>();
@@ -105,8 +106,8 @@ class WebServerTest {
         PageActions actions = createPageActions();
         WebSettings settings = new WebSettings("127.0.0.1", 0, Optional.of(PasswordHash.create(PASSWORD.toCharArray(),
                 FAST_ITERATIONS)));
-        server = new WebServer(settings, login, createModelSource(), new BoardPage(ZoneOffset.UTC), board, actions,
-                new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock),
+        server = new WebServer(settings, login, createModelSource(), createPages(), board, actions,
+                consoleRenderer,
                 createReviewResults(), new ReviewResultsPage("MeterianHQ/target", ZoneOffset.UTC));
         server.start();
     }
@@ -213,6 +214,29 @@ class WebServerTest {
         return send(request.build());
     }
 
+    private HttpResponse<String> getWithFetchMode(String path, Optional<String> cookie, String fetchMode) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(address(path)).GET().header("Sec-Fetch-Mode", fetchMode);
+        cookie.ifPresent(value -> request.header("Cookie", value));
+        return send(request.build());
+    }
+
+    private HttpResponse<String> getWithFetchModeAndFrame(String path, Optional<String> cookie, String fetchMode,
+            String frame) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(address(path)).GET()
+                .header("Sec-Fetch-Mode", fetchMode).header("X-Page-Frame", frame);
+        cookie.ifPresent(value -> request.header("Cookie", value));
+        return send(request.build());
+    }
+
+    /** A browser on a plain HTTP address of the LAN sends no Sec-Fetch-Mode. */
+    private HttpResponse<String> getWithAccept(String path, Optional<String> cookie, String accept,
+            Optional<String> frame) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(address(path)).GET().header("Accept", accept);
+        frame.ifPresent(value -> request.header("X-Page-Frame", value));
+        cookie.ifPresent(value -> request.header("Cookie", value));
+        return send(request.build());
+    }
+
     private HttpResponse<String> post(String path, Optional<String> cookie, String origin) {
         HttpRequest.Builder request = HttpRequest.newBuilder(address(path))
                 .POST(HttpRequest.BodyPublishers.noBody())
@@ -306,11 +330,17 @@ class WebServerTest {
         assertThat(labelCalls).isEmpty();
     }
 
+    private WebPages createPages() {
+        return new WebPages(new BoardPage(ZoneOffset.UTC),
+                new ConsolePage(ZoneOffset.UTC, consoleRenderer),
+                new SettingsPage(ZoneOffset.UTC, "0.11.0"));
+    }
+
     private void startServerWithoutPassword() throws IOException {
         server.stop();
         WebSettings settings = new WebSettings("127.0.0.1", 0, Optional.empty());
-        server = new WebServer(settings, new NoPasswordLogin(), createModelSource(), new BoardPage(ZoneOffset.UTC),
-                board, createPageActions(), new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock),
+        server = new WebServer(settings, new NoPasswordLogin(), createModelSource(), createPages(),
+                board, createPageActions(), consoleRenderer,
                 createReviewResults(), new ReviewResultsPage("MeterianHQ/target", ZoneOffset.UTC));
         server.start();
     }
@@ -399,7 +429,7 @@ class WebServerTest {
         HttpResponse<String> answer = postForm("/factory/stop", logIn(), "");
 
         assertThat(answer.statusCode()).isEqualTo(303);
-        assertThat(answer.headers().firstValue("Location")).contains("/");
+        assertThat(answer.headers().firstValue("Location")).contains("/settings");
         assertThat(factorySwitch.isStopRequested()).isTrue();
     }
 
@@ -410,6 +440,7 @@ class WebServerTest {
         HttpResponse<String> answer = postForm("/factory/start", logIn(), "");
 
         assertThat(answer.statusCode()).isEqualTo(303);
+        assertThat(answer.headers().firstValue("Location")).contains("/settings");
         assertThat(factorySwitch.isStopRequested()).isFalse();
         assertThat(earlyPollRequests).hasValue(1);
     }
@@ -440,7 +471,7 @@ class WebServerTest {
         HttpResponse<String> answer = postForm("/collection/pause", logIn(), "");
 
         assertThat(answer.statusCode()).isEqualTo(303);
-        assertThat(answer.headers().firstValue("Location")).contains("/");
+        assertThat(answer.headers().firstValue("Location")).contains("/settings");
         assertThat(collectionSwitch.isPaused()).isTrue();
         assertThat(factorySwitch.isStopRequested()).isFalse();
     }
@@ -452,6 +483,7 @@ class WebServerTest {
         HttpResponse<String> answer = postForm("/collection/resume", logIn(), "");
 
         assertThat(answer.statusCode()).isEqualTo(303);
+        assertThat(answer.headers().firstValue("Location")).contains("/settings");
         assertThat(collectionSwitch.isPaused()).isFalse();
         assertThat(earlyPollRequests).hasValue(1);
     }
@@ -981,7 +1013,7 @@ class WebServerTest {
         consoleLines.append("{\"time\":\"2026-11-02T09:00:00Z\",\"type\":\"blocked\",\"issue\":12,"
                 + "\"reason\":\"No build\"}");
 
-        HttpResponse<String> console = get("/console", logIn());
+        HttpResponse<String> console = get("/console/lines", logIn());
 
         assertThat(console.statusCode()).isEqualTo(200);
         assertThat(console.body()).contains("Blocked: No build").doesNotContain("<html");
@@ -990,16 +1022,109 @@ class WebServerTest {
     }
 
     @Test
+    void eachPageNeedsTheLoginAndEachContentGives401() {
+        for (String address : List.of("/", "/console", "/settings")) {
+            HttpResponse<String> page = get(address, Optional.empty());
+
+            assertThat(page.statusCode()).isEqualTo(303);
+            assertThat(page.headers().firstValue("Location")).contains("/login");
+        }
+        for (String address : List.of("/board", "/console/content", "/console/lines", "/settings/content")) {
+            assertThat(get(address, Optional.empty()).statusCode()).isEqualTo(401);
+        }
+    }
+
+    @Test
+    void eachPageHasItsContentAddressAndTheSideBar() {
+        Optional<String> cookie = logIn();
+
+        assertThat(get("/", cookie).body()).contains("data-source=\"/board\"").contains("class=\"side-bar\"");
+        assertThat(get("/console", cookie).body()).contains("data-source=\"/console/content\"")
+                .contains("class=\"side-bar\"");
+        assertThat(get("/settings", cookie).body()).contains("data-source=\"/settings/content\"")
+                .contains("class=\"side-bar\"").contains("<h2>Factory</h2>");
+    }
+
+    @Test
+    void eachPageAcceptsOnlyGetOnItsExactAddress() {
+        Optional<String> cookie = logIn();
+
+        assertThat(post("/settings", cookie, sameOrigin()).statusCode()).isEqualTo(405);
+        assertThat(post("/console/content", cookie, sameOrigin()).statusCode()).isEqualTo(405);
+        assertThat(get("/settings/", cookie).statusCode()).isEqualTo(404);
+        assertThat(get("/console/", cookie).statusCode()).isEqualTo(404);
+        assertThat(get("/boards", cookie).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void aScriptThatFetchesAPageGives401AndABrowserNavigationGivesThePage() {
+        Optional<String> cookie = logIn();
+
+        assertThat(getWithFetchMode("/console", cookie, "cors").statusCode()).isEqualTo(401);
+        assertThat(getWithFetchMode("/console", cookie, "navigate").statusCode()).isEqualTo(200);
+        assertThat(get("/console", cookie).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void aScriptWithoutTheFrameMarkerGets401OfAContentAndOtherRequestsGetTheContent() {
+        Optional<String> cookie = logIn();
+
+        assertThat(getWithFetchMode("/board", cookie, "cors").statusCode()).isEqualTo(401);
+        assertThat(getWithFetchModeAndFrame("/board", cookie, "cors", "1").statusCode()).isEqualTo(401);
+        assertThat(getWithFetchModeAndFrame("/board", cookie, "cors", "2").statusCode()).isEqualTo(200);
+        assertThat(get("/board", cookie).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void eachContentGives401ToAScriptWithoutTheFrameMarker() {
+        Optional<String> cookie = logIn();
+
+        for (String address : List.of("/board", "/console/content", "/settings/content")) {
+            assertThat(getWithFetchMode(address, cookie, "cors").statusCode()).as(address).isEqualTo(401);
+            assertThat(getWithFetchModeAndFrame(address, cookie, "cors", "2").statusCode()).as(address)
+                    .isEqualTo(200);
+        }
+    }
+
+    @Test
+    void withoutTheFetchModeAScriptOnTheLanGets401OfAPageAndOfAContentWithoutTheFrameMarker() {
+        Optional<String> cookie = logIn();
+        String scriptAccept = "*/*";
+        String navigationAccept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+
+        assertThat(getWithAccept("/console", cookie, scriptAccept, Optional.empty()).statusCode()).isEqualTo(401);
+        assertThat(getWithAccept("/console", cookie, navigationAccept, Optional.empty()).statusCode()).isEqualTo(200);
+        for (String address : List.of("/board", "/console/content", "/settings/content")) {
+            assertThat(getWithAccept(address, cookie, scriptAccept, Optional.empty()).statusCode()).as(address)
+                    .isEqualTo(401);
+            assertThat(getWithAccept(address, cookie, scriptAccept, Optional.of("2")).statusCode()).as(address)
+                    .isEqualTo(200);
+        }
+    }
+
+    @Test
+    void eachContentIsAFragment() {
+        Optional<String> cookie = logIn();
+
+        for (String address : List.of("/board", "/console/content", "/settings/content", "/console/lines")) {
+            HttpResponse<String> fragment = get(address, cookie);
+
+            assertThat(fragment.statusCode()).isEqualTo(200);
+            assertThat(fragment.body()).doesNotContain("<html");
+        }
+    }
+
+    @Test
     void theConsoleNeedsTheLogin() {
-        assertThat(get("/console", Optional.empty()).statusCode()).isEqualTo(401);
+        assertThat(get("/console/lines", Optional.empty()).statusCode()).isEqualTo(401);
     }
 
     @Test
     void theConsoleAcceptsOnlyGetOnItsAddress() {
         Optional<String> cookie = logIn();
 
-        assertThat(post("/console", cookie, sameOrigin()).statusCode()).isEqualTo(405);
-        assertThat(get("/console/other", cookie).statusCode()).isEqualTo(404);
+        assertThat(post("/console/lines", cookie, sameOrigin()).statusCode()).isEqualTo(405);
+        assertThat(get("/console/lines/other", cookie).statusCode()).isEqualTo(404);
     }
 
     @Test
