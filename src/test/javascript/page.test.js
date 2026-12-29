@@ -72,7 +72,7 @@ function openPage(boardHtml, contentAddress) {
     board.innerHTML = boardHtml;
     document.body.appendChild(board);
     const page = { document, board, serverHtml: boardHtml, consoleHtml: renderConsoleLines([]), eventSources: [],
-        requests: [], confirmQuestions: [] };
+        requests: [], frameMarkers: [], confirmQuestions: [] };
     class FakeEventSource {
         constructor() {
             this.listeners = {};
@@ -85,8 +85,9 @@ function openPage(boardHtml, contentAddress) {
         }
     }
     FakeEventSource.CLOSED = 2;
-    const fetch = (address) => {
+    const fetch = (address, options) => {
         page.requests.push(address);
+        page.frameMarkers.push(options.headers["X-Page-Frame"]);
         return Promise.resolve({
             status: 200,
             ok: true,
@@ -448,6 +449,15 @@ test("the console page reads its content and the new lines at each event", async
     assert.deepStrictEqual(page.requests, ["/console/content", "/console/lines"]);
     assertSameNode(findConsoleList(page), list, "The list");
     assert.strictEqual(list.children.length, 3);
+});
+
+test("each fetch of the page sends the frame marker", async () => {
+    const page = await openConsolePage([1]);
+
+    await sendConsoleLines(page, [1, 2]);
+
+    assert.deepStrictEqual(page.requests, ["/console/content", "/console/lines"]);
+    assert.deepStrictEqual(page.frameMarkers, ["2", "2"]);
 });
 
 test("the Console page starts at the end of the lines", () => {

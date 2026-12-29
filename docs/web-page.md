@@ -104,7 +104,7 @@ The settings page has four panels:
 | Factory | The state of the factory with **Stop** or **Start**, and the switch "Collect new issues". |
 | Worker | The time when the worker started, the time of its last poll, and the isolation mode. See [Configuration](configuration.md). |
 | Capacity | The number of slots in use and of all the slots, the totals of the [stopped cards](#the-stopped-cards), each usage window, and with an API key the cost of today. |
-| About | The version of RossumWorks, and a link to its source on GitHub. |
+| About | The version of RossumWorks, a link to its source on GitHub, and one line about the name. |
 
 The totals of the stopped cards are, for example, "2 wait for you, 1 live, 1 blocked".
 

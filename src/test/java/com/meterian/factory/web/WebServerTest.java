@@ -218,6 +218,14 @@ class WebServerTest {
         return send(request.build());
     }
 
+    private HttpResponse<String> getWithFetchModeAndFrame(String path, Optional<String> cookie, String fetchMode,
+            String frame) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(address(path)).GET()
+                .header("Sec-Fetch-Mode", fetchMode).header("X-Page-Frame", frame);
+        cookie.ifPresent(value -> request.header("Cookie", value));
+        return send(request.build());
+    }
+
     private HttpResponse<String> post(String path, Optional<String> cookie, String origin) {
         HttpRequest.Builder request = HttpRequest.newBuilder(address(path))
                 .POST(HttpRequest.BodyPublishers.noBody())
@@ -1044,6 +1052,16 @@ class WebServerTest {
         assertThat(getWithFetchMode("/console", cookie, "cors").statusCode()).isEqualTo(401);
         assertThat(getWithFetchMode("/console", cookie, "navigate").statusCode()).isEqualTo(200);
         assertThat(get("/console", cookie).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void aScriptWithoutTheFrameMarkerGets401OfAContentAndOtherRequestsGetTheContent() {
+        Optional<String> cookie = logIn();
+
+        assertThat(getWithFetchMode("/board", cookie, "cors").statusCode()).isEqualTo(401);
+        assertThat(getWithFetchModeAndFrame("/board", cookie, "cors", "1").statusCode()).isEqualTo(401);
+        assertThat(getWithFetchModeAndFrame("/board", cookie, "cors", "2").statusCode()).isEqualTo(200);
+        assertThat(get("/board", cookie).statusCode()).isEqualTo(200);
     }
 
     @Test

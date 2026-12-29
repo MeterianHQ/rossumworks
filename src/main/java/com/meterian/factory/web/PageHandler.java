@@ -12,6 +12,10 @@ import java.util.function.Function;
  */
 final class PageHandler implements HttpHandler {
 
+    /** The page.js of this version sends this header on each fetch. The value changes with the frame. */
+    private static final String FRAME_MARKER_NAME = "X-Page-Frame";
+    private static final String FRAME_MARKER_VALUE = "2";
+
     private final PageLogin login;
     private final PageModelSource models;
     private final Map<String, Function<PageModel, String>> pagesByAddress;
@@ -56,15 +60,22 @@ final class PageHandler implements HttpHandler {
         }
     }
 
-    /** An old page.js fetches /console for the lines. The 401 makes it reload the tab with the new frame. */
+    /** An old page.js fetches a page address. The 401 makes it reload the tab with the new frame. */
     private static boolean isFetchedByScript(HttpExchange exchange) {
         String fetchMode = exchange.getRequestHeaders().getFirst("Sec-Fetch-Mode");
         return fetchMode != null && !"navigate".equals(fetchMode);
     }
 
+    /** An old page.js fetches /board without the marker. The 401 makes it reload the tab with the new frame. */
+    private static boolean hasCurrentFrameMarker(HttpExchange exchange) {
+        return FRAME_MARKER_VALUE.equals(exchange.getRequestHeaders().getFirst(FRAME_MARKER_NAME));
+    }
+
     private void serveContent(HttpExchange exchange, Function<PageModel, String> content) throws IOException {
         if (!"GET".equals(exchange.getRequestMethod())) {
             HttpAnswers.sendMethodNotAllowed(exchange, "GET");
+        } else if (isFetchedByScript(exchange) && !hasCurrentFrameMarker(exchange)) {
+            HttpAnswers.sendStatus(exchange, 401);
         } else if (!login.isLoggedIn(exchange.getRequestHeaders())) {
             HttpAnswers.sendStatus(exchange, 401);
         } else {

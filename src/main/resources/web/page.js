@@ -6,6 +6,8 @@
     var CONSOLE_LINES_ADDRESS = "/console/lines";
     var DEFAULT_CONTENT_ADDRESS = "/board";
     var END_TOLERANCE_PIXELS = 20;
+    // The server refuses a fetch of a content without this header, so a tab of an earlier version reloads.
+    var FRAME_MARKER_HEADERS = { "X-Page-Frame": "2" };
 
     // Only the nodes that differ from the server HTML change, so the other nodes keep their scroll and focus.
     function updateBoard(html) {
@@ -44,7 +46,8 @@
         }
     }
 
-    // A column, a card, and a form of the Settings page have the attribute data-key. A node without a key matches by its tag.
+    // A column, a card, and a form of the Settings page have the attribute data-key.
+    // A node without a key matches by its tag.
     function readKey(node) {
         return node.nodeType === Node.ELEMENT_NODE ? node.getAttribute("data-key") : null;
     }
@@ -167,7 +170,7 @@
 
     // A 401 reloads the page, so that the browser shows the login.
     function readHtml(address, showHtml) {
-        fetch(address, { credentials: "same-origin", cache: "no-store" })
+        fetch(address, { credentials: "same-origin", cache: "no-store", headers: FRAME_MARKER_HEADERS })
             .then(function (response) {
                 if (response.status === 401) {
                     window.location.reload();
@@ -293,7 +296,6 @@
     document.addEventListener("submit", confirmAction);
     document.addEventListener("submit", showBusyButton);
     window.addEventListener("pageshow", refreshPageFromHistory);
-    document.body.classList.add("with-script");
     openEvents();
     // The server writes the newest lines into the Console page, so the page starts at the end.
     if (hasConsole()) {
