@@ -18,10 +18,8 @@ import com.meterian.factory.state.LiveSession;
 import com.meterian.factory.state.RiskLevel;
 import com.meterian.factory.state.Verdict;
 import com.meterian.factory.testing.RecordStates;
-import com.meterian.factory.usage.BudgetStatus;
 import com.meterian.factory.workflow.IssueDefinitionFacts;
 import com.meterian.factory.workflow.WorkStop;
-import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -159,26 +157,6 @@ class BoardPageTest {
         return stops;
     }
 
-    private static PageModel withBudget(PageModel model, BudgetStatus budget) {
-        return new PageModel(model.board(), model.renderedAt(), model.issuesInWork(), model.parallelLimit(),
-                model.limits(), model.reviewNames(), model.inBlockTarget(), model.stops(), model.isolationMode(), model.pollInterval(),
-                model.usageWindows(), model.phasesResumeAt(), Optional.of(budget), model.contexts(),
-                model.continueRequested(), model.rememberedLabels(), model.enterPlaces(), model.repositoryFullName(),
-                model.viewerOnThisMachine(), model.liveModeAvailable(), model.warning(), model.factoryState(),
-                model.collectionPaused(), model.columns(), model.feature());
-    }
-
-    @Test
-    void showsTheCostOfTodayInApiKeyMode() {
-        PageModel model = withBudget(model(List.of(), Optional.of(NOW), List.of(), Optional.empty(), Map.of()),
-                new BudgetStatus(new BigDecimal("4.123"), new BigDecimal("20")));
-
-        String html = page.renderBoard(model);
-
-        assertThat(html).contains("<div class=\"tile\"><span class=\"tile-label\">Cost today</span>"
-                + "<span class=\"tile-value\">$4.12 of $20.00</span></div>");
-    }
-
     private static PageModel withColumns(PageModel model, List<String> columns) {
         return new PageModel(model.board(), model.renderedAt(), model.issuesInWork(), model.parallelLimit(),
                 model.limits(), model.reviewNames(), model.inBlockTarget(), model.stops(), model.isolationMode(), model.pollInterval(), model.usageWindows(),
@@ -186,6 +164,14 @@ class BoardPageTest {
                 model.enterPlaces(), model.repositoryFullName(), model.viewerOnThisMachine(), model.liveModeAvailable(),
                 model.warning(), model.factoryState(),
                 model.collectionPaused(), columns, model.feature());
+    }
+
+    private static PageModel withFactoryState(PageModel model, FactoryState factoryState) {
+        return new PageModel(model.board(), model.renderedAt(), model.issuesInWork(), model.parallelLimit(),
+                model.limits(), model.reviewNames(), model.inBlockTarget(), model.stops(), model.isolationMode(), model.pollInterval(), model.usageWindows(),
+                model.phasesResumeAt(), model.budget(), model.contexts(), model.continueRequested(), model.rememberedLabels(),
+                model.enterPlaces(), model.repositoryFullName(), model.viewerOnThisMachine(), model.liveModeAvailable(),
+                model.warning(), factoryState, model.collectionPaused(), model.columns(), model.feature());
     }
 
     private static PageModel withReviewNames(PageModel model, List<String> reviewNames) {
@@ -197,23 +183,6 @@ class BoardPageTest {
                 model.rememberedLabels(), model.enterPlaces(), model.repositoryFullName(),
                 model.viewerOnThisMachine(), model.liveModeAvailable(), model.warning(), model.factoryState(),
                 model.collectionPaused(), model.columns(), model.feature());
-    }
-
-    private static PageModel withFactoryState(PageModel model, FactoryState factoryState) {
-        return new PageModel(model.board(), model.renderedAt(), model.issuesInWork(), model.parallelLimit(),
-                model.limits(), model.reviewNames(), model.inBlockTarget(), model.stops(), model.isolationMode(), model.pollInterval(), model.usageWindows(),
-                model.phasesResumeAt(), model.budget(), model.contexts(), model.continueRequested(), model.rememberedLabels(),
-                model.enterPlaces(), model.repositoryFullName(), model.viewerOnThisMachine(), model.liveModeAvailable(),
-                model.warning(), factoryState, model.collectionPaused(), model.columns(), model.feature());
-    }
-
-    private static PageModel withPausedCollection(PageModel model) {
-        return new PageModel(model.board(), model.renderedAt(), model.issuesInWork(), model.parallelLimit(),
-                model.limits(), model.reviewNames(), model.inBlockTarget(), model.stops(), model.isolationMode(), model.pollInterval(),
-                model.usageWindows(), model.phasesResumeAt(), model.budget(), model.contexts(),
-                model.continueRequested(), model.rememberedLabels(), model.enterPlaces(), model.repositoryFullName(),
-                model.viewerOnThisMachine(), model.liveModeAvailable(), model.warning(),
-                model.factoryState(), true, model.columns(), model.feature());
     }
 
     private static final List<String> REVIEW_NAMES = List.of("correctness", "security", "architecture", "quality");
@@ -239,11 +208,6 @@ class BoardPageTest {
 
     private static String columnName(String name) {
         return "<span class=\"column-name\">" + name + "</span>";
-    }
-
-    private static String tile(String label, String value) {
-        return "<div class=\"tile\"><span class=\"tile-label\">" + label + "</span><span class=\"tile-value\">"
-                + value + "</span></div>";
     }
 
     @Test
@@ -278,14 +242,6 @@ class BoardPageTest {
         String html = page.renderBoard(model);
 
         assertThat(html).contains("<span class=\"feature\">Feature #170, branch feature/isolation</span>");
-    }
-
-    @Test
-    void theTitleOfTheTabHasTheNumberOfTheFeature() {
-        PageModel model = withFeature(model(List.of()), new FeatureTarget(170, "feature/isolation"));
-
-        assertThat(page.renderPage(model)).contains("<title>Factory, feature #170</title>");
-        assertThat(page.renderPage(model(List.of()))).contains("<title>Factory</title>");
     }
 
     @Test
@@ -509,26 +465,13 @@ class BoardPageTest {
     }
 
     @Test
-    void theHeaderShowsTheTotalsOfTheStoppedCards() {
-        List<IssueCard> cards = List.of(card(waitsForApproval(3)), card(waitsForApproval(4)),
-                card(liveRecord(5, LINK)), card(record(6, "blocked")));
-
-        assertThat(page.renderBoard(model(cards)))
-                .contains(tile("Stopped cards", "2 wait for you, 1 live, 1 blocked"));
-        assertThat(page.renderBoard(model(List.of(card(waitsForApproval(3))))))
-                .contains(tile("Stopped cards", "1 waits for you"));
-        assertThat(page.renderBoard(model(List.of()))).contains(tile("Stopped cards", "none"));
-    }
-
-    @Test
-    void aBlockWithoutADefinitionShowsTheBadgeAndCountsInTheTotal() {
+    void aBlockWithoutADefinitionShowsTheBadge() {
         IssueCard blocked = card(RecordStates.blockWithoutDefinition(record(9, "implement")));
 
         String html = page.renderBoard(model(List.of(blocked)));
 
         assertThat(html).containsSubsequence(columnName("In progress"), "<span class=\"badge\">Blocked</span>", "#9 ",
                 columnName("In review"));
-        assertThat(html).contains(tile("Stopped cards", "1 blocked"));
     }
 
     @Test
@@ -582,7 +525,7 @@ class BoardPageTest {
         String html = page.renderBoard(model(List.of(card(waitsForApproval(12)))));
 
         assertThat(html).contains("action=\"/issues/12/approve\" data-key=\"approve\"",
-                "action=\"/issues/12/block\" data-key=\"block\"", "action=\"/factory/stop\" data-key=\"factory-stop\"");
+                "action=\"/issues/12/block\" data-key=\"block\"");
     }
 
     @Test
@@ -778,79 +721,6 @@ class BoardPageTest {
     }
 
     @Test
-    void aRunningFactoryShowsItsStateAndAStopButtonAtTheEndOfTheHeader() {
-        String html = page.renderBoard(model(List.of()));
-
-        assertThat(html).contains("<div class=\"factory-state state-running\">"
-                        + "<span class=\"factory-state-value\">Running</span>"
-                        + "<form method=\"post\" action=\"/factory/stop\" data-key=\"factory-stop\">"
-                        + "<button>Stop</button></form></div>"
-                        + "</div></header>");
-        assertThat(html).doesNotContain("/factory/start").doesNotContain("The factory is");
-    }
-
-    @Test
-    void aStoppingFactoryHasAStartButtonAndANotice() {
-        String html = page.renderBoard(withFactoryState(model(List.of()), FactoryState.STOPPING));
-
-        assertThat(html).contains("<span class=\"factory-state-value\">Stopping</span>")
-                .contains("<div class=\"factory-state state-stopping\">")
-                .contains("<form method=\"post\" action=\"/factory/start\" data-key=\"factory-start\">"
-                        + "<button>Start</button></form>")
-                .contains("<p class=\"notice\">The factory is stopping. Each issue in work ends its current action, "
-                        + "moves to the next state, and stops. No issue starts. "
-                        + "New issues stay free for other factories.</p>");
-        assertThat(html).doesNotContain("/factory/stop");
-    }
-
-    @Test
-    void aStoppedFactoryHasAStartButtonAndANotice() {
-        String html = page.renderBoard(withFactoryState(model(List.of()), FactoryState.STOPPED));
-
-        assertThat(html).contains("<span class=\"factory-state-value\">Stopped</span>")
-                .contains("<div class=\"factory-state state-stopped\">")
-                .contains("<form method=\"post\" action=\"/factory/start\" data-key=\"factory-start\">"
-                        + "<button>Start</button></form>")
-                .contains("<p class=\"notice\">The factory is stopped. No issue starts or continues. "
-                        + "New issues stay free for other factories.</p>");
-    }
-
-    private static final String PAUSED_NOTICE = "The collection of new issues is paused.";
-
-    @Test
-    void theCollectionShowsItsStateAndAPauseButtonBeforeTheFactoryState() {
-        String html = page.renderBoard(model(List.of()));
-
-        assertThat(html).contains("<div class=\"collection collection-on\">"
-                + "<span class=\"collection-value\">New issues: On</span>"
-                + "<form method=\"post\" action=\"/collection/pause\" data-key=\"collection-pause\">"
-                + "<button>Pause</button></form></div><div class=\"factory-state");
-        assertThat(html).doesNotContain("/collection/resume").doesNotContain(PAUSED_NOTICE);
-    }
-
-    @Test
-    void aPausedCollectionHasAResumeButtonAndANotice() {
-        String html = page.renderBoard(withPausedCollection(model(List.of())));
-
-        assertThat(html).contains("<div class=\"collection collection-off\">"
-                        + "<span class=\"collection-value\">New issues: Off</span>"
-                        + "<form method=\"post\" action=\"/collection/resume\" data-key=\"collection-resume\">"
-                        + "<button>Resume</button></form></div>")
-                .contains("<p class=\"notice\">" + PAUSED_NOTICE + " The cards on the board continue.</p>")
-                .contains("<span class=\"factory-state-value\">Running</span>");
-        assertThat(html).doesNotContain("/collection/pause");
-    }
-
-    @Test
-    void aPausedCollectionOfAStoppedFactoryDoesNotTellThatTheCardsContinue() {
-        for (FactoryState state : List.of(FactoryState.STOPPING, FactoryState.STOPPED)) {
-            String html = page.renderBoard(withPausedCollection(withFactoryState(model(List.of()), state)));
-
-            assertThat(html).contains("<p class=\"notice\">" + PAUSED_NOTICE + "</p>");
-        }
-    }
-
-    @Test
     void aBlockedCardHasAStartAgainButtonThatAsksForAConfirm() {
         String html = page.renderBoard(model(List.of(card(record(12, "blocked")))));
 
@@ -971,70 +841,24 @@ class BoardPageTest {
     }
 
     @Test
-    void showsTheHealthOfTheWorker() {
-        String html = page.renderBoard(model(List.of()));
-
-        assertThat(html).contains("<h1>RossumWorks</h1><span class=\"repository\">MeterianHQ/target</span>");
-        assertThat(html).contains(tile("Worker runs since", "2026-11-02 09:00"));
-        assertThat(html).contains(tile("Last GitHub check", "2026-11-02 10:59"));
-        assertThat(html).contains(tile("Issues in work", "2 of 2"));
-        assertThat(html).contains(tile("Isolation", "same-user"));
-        assertThat(html).doesNotContain("class=\"warning\"");
-    }
-
-    @Test
-    void warnsWhenTheLastCheckIsOld() {
-        PageModel model = model(List.of(), Optional.of(NOW.minus(POLL_INTERVAL.multipliedBy(3)).minusSeconds(1)),
-                List.of(), Optional.empty(), Map.of());
-
-        String html = page.renderBoard(model);
-
-        assertThat(html).contains("<p class=\"warning\">The last GitHub check is old.</p>");
-    }
-
-    @Test
-    void showsEachUsageWindowWithItsTime() {
-        List<UsageWindow> windows = List.of(
-                new UsageWindow("seven_day", 0.37, NOW.plus(Duration.ofDays(3)), "allowed", NOW.minusSeconds(600)),
-                new UsageWindow("five_hour", 0.954, NOW.plus(Duration.ofHours(1)), "allowed", NOW));
-        PageModel model = model(List.of(), Optional.of(NOW), windows, Optional.of(NOW.plus(Duration.ofHours(1))),
-                Map.of());
-
-        String html = page.renderBoard(model);
-
-        assertThat(html).containsSubsequence("<div class=\"tile usage\" title=\"Read at 2026-11-02 10:50\">"
-                        + "<span class=\"tile-label\">Weekly usage</span>",
-                "<meter min=\"0\" max=\"100\" low=\"70\" high=\"90\" optimum=\"0\" value=\"37\"></meter> 37%");
-        assertThat(html).containsSubsequence("<div class=\"tile usage\" title=\"Read at 2026-11-02 11:00\">"
-                        + "<span class=\"tile-label\">5-hour usage</span>", "value=\"95\"");
-        assertThat(html).doesNotContain("tile-note");
-        assertThat(html).contains("New phases start again at 2026-11-02 12:00.");
-        assertThat(html).doesNotContain("$");
-    }
-
-    @Test
-    void thePageWrapsTheBoardAndLinksOnlyItsOwnFiles() {
+    void thePageHasTheFrameAndTheBoard() {
         PageModel model = model(List.of(card(record(12, "implement"))));
 
         String html = page.renderPage(model);
 
         assertThat(html).startsWith("<!DOCTYPE html>");
-        assertThat(html).contains("<div id=\"board\">" + page.renderBoard(model) + "</div>");
-        assertThat(html).contains("<link rel=\"stylesheet\" href=\"/page.css\">");
-        assertThat(html).contains("<script src=\"/page.js\" defer></script>");
-        assertThat(html).doesNotContain("style=").doesNotContain("<style");
+        assertThat(html).contains("<div id=\"board\" data-source=\"/board\">" + page.renderBoard(model) + "</div>");
+        assertThat(html).contains("<a class=\"side-link\" href=\"/\" title=\"Board\" aria-label=\"Board\" "
+                + "aria-current=\"page\">");
     }
 
     @Test
-    void theBoardHasTheConsoleButtonAndAnEmptyPanel() {
+    void theBoardHasTheHeaderAndTheColumnsAndNoConsole() {
         String html = page.renderBoard(model(List.of()));
 
-        assertThat(html).contains("<div class=\"controls\"><button type=\"button\" id=\"console-button\" "
-                        + "class=\"console-button\" "
-                        + "aria-expanded=\"false\" aria-controls=\"console\">Console</button>"
-                        + "<div class=\"collection collection-on")
-                .contains("<div class=\"workspace\"><main class=\"columns\">")
-                .contains("<div id=\"console-content\" class=\"console-content\"></div></aside></div>")
-                .contains("data-keep");
+        assertThat(html).startsWith("<header class=\"topbar\">")
+                .contains("</header><main class=\"columns\">")
+                .endsWith("</main>");
+        assertThat(html).doesNotContain("console").doesNotContain("workspace");
     }
 }
