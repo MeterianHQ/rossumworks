@@ -861,4 +861,61 @@ class BoardPageTest {
                 .endsWith("</main>");
         assertThat(html).doesNotContain("console").doesNotContain("workspace");
     }
+
+    private static final BoardViewSelection CLASSIC = new BoardViewSelection(BoardView.CLASSIC, BoardView.CLASSIC,
+            false);
+
+    @Test
+    void classicShowsTheColumnsWaitsForYouAndBlockedBeforeDone() {
+        String html = page.renderBoard(model(List.of()), CLASSIC);
+
+        assertThat(html).containsSubsequence("data-key=\"in-review\"",
+                "<section class=\"column status-waits-for-you\" data-key=\"view:waits-for-you\"><h2>"
+                        + "<span class=\"column-name\">Waits for you</span>",
+                "<section class=\"column status-blocked\" data-key=\"view:blocked\"><h2>"
+                        + "<span class=\"column-name\">Blocked</span>",
+                "data-key=\"done\"");
+    }
+
+    @Test
+    void stagesHasNoClassicColumn() {
+        String html = page.renderBoard(model(List.of()));
+
+        assertThat(html).doesNotContain("view:waits-for-you").doesNotContain("view:blocked");
+    }
+
+    @Test
+    void classicPutsACardThatWaitsInWaitsForYouWithItsBadgeAndTheStageWhereItStopped() {
+        String html = page.renderBoard(model(List.of(card(waitsForApproval(12)))), CLASSIC);
+
+        String column = html.substring(html.indexOf("data-key=\"view:waits-for-you\""),
+                html.indexOf("data-key=\"view:blocked\""));
+        assertThat(column).contains("data-key=\"12\"").contains("<span class=\"badge\">")
+                .contains("<p class=\"stopped-in\">Stopped in: In progress</p>");
+    }
+
+    @Test
+    void classicKeepsTheRemoteControlLinkOfALiveCard() {
+        String html = page.renderBoard(model(List.of(card(liveRecord(13, LINK)))), CLASSIC);
+
+        String column = html.substring(html.indexOf("data-key=\"view:waits-for-you\""),
+                html.indexOf("data-key=\"view:blocked\""));
+        assertThat(column).contains("data-key=\"13\"").contains(LINK);
+    }
+
+    @Test
+    void stagesDoesNotShowTheLineStoppedIn() {
+        String html = page.renderBoard(model(List.of(card(waitsForApproval(12)))));
+
+        assertThat(html).doesNotContain("stopped-in");
+    }
+
+    @Test
+    void theBoardPageWithTheViewInItsAddressFetchesTheSameView() {
+        BoardViewSelection fromAddress = new BoardViewSelection(BoardView.CLASSIC, BoardView.STAGES, true);
+
+        assertThat(page.renderPage(model(List.of()), fromAddress))
+                .contains("<div id=\"board\" data-source=\"/board?view=classic\">");
+        assertThat(page.renderPage(model(List.of()), CLASSIC)).contains("<div id=\"board\" data-source=\"/board\">");
+    }
 }

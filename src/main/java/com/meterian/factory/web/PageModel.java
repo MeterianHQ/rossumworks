@@ -4,7 +4,6 @@ import com.meterian.factory.agent.ContextUsage;
 import com.meterian.factory.agent.UsageWindow;
 import com.meterian.factory.board.BoardSnapshot;
 import com.meterian.factory.board.FactoryState;
-import com.meterian.factory.board.IssueCard;
 import com.meterian.factory.configuration.IsolationMode;
 import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.state.LivePlace;
@@ -92,11 +91,6 @@ public record PageModel(
     /** The stop of the work of the card. Empty when the card is not stopped. */
     public Optional<WorkStop> findStop(int issueNumber) {
         return Optional.ofNullable(stops.get(issueNumber));
-    }
-
-    /** One stage is one column. A stopped card stays in the column where its work stopped. */
-    public String columnOf(IssueCard card) {
-        return findStop(card.issueNumber()).map(WorkStop::stage).orElse(card.record().stage());
     }
 
     /** The labels that the page asked for on this issue. */

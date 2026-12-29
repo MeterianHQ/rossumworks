@@ -32,10 +32,18 @@ public final class SettingsPage {
     }
 
     public String renderPage(PageModel model) {
-        return frame.render(model, PageName.SETTINGS, renderContent(model));
+        return renderPage(model, BoardViewSelection.DEFAULT);
+    }
+
+    String renderPage(PageModel model, BoardViewSelection selection) {
+        return frame.render(model, PageName.SETTINGS, renderContent(model, selection));
     }
 
     public String renderContent(PageModel model) {
+        return renderContent(model, BoardViewSelection.DEFAULT);
+    }
+
+    String renderContent(PageModel model, BoardViewSelection selection) {
         StringBuilder html = new StringBuilder(header.render(model))
                 .append("<main class=\"settings\"><h1>Settings</h1><div class=\"panels\">");
         appendFactoryPanel(html, model);

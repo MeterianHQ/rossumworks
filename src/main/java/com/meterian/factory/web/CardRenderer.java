@@ -4,6 +4,7 @@ import com.meterian.factory.agent.ContextUsage;
 import com.meterian.factory.agent.TmuxLiveSessions;
 import com.meterian.factory.board.FactoryState;
 import com.meterian.factory.board.IssueCard;
+import com.meterian.factory.definition.StageNames;
 import com.meterian.factory.state.ActionType;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.LivePlace;
@@ -40,7 +41,7 @@ final class CardRenderer {
         this.dateFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd").withZone(zone);
     }
 
-    String render(IssueCard card, PageModel model) {
+    String render(IssueCard card, PageModel model, BoardView view) {
         IssueRecord record = card.record();
         boolean waits = record.action().filter(ActionType::waitsForYou).isPresent();
         Optional<WorkStop> stop = model.findStop(card.issueNumber());
@@ -51,6 +52,9 @@ final class CardRenderer {
                 .append(card.issueNumber()).append("\">");
         appendHead(html, stop.map(WorkStop::state).orElse(record.state()), stop);
         appendTitle(html, card, model.repositoryFullName());
+        if (view == BoardView.CLASSIC) {
+            stop.ifPresent(found -> appendStoppedIn(html, found));
+        }
         appendRequests(html, requestLines);
         boolean showsTheReason = (waits || stop.isPresent()) && !suspended;
         if (showsTheReason) {
@@ -91,6 +95,15 @@ final class CardRenderer {
         html.append("<h3>");
         appendExternalLink(html, issueLink, "#" + card.issueNumber() + " " + card.title());
         html.append("</h3>");
+    }
+
+    /**
+     * In Classic, the column of a stopped card gives its condition, so the card tells the stage where its work
+     * stopped.
+     */
+    private static void appendStoppedIn(StringBuilder html, WorkStop stop) {
+        html.append("<p class=\"stopped-in\">Stopped in: ").append(Html.escape(StageNames.displayName(stop.stage())))
+                .append("</p>");
     }
 
     /** The link opens in a new tab. The other page gets no access to the board and no referrer. */

@@ -203,7 +203,8 @@ class PageModelSourceTest {
 
         PageModel model = source().read(true);
 
-        assertThat(model.columnOf(model.board().cards().getFirst())).isEqualTo("in-review");
+        assertThat(new BoardColumns(model, BoardView.STAGES).columnOf(model.board().cards().getFirst()))
+                .isEqualTo("in-review");
     }
 
     @Test

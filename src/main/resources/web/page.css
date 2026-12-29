@@ -948,6 +948,12 @@ button {
     font-size: 0.85rem;
 }
 
+.stopped-in {
+    margin: 0.2rem 0;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+
 .actions {
     display: flex;
     flex-wrap: wrap;
