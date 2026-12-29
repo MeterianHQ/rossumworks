@@ -56,15 +56,16 @@ function renderCards(issueNumbers, title) {
     return issueNumbers.map((issueNumber) => renderCard(issueNumber, title || "Title"));
 }
 
-/** Loads page.js in a page that shows the board, with a fake fetch, event stream, and session storage. */
-function openPage(boardHtml, storedValues) {
+/** Loads page.js in a page whose content comes from the address, with a fake fetch and event stream. */
+function openPage(boardHtml, contentAddress) {
     const document = new FakeDocument();
     const board = document.createElement("div");
     board.setAttribute("id", "board");
+    board.setAttribute("data-source", contentAddress || "/board");
     board.innerHTML = boardHtml;
     document.body.appendChild(board);
     const page = { document, board, serverHtml: boardHtml, consoleHtml: renderConsoleLines([]), eventSources: [],
-        requests: [], storedValues: storedValues || new Map() };
+        requests: [], confirmQuestions: [] };
     class FakeEventSource {
         constructor() {
             this.listeners = {};
@@ -82,19 +83,17 @@ function openPage(boardHtml, storedValues) {
         return Promise.resolve({
             status: 200,
             ok: true,
-            text: () => Promise.resolve(address === "/console" ? page.consoleHtml : page.serverHtml),
+            text: () => Promise.resolve(address === "/console/lines" ? page.consoleHtml : page.serverHtml),
         });
     };
     const window = {
         addEventListener() {},
         setTimeout() {},
-        confirm: () => true,
-        location: { reload() {} },
-        sessionStorage: {
-            getItem: (name) => page.storedValues.has(name) ? page.storedValues.get(name) : null,
-            setItem: (name, value) => page.storedValues.set(name, value),
-            removeItem: (name) => page.storedValues.delete(name),
+        confirm: (question) => {
+            page.confirmQuestions.push(question);
+            return true;
         },
+        location: { reload() {} },
     };
     const context = vm.createContext({ document, window, fetch, EventSource: FakeEventSource,
         Node: { ELEMENT_NODE, TEXT_NODE } });
@@ -110,34 +109,26 @@ function renderConsoleLines(numbers) {
             + "\">Line " + number + "</li>").join("") + "</ol>";
 }
 
-const BOARD_WITH_CONSOLE = "<header class=\"topbar\"><button type=\"button\" id=\"console-button\" "
-        + "aria-expanded=\"false\">Console</button></header><div class=\"workspace\"><main class=\"columns\"></main>"
-        + "<aside id=\"console\" data-keep=\"\"><button type=\"button\" id=\"console-close\">x</button>"
-        + "<div id=\"console-content\"></div></aside></div>";
+function renderConsolePage(lines) {
+    return "<header class=\"topbar\"></header><main class=\"console-page\"><div id=\"console-content\" "
+            + "data-keep=\"\">" + lines + "</div></main>";
+}
 
 function waitForAnswers() {
     return new Promise((resolve) => setImmediate(resolve));
 }
 
-async function click(page, id) {
-    page.document.dispatch("click", page.document.getElementById(id));
-    await waitForAnswers();
-}
-
-async function openPageWithOpenConsole(numbers) {
-    const page = openPage(BOARD_WITH_CONSOLE);
+async function openConsolePage(numbers) {
+    const page = openPage(renderConsolePage(renderConsoleLines(numbers)), "/console/content");
+    page.serverHtml = renderConsolePage("");
     page.consoleHtml = renderConsoleLines(numbers);
-    await click(page, "console-button");
+    await waitForAnswers();
     return page;
 }
 
 async function sendConsoleLines(page, numbers) {
     page.consoleHtml = renderConsoleLines(numbers);
-    await sendBoardEvent(page, BOARD_WITH_CONSOLE);
-}
-
-function isConsoleOpen(page) {
-    return page.document.body.classList.contains("console-open");
+    await sendBoardEvent(page, renderConsolePage(""));
 }
 
 function findConsoleList(page) {
@@ -413,63 +404,35 @@ test("the board after the update has the HTML of the server", async () => {
     assert.strictEqual(serialize(page.board), serialize(openPage(newHtml).board));
 });
 
-test("the console is closed at first, and the page does not read its lines", async () => {
-    const page = openPage(BOARD_WITH_CONSOLE);
+test("the page reads its content from the address of the page", async () => {
+    const page = openPage(renderBoard("10:00", []), "/settings/content");
 
-    await sendBoardEvent(page, BOARD_WITH_CONSOLE);
+    await sendBoardEvent(page, renderBoard("10:05", []));
 
-    assert.ok(!isConsoleOpen(page));
+    assert.deepStrictEqual(page.requests, ["/settings/content"]);
+});
+
+test("a page without the console does not read the lines", async () => {
+    const page = openPage(renderBoard("10:00", []));
+
+    await sendBoardEvent(page, renderBoard("10:05", []));
+
     assert.deepStrictEqual(page.requests, ["/board"]);
 });
 
-test("the button opens the console with its lines, and closes it", async () => {
-    const page = await openPageWithOpenConsole([1, 2]);
-    const button = page.document.getElementById("console-button");
-
-    assert.ok(isConsoleOpen(page));
-    assert.strictEqual(button.getAttribute("aria-expanded"), "true");
-    assert.match(findConsoleList(page).textContent, /Line 1Line 2/);
-
-    await click(page, "console-button");
-
-    assert.ok(!isConsoleOpen(page));
-    assert.strictEqual(button.getAttribute("aria-expanded"), "false");
-});
-
-test("the button in the panel closes the console and gives the focus back", async () => {
-    const page = await openPageWithOpenConsole([1]);
-
-    await click(page, "console-close");
-
-    assert.ok(!isConsoleOpen(page));
-    assertSameNode(page.document.activeElement, page.document.getElementById("console-button"), "The focus");
-});
-
-test("a reload of the tab keeps the console open, and a new tab does not", async () => {
-    const page = await openPageWithOpenConsole([1]);
-
-    assert.ok(isConsoleOpen(openPage(BOARD_WITH_CONSOLE, page.storedValues)));
-    assert.ok(!isConsoleOpen(openPage(BOARD_WITH_CONSOLE)));
-
-    await click(page, "console-button");
-
-    assert.ok(!isConsoleOpen(openPage(BOARD_WITH_CONSOLE, page.storedValues)));
-});
-
-test("an update of the board keeps the console open and its lines", async () => {
-    const page = await openPageWithOpenConsole([1, 2]);
+test("the console page reads its content and the new lines at each event", async () => {
+    const page = await openConsolePage([1, 2]);
     const list = findConsoleList(page);
 
     await sendConsoleLines(page, [1, 2, 3]);
 
-    assert.ok(isConsoleOpen(page));
-    assert.strictEqual(page.document.getElementById("console-button").getAttribute("aria-expanded"), "true");
+    assert.deepStrictEqual(page.requests, ["/console/content", "/console/lines"]);
     assertSameNode(findConsoleList(page), list, "The list");
     assert.strictEqual(list.children.length, 3);
 });
 
 test("the console follows the new lines when its end is in view", async () => {
-    const page = await openPageWithOpenConsole([1, 2, 3, 4, 5]);
+    const page = await openConsolePage([1, 2, 3, 4, 5]);
     const list = findConsoleList(page);
     list.scrollTop = 5 * CARD_HEIGHT - LIST_HEIGHT;
 
@@ -479,13 +442,24 @@ test("the console follows the new lines when its end is in view", async () => {
 });
 
 test("the console does not move when the user reads the older lines", async () => {
-    const page = await openPageWithOpenConsole([1, 2, 3, 4, 5, 6]);
+    const page = await openConsolePage([1, 2, 3, 4, 5, 6]);
     const list = findConsoleList(page);
     list.scrollTop = 150;
 
     await sendConsoleLines(page, [2, 3, 4, 5, 6, 7]);
 
     assert.strictEqual(list.scrollTop, 150 - CARD_HEIGHT);
+});
+
+test("the Stop form of the factory asks for a confirm", async () => {
+    const form = "<form method=\"post\" action=\"/factory/stop\" data-key=\"factory-stop\" "
+            + "class=\"confirm-stop-factory\"><button>Stop</button></form>";
+    const page = openPage(form, "/settings/content");
+
+    page.document.dispatch("submit", page.board.querySelector("form"));
+
+    assert.deepStrictEqual(page.confirmQuestions,
+            ["Stop the factory? Each issue in work ends its current action, and then stops."]);
 });
 
 function serialize(node) {

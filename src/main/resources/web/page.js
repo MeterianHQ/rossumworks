@@ -3,8 +3,8 @@
 // Updates the board when the worker sends the event "board". The forms work also without this script.
 (function () {
     var RECONNECT_DELAY_MILLISECONDS = 5000;
-    var CONSOLE_OPEN_KEY = "console-open";
-    var CONSOLE_OPEN_CLASS = "console-open";
+    var CONSOLE_LINES_ADDRESS = "/console/lines";
+    var DEFAULT_CONTENT_ADDRESS = "/board";
     var END_TOLERANCE_PIXELS = 20;
 
     // Only the nodes that differ from the server HTML change, so the other nodes keep their scroll and focus.
@@ -13,7 +13,6 @@
         var cardsInView = findItemsInView(board, ".cards");
         updateChildren(board, parseHtml(html));
         cardsInView.forEach(keepItemInView);
-        showConsoleStateOnButton();
     }
 
     function parseHtml(html) {
@@ -116,7 +115,7 @@
             }
             return;
         }
-        // The panel of the console has its own content, which the board of the server does not have.
+        // The console of the Console page has its own lines, which the content of the server does not have.
         if (current.hasAttribute("data-keep")) {
             return;
         }
@@ -186,41 +185,19 @@
             });
     }
 
+    // Each page has the address of its content, for example /settings/content.
+    function readContentAddress() {
+        return document.getElementById("board").getAttribute("data-source") || DEFAULT_CONTENT_ADDRESS;
+    }
+
+    function hasConsole() {
+        return document.getElementById("console-content") !== null;
+    }
+
     function refreshPage() {
-        readHtml("/board", updateBoard);
-        if (isConsoleOpen()) {
-            readHtml("/console", updateConsole);
-        }
-    }
-
-    function isConsoleOpen() {
-        return document.body.classList.contains(CONSOLE_OPEN_CLASS);
-    }
-
-    // The session storage belongs to one tab, so a new tab starts with the console closed.
-    function openConsole() {
-        document.body.classList.add(CONSOLE_OPEN_CLASS);
-        window.sessionStorage.setItem(CONSOLE_OPEN_KEY, "true");
-        showConsoleStateOnButton();
-        readHtml("/console", function (html) {
-            updateConsole(html);
-            scrollConsoleToEnd();
-        });
-    }
-
-    function closeConsole() {
-        document.body.classList.remove(CONSOLE_OPEN_CLASS);
-        window.sessionStorage.removeItem(CONSOLE_OPEN_KEY);
-        showConsoleStateOnButton();
-        document.getElementById("console-button").focus();
-    }
-
-    // The server does not know the open state, so each update of the board resets the attribute.
-    function showConsoleStateOnButton() {
-        var button = document.getElementById("console-button");
-        var expanded = String(isConsoleOpen());
-        if (button !== null && button.getAttribute("aria-expanded") !== expanded) {
-            button.setAttribute("aria-expanded", expanded);
+        readHtml(readContentAddress(), updateBoard);
+        if (hasConsole()) {
+            readHtml(CONSOLE_LINES_ADDRESS, updateConsole);
         }
     }
 
@@ -252,22 +229,6 @@
         }
     }
 
-    // The board changes its content, so the listener is on the document.
-    function handleConsoleClick(event) {
-        var id = event.target.getAttribute("id");
-        if (id === "console-close" || (id === "console-button" && isConsoleOpen())) {
-            closeConsole();
-        } else if (id === "console-button") {
-            openConsole();
-        }
-    }
-
-    function restoreConsole() {
-        if (window.sessionStorage.getItem(CONSOLE_OPEN_KEY) === "true") {
-            openConsole();
-        }
-    }
-
     // The browser stops an event stream after an answer that is not 200, for example 401.
     function openEvents() {
         var events = new EventSource("/events");
@@ -291,6 +252,9 @@
         if (form.classList.contains("confirm-start-again")) {
             return "Start issue #" + form.dataset.issue + " again? The factory discards the earlier work and "
                 + "runs the issue from the start in a new session.";
+        }
+        if (form.classList.contains("confirm-stop-factory")) {
+            return "Stop the factory? Each issue in work ends its current action, and then stops.";
         }
         return null;
     }
@@ -327,9 +291,11 @@
     // The order matters: showBusyButton must see the result of the confirm.
     document.addEventListener("submit", confirmAction);
     document.addEventListener("submit", showBusyButton);
-    document.addEventListener("click", handleConsoleClick);
     window.addEventListener("pageshow", refreshPageFromHistory);
     document.body.classList.add("with-script");
     openEvents();
-    restoreConsole();
+    // The server writes the newest lines into the Console page, so the page starts at the end.
+    if (hasConsole()) {
+        scrollConsoleToEnd();
+    }
 })();
