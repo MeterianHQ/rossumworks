@@ -76,8 +76,8 @@ import com.meterian.factory.web.PageLogin;
 import com.meterian.factory.web.PageModelSource;
 import com.meterian.factory.web.ReviewResultsPage;
 import com.meterian.factory.web.SettingsPage;
-import com.meterian.factory.web.WebServer;
 import com.meterian.factory.web.WebPages;
+import com.meterian.factory.web.WebServer;
 import com.meterian.factory.web.login.PasswordHash;
 import com.meterian.factory.web.login.PasswordLogin;
 import com.meterian.factory.web.login.PasswordRules;
@@ -602,6 +602,8 @@ public final class Main {
                                                IntSupplier usedSlots, IntSupplier runningWork,
                                                Runnable earlyPollRequest,
                                                Path claudeHome) {
+        ConsoleRenderer console = new ConsoleRenderer(shared.consoleLines(), ZoneId.systemDefault(),
+                Clock.systemUTC());
         return configuration.web().map(settings -> new WebServer(settings,
                 createLogin(settings, configuration.feature()),
                 new PageModelSource(shared.board(), shared.factorySwitch(), shared.collectionSwitch(), shared.usage(),
@@ -610,18 +612,16 @@ public final class Main {
                         shared.pageRequests(),
                         new WorkspaceLayout(configuration.workDirectory()), configuration, definitions,
                         warning, usedSlots, runningWork, Clock.systemUTC()),
-                createPages(shared), shared.board(),
+                createPages(console), shared.board(),
                 new PageActions(labels, shared.pageRequests(), liveSessions, liveModeAvailable, shared.board(),
                         shared.factorySwitch(), shared.collectionSwitch(), earlyPollRequest, definitions),
-                new ConsoleRenderer(shared.consoleLines(), ZoneId.systemDefault(), Clock.systemUTC()),
+                console,
                 new ReviewResultsStore(configuration.workDirectory()),
                 new ReviewResultsPage(configuration.repository().fullName(), ZoneId.systemDefault())));
     }
 
     /** The console page and the lines of the console read the same log events. */
-    private static WebPages createPages(SharedState shared) {
-        ConsoleRenderer console = new ConsoleRenderer(shared.consoleLines(), ZoneId.systemDefault(),
-                Clock.systemUTC());
+    private static WebPages createPages(ConsoleRenderer console) {
         return new WebPages(new BoardPage(ZoneId.systemDefault()),
                 new ConsolePage(ZoneId.systemDefault(), console),
                 new SettingsPage(ZoneId.systemDefault(), FactoryVersion.current()));

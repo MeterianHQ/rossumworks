@@ -84,6 +84,7 @@ class WebServerTest {
     private final MutableClock clock = new MutableClock(NOW);
     private final BoardState board = new BoardState(clock);
     private final ConsoleLines consoleLines = new ConsoleLines();
+    private final ConsoleRenderer consoleRenderer = new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock);
     private final FakeLiveSessions liveSessions = new FakeLiveSessions();
     private final PageRequests pageRequests = new PageRequests(clock);
     private final List<LabelCall> labelCalls = new CopyOnWriteArrayList<>();
@@ -105,7 +106,7 @@ class WebServerTest {
         WebSettings settings = new WebSettings("127.0.0.1", 0, Optional.of(PasswordHash.create(PASSWORD.toCharArray(),
                 FAST_ITERATIONS)));
         server = new WebServer(settings, login, createModelSource(), createPages(), board, actions,
-                new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock),
+                consoleRenderer,
                 createReviewResults(), new ReviewResultsPage("MeterianHQ/target", ZoneOffset.UTC));
         server.start();
     }
@@ -211,6 +212,12 @@ class WebServerTest {
         return send(request.build());
     }
 
+    private HttpResponse<String> getWithFetchMode(String path, Optional<String> cookie, String fetchMode) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(address(path)).GET().header("Sec-Fetch-Mode", fetchMode);
+        cookie.ifPresent(value -> request.header("Cookie", value));
+        return send(request.build());
+    }
+
     private HttpResponse<String> post(String path, Optional<String> cookie, String origin) {
         HttpRequest.Builder request = HttpRequest.newBuilder(address(path))
                 .POST(HttpRequest.BodyPublishers.noBody())
@@ -306,7 +313,7 @@ class WebServerTest {
 
     private WebPages createPages() {
         return new WebPages(new BoardPage(ZoneOffset.UTC),
-                new ConsolePage(ZoneOffset.UTC, new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock)),
+                new ConsolePage(ZoneOffset.UTC, consoleRenderer),
                 new SettingsPage(ZoneOffset.UTC, "0.11.0"));
     }
 
@@ -314,7 +321,7 @@ class WebServerTest {
         server.stop();
         WebSettings settings = new WebSettings("127.0.0.1", 0, Optional.empty());
         server = new WebServer(settings, new NoPasswordLogin(), createModelSource(), createPages(),
-                board, createPageActions(), new ConsoleRenderer(consoleLines, ZoneOffset.UTC, clock),
+                board, createPageActions(), consoleRenderer,
                 createReviewResults(), new ReviewResultsPage("MeterianHQ/target", ZoneOffset.UTC));
         server.start();
     }
@@ -414,8 +421,8 @@ class WebServerTest {
         HttpResponse<String> answer = postForm("/factory/start", logIn(), "");
 
         assertThat(answer.statusCode()).isEqualTo(303);
-        assertThat(factorySwitch.isStopRequested()).isFalse();
         assertThat(answer.headers().firstValue("Location")).contains("/settings");
+        assertThat(factorySwitch.isStopRequested()).isFalse();
         assertThat(earlyPollRequests).hasValue(1);
     }
 
@@ -457,9 +464,9 @@ class WebServerTest {
         HttpResponse<String> answer = postForm("/collection/resume", logIn(), "");
 
         assertThat(answer.statusCode()).isEqualTo(303);
+        assertThat(answer.headers().firstValue("Location")).contains("/settings");
         assertThat(collectionSwitch.isPaused()).isFalse();
         assertThat(earlyPollRequests).hasValue(1);
-        assertThat(answer.headers().firstValue("Location")).contains("/settings");
     }
 
     @Test
@@ -1013,9 +1020,30 @@ class WebServerTest {
         Optional<String> cookie = logIn();
 
         assertThat(get("/", cookie).body()).contains("data-source=\"/board\"").contains("class=\"side-bar\"");
-        assertThat(get("/console", cookie).body()).contains("data-source=\"/console/content\"");
+        assertThat(get("/console", cookie).body()).contains("data-source=\"/console/content\"")
+                .contains("class=\"side-bar\"");
         assertThat(get("/settings", cookie).body()).contains("data-source=\"/settings/content\"")
-                .contains("<h2>Factory</h2>");
+                .contains("class=\"side-bar\"").contains("<h2>Factory</h2>");
+    }
+
+    @Test
+    void eachPageAcceptsOnlyGetOnItsExactAddress() {
+        Optional<String> cookie = logIn();
+
+        assertThat(post("/settings", cookie, sameOrigin()).statusCode()).isEqualTo(405);
+        assertThat(post("/console/content", cookie, sameOrigin()).statusCode()).isEqualTo(405);
+        assertThat(get("/settings/", cookie).statusCode()).isEqualTo(404);
+        assertThat(get("/console/", cookie).statusCode()).isEqualTo(404);
+        assertThat(get("/boards", cookie).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void aScriptThatFetchesAPageGives401AndABrowserNavigationGivesThePage() {
+        Optional<String> cookie = logIn();
+
+        assertThat(getWithFetchMode("/console", cookie, "cors").statusCode()).isEqualTo(401);
+        assertThat(getWithFetchMode("/console", cookie, "navigate").statusCode()).isEqualTo(200);
+        assertThat(get("/console", cookie).statusCode()).isEqualTo(200);
     }
 
     @Test

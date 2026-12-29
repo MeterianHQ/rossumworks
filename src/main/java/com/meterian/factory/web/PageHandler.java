@@ -47,11 +47,19 @@ final class PageHandler implements HttpHandler {
     private void servePage(HttpExchange exchange, Function<PageModel, String> page) throws IOException {
         if (!"GET".equals(exchange.getRequestMethod())) {
             HttpAnswers.sendMethodNotAllowed(exchange, "GET");
+        } else if (isFetchedByScript(exchange)) {
+            HttpAnswers.sendStatus(exchange, 401);
         } else if (!login.isLoggedIn(exchange.getRequestHeaders())) {
             HttpAnswers.sendRedirect(exchange, "/login");
         } else {
             HttpAnswers.sendHtml(exchange, 200, page.apply(readModel(exchange)));
         }
+    }
+
+    /** An old page.js fetches /console for the lines. The 401 makes it reload the tab with the new frame. */
+    private static boolean isFetchedByScript(HttpExchange exchange) {
+        String fetchMode = exchange.getRequestHeaders().getFirst("Sec-Fetch-Mode");
+        return fetchMode != null && !"navigate".equals(fetchMode);
     }
 
     private void serveContent(HttpExchange exchange, Function<PageModel, String> content) throws IOException {
