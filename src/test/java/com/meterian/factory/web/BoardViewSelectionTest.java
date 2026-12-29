@@ -72,4 +72,19 @@ class BoardViewSelectionTest {
         assertThat(BoardViewSelection.writeCookie(BoardView.CLASSIC))
                 .isEqualTo("board-view=classic; Max-Age=31536000; Path=/; HttpOnly; SameSite=Strict");
     }
+
+    @Test
+    void theCookieCanComeInASecondCookieHeader() {
+        Headers headers = cookies("factory-session=abc");
+        headers.add("Cookie", "other=1; board-view=classic");
+
+        assertThat(BoardViewSelection.read(URI.create("/"), headers).shown()).isEqualTo(BoardView.CLASSIC);
+    }
+
+    @Test
+    void anEmptyCookieOrAnEmptyParameterGivesStages() {
+        assertThat(BoardViewSelection.read(URI.create("/"), cookies("board-view=")).shown()).isEqualTo(BoardView.STAGES);
+        assertThat(BoardViewSelection.read(URI.create("/?view="), cookies("board-view=classic")).shown())
+                .isEqualTo(BoardView.STAGES);
+    }
 }

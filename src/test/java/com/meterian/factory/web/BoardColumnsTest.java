@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.meterian.factory.board.IssueCard;
 import com.meterian.factory.definition.Condition;
+import com.meterian.factory.definition.StageNames;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.testing.RecordStates;
 import com.meterian.factory.workflow.WorkStop;
@@ -112,5 +113,21 @@ class BoardColumnsTest {
         assertThat(BoardColumns.styleName(BoardColumns.WAITS_FOR_YOU)).isEqualTo("waits-for-you");
         assertThat(BoardColumns.styleName(BoardColumns.BLOCKED)).isEqualTo("blocked");
         assertThat(BoardColumns.styleName("in-review")).isEqualTo("in-review");
+    }
+
+    @Test
+    void classicGivesAnExtraColumnAfterTheLastStageToACardThatWorksInAStageThatIsNotInTheDefinition() {
+        IssueRecord record = RecordStates.queued(6).withMove("old-state", Optional.empty(), "old-stage");
+        IssueCard card = new IssueCard(6, "Title 6", Set.of("factory"), record, Optional.empty());
+        PageModel model = new PageModelBuilder().cards(card).build();
+
+        assertThat(new BoardColumns(model, BoardView.CLASSIC).columns()).containsExactly("queued", "in-progress",
+                "in-review", BoardColumns.WAITS_FOR_YOU, BoardColumns.BLOCKED, "done", "old-stage");
+    }
+
+    @Test
+    void theKeysOfTheClassicColumnsAreNotValidStageNames() {
+        assertThat(StageNames.isValid(BoardColumns.WAITS_FOR_YOU)).isFalse();
+        assertThat(StageNames.isValid(BoardColumns.BLOCKED)).isFalse();
     }
 }

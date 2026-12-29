@@ -348,10 +348,10 @@ import java.util.Optional;
 final class BoardColumns {
 
     /** The keys of the Classic columns are not stage names, so they do not mix with a stage of the definition. */
-    static final String WAITS_FOR_YOU = "view-waits-for-you";
-    static final String BLOCKED = "view-blocked";
+    static final String WAITS_FOR_YOU = "view:waits-for-you";
+    static final String BLOCKED = "view:blocked";
 
-    private static final Map<String, String> CLASSIC_STYLE_NAMES = Map.of(WAITS_FOR_YOU, "waits-for-you",
+    private static final Map<String, String> CLASSIC_STAGE_NAMES = Map.of(WAITS_FOR_YOU, "waits-for-you",
             BLOCKED, "blocked");
 
     private final PageModel model;
@@ -388,12 +388,12 @@ final class BoardColumns {
 
     /** For example "Waits for you" for the Classic column, and "In review" for in-review. */
     static String displayName(String column) {
-        return StageNames.displayName(CLASSIC_STYLE_NAMES.getOrDefault(column, column));
+        return StageNames.displayName(CLASSIC_STAGE_NAMES.getOrDefault(column, column));
     }
 
     /** The Classic columns use the colors of the columns of version 1 in page.css. */
     static String styleName(String column) {
-        return CLASSIC_STYLE_NAMES.getOrDefault(column, column);
+        return CLASSIC_STAGE_NAMES.getOrDefault(column, column);
     }
 }
 ```
@@ -629,9 +629,9 @@ and use the same records.
         String html = page.renderBoard(model(List.of()), CLASSIC);
 
         assertThat(html).containsSubsequence("data-key=\"in-review\"",
-                "<section class=\"column status-waits-for-you\" data-key=\"view-waits-for-you\"><h2>"
+                "<section class=\"column status-waits-for-you\" data-key=\"view:waits-for-you\"><h2>"
                         + "<span class=\"column-name\">Waits for you</span>",
-                "<section class=\"column status-blocked\" data-key=\"view-blocked\"><h2>"
+                "<section class=\"column status-blocked\" data-key=\"view:blocked\"><h2>"
                         + "<span class=\"column-name\">Blocked</span>",
                 "data-key=\"done\"");
     }
@@ -640,15 +640,15 @@ and use the same records.
     void stagesHasNoClassicColumn() {
         String html = page.renderBoard(model(List.of()));
 
-        assertThat(html).doesNotContain("view-waits-for-you").doesNotContain("view-blocked");
+        assertThat(html).doesNotContain("view:waits-for-you").doesNotContain("view:blocked");
     }
 
     @Test
     void classicPutsACardThatWaitsInWaitsForYouWithItsBadgeAndTheStageWhereItStopped() {
         String html = page.renderBoard(model(List.of(card(waitsForApproval(12)))), CLASSIC);
 
-        String column = html.substring(html.indexOf("data-key=\"view-waits-for-you\""),
-                html.indexOf("data-key=\"view-blocked\""));
+        String column = html.substring(html.indexOf("data-key=\"view:waits-for-you\""),
+                html.indexOf("data-key=\"view:blocked\""));
         assertThat(column).contains("data-key=\"12\"").contains("<span class=\"badge\">")
                 .contains("<p class=\"stopped-in\">Stopped in: In review</p>");
     }
@@ -657,8 +657,8 @@ and use the same records.
     void classicKeepsTheRemoteControlLinkOfALiveCard() {
         String html = page.renderBoard(model(List.of(card(liveRecord(13, LINK)))), CLASSIC);
 
-        String column = html.substring(html.indexOf("data-key=\"view-waits-for-you\""),
-                html.indexOf("data-key=\"view-blocked\""));
+        String column = html.substring(html.indexOf("data-key=\"view:waits-for-you\""),
+                html.indexOf("data-key=\"view:blocked\""));
         assertThat(column).contains("data-key=\"13\"").contains(LINK);
     }
 
@@ -1078,12 +1078,12 @@ gives the value of the Cookie header of a session.
         String session = logIn().orElseThrow();
         Optional<String> classicCookie = Optional.of(session + "; board-view=classic");
 
-        assertThat(get("/board", classicCookie).body()).contains("data-key=\"view-blocked\"");
-        assertThat(get("/board?view=stages", classicCookie).body()).doesNotContain("data-key=\"view-blocked\"");
-        assertThat(get("/board?view=other", classicCookie).body()).doesNotContain("data-key=\"view-blocked\"");
-        assertThat(get("/board?view=classic", Optional.of(session)).body()).contains("data-key=\"view-blocked\"");
+        assertThat(get("/board", classicCookie).body()).contains("data-key=\"view:blocked\"");
+        assertThat(get("/board?view=stages", classicCookie).body()).doesNotContain("data-key=\"view:blocked\"");
+        assertThat(get("/board?view=other", classicCookie).body()).doesNotContain("data-key=\"view:blocked\"");
+        assertThat(get("/board?view=classic", Optional.of(session)).body()).contains("data-key=\"view:blocked\"");
         assertThat(get("/?view=classic", Optional.of(session)).body())
-                .contains("data-source=\"/board?view=classic\"").contains("data-key=\"view-blocked\"");
+                .contains("data-source=\"/board?view=classic\"").contains("data-key=\"view:blocked\"");
     }
 
     @Test
@@ -1093,8 +1093,8 @@ gives the value of the Cookie header of a session.
         String classicBoard = get("/board", Optional.of(session + "; board-view=classic")).body();
         String stagesBoard = get("/board", Optional.of(session + "; board-view=stages")).body();
 
-        assertThat(classicBoard).contains("data-key=\"view-waits-for-you\"");
-        assertThat(stagesBoard).doesNotContain("data-key=\"view-waits-for-you\"");
+        assertThat(classicBoard).contains("data-key=\"view:waits-for-you\"");
+        assertThat(stagesBoard).doesNotContain("data-key=\"view:waits-for-you\"");
     }
 
     @Test

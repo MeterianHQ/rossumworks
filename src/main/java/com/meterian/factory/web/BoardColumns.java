@@ -13,11 +13,11 @@ import java.util.Optional;
 /** The columns of a view of the board, and the column of each card. It writes no HTML. */
 final class BoardColumns {
 
-    /** The keys of the Classic columns are not stage names, so they do not mix with a stage of the definition. */
-    static final String WAITS_FOR_YOU = "view-waits-for-you";
-    static final String BLOCKED = "view-blocked";
+    /** A stage name has no colon, so these keys never mix with a stage of the definition. */
+    static final String WAITS_FOR_YOU = "view:waits-for-you";
+    static final String BLOCKED = "view:blocked";
 
-    private static final Map<String, String> CLASSIC_STYLE_NAMES = Map.of(WAITS_FOR_YOU, "waits-for-you",
+    private static final Map<String, String> CLASSIC_STAGE_NAMES = Map.of(WAITS_FOR_YOU, "waits-for-you",
             BLOCKED, "blocked");
 
     private final PageModel model;
@@ -60,11 +60,11 @@ final class BoardColumns {
 
     /** For example "Waits for you" for the Classic column, and "In review" for in-review. */
     static String displayName(String column) {
-        return StageNames.displayName(CLASSIC_STYLE_NAMES.getOrDefault(column, column));
+        return StageNames.displayName(CLASSIC_STAGE_NAMES.getOrDefault(column, column));
     }
 
     /** The Classic columns use the colors of the columns of version 1 in page.css. */
     static String styleName(String column) {
-        return CLASSIC_STYLE_NAMES.getOrDefault(column, column);
+        return CLASSIC_STAGE_NAMES.getOrDefault(column, column);
     }
 }

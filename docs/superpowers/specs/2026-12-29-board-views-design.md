@@ -64,8 +64,8 @@ load gives no stages: the columns are Queued, Waits for you, Blocked, and the ex
 ### The keys of the columns
 
 A column has a `data-key`, and page.js finds the same column in the next board with it. The two Classic columns have
-the keys `view-waits-for-you` and `view-blocked`, so they do not mix with a stage of a definition that has the name
-`waits-for-you` or `blocked`. Their classes are `status-waits-for-you` and `status-blocked`, which `page.css` already
+the keys `view:waits-for-you` and `view:blocked`. A stage name has only small letters, digits, and hyphens, so no
+stage of a definition can have these keys. Their classes are `status-waits-for-you` and `status-blocked`, which `page.css` already
 has from version 1, so the colors of the columns do not change.
 
 ## 2. The view of a request
@@ -116,7 +116,7 @@ selection that the user made, also when the server sends the old `selected` opti
 
 | Unit | What it does |
 |---|---|
-| `BoardView` (new enum) | `STAGES` and `CLASSIC`, each with its value for the address and the cookie (`stages`, `classic`) and its display name. `BoardView.read(String)` gives the view of a value, and `STAGES` for an unknown value or no value. |
+| `BoardView` (new enum) | `STAGES` and `CLASSIC`, each with its value for the address and the cookie (`stages`, `classic`) and its display name. `BoardView.find(String)` gives the view of a value, and is empty for an unknown value. The callers use `STAGES` then. |
 | `BoardColumns` (new) | For a `PageModel` and a `BoardView`: the list of the columns to show, and the column of each card. It has no HTML. It replaces `BoardPage.findColumnsToShow` and the use of `PageModel.columnOf` in the board. |
 | `BoardViewSelection` (new) | Reads the view of a request: the parameter `view`, then the cookie `board-view`. It also reads the view of the cookie alone, for the Settings panel. |
 | `BoardViewHandler` (new) | Takes `POST /board-view` and sets the cookie. |
