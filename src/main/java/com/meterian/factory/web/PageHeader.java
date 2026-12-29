@@ -3,7 +3,6 @@ package com.meterian.factory.web;
 import com.meterian.factory.board.FactoryState;
 import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.usage.BudgetStatus;
-import com.meterian.factory.usage.DollarAmount;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -26,7 +25,7 @@ final class PageHeader {
     private final UsageMeter usageMeter;
 
     PageHeader(ZoneId zone) {
-        this.timeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(zone);
+        this.timeFormat = PageTime.createFormat(zone);
         this.usageMeter = new UsageMeter(zone);
     }
 
@@ -74,17 +73,13 @@ final class PageHeader {
 
     private void appendCostOfToday(StringBuilder html, BudgetStatus budget) {
         html.append("<span class=\"usage-item\"><span class=\"usage-name\">Today</span>")
-                .append(Html.escape(describeCostOfToday(budget))).append("</span>");
-    }
-
-    private static String describeCostOfToday(BudgetStatus budget) {
-        return DollarAmount.format(budget.costToday()) + " of " + DollarAmount.format(budget.dailyBudget());
+                .append(Html.escape(CostText.describe(budget))).append("</span>");
     }
 
     /** The name of the link starts with its visible text, so the voice control finds the link by that text. */
     private String describeUsage(PageModel model) {
         List<String> parts = new ArrayList<>(model.usageWindows().stream().map(usageMeter::describe).toList());
-        model.budget().ifPresent(budget -> parts.add("Today " + describeCostOfToday(budget)));
+        model.budget().ifPresent(budget -> parts.add("Today " + CostText.describe(budget)));
         return "Usage: " + String.join(", ", parts);
     }
 

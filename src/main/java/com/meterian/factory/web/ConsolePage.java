@@ -22,11 +22,14 @@ public final class ConsolePage {
     }
 
     public String renderPage(PageModel model) {
-        return frame.render(model, PageName.CONSOLE, header.render(model) + CONSOLE_START + renderer.render()
-                + CONSOLE_END);
+        return frame.render(model, PageName.CONSOLE, renderContent(model, renderer.render()));
     }
 
     public String renderContent(PageModel model) {
-        return header.render(model) + CONSOLE_START + CONSOLE_END;
+        return renderContent(model, "");
+    }
+
+    private String renderContent(PageModel model, String lines) {
+        return header.render(model) + CONSOLE_START + lines + CONSOLE_END;
     }
 }

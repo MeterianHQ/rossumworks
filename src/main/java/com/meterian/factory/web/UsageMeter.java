@@ -13,7 +13,7 @@ final class UsageMeter {
     private final DateTimeFormatter timeFormat;
 
     UsageMeter(ZoneId zone) {
-        this.timeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(zone);
+        this.timeFormat = PageTime.createFormat(zone);
     }
 
     /** The form of the header, for example "Week" and the meter. */

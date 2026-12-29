@@ -2,8 +2,6 @@ package com.meterian.factory.web;
 
 import com.meterian.factory.board.FactoryState;
 import com.meterian.factory.definition.Condition;
-import com.meterian.factory.usage.BudgetStatus;
-import com.meterian.factory.usage.DollarAmount;
 import com.meterian.factory.workflow.WorkStop;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -29,7 +27,7 @@ public final class SettingsPage {
     public SettingsPage(ZoneId zone, String version) {
         this.header = new PageHeader(zone);
         this.usageMeter = new UsageMeter(zone);
-        this.timeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(zone);
+        this.timeFormat = PageTime.createFormat(zone);
         this.version = version;
     }
 
@@ -86,7 +84,7 @@ public final class SettingsPage {
         html.append("<section class=\"panel\"><h2>Worker</h2><dl>");
         appendTerm(html, "Runs since", timeFormat.format(model.board().workerStartedAt()));
         appendTerm(html, "Last GitHub check", model.board().lastCheckAt().map(timeFormat::format).orElse("none yet"));
-        appendTerm(html, "Isolation", model.isolationMode().name().toLowerCase(Locale.ROOT).replace('_', '-'));
+        appendTerm(html, "Isolation", describeIsolation(model));
         html.append("</dl></section>");
     }
 
@@ -97,7 +95,7 @@ public final class SettingsPage {
                 .append(model.issuesInWork()).append(" of ").append(model.parallelLimit()).append("</dd>");
         appendTerm(html, "Stopped cards", describeStops(model));
         model.usageWindows().forEach(window -> html.append(usageMeter.renderLong(window)));
-        model.budget().ifPresent(budget -> appendTerm(html, "Cost today", describeCost(budget)));
+        model.budget().ifPresent(budget -> appendTerm(html, "Cost today", CostText.describe(budget)));
         html.append("</dl></section>");
     }
 
@@ -116,6 +114,11 @@ public final class SettingsPage {
         html.append("<dt>").append(Html.escape(term)).append("</dt><dd>").append(Html.escape(value)).append("</dd>");
     }
 
+    /** For example "same-user". */
+    private static String describeIsolation(PageModel model) {
+        return model.isolationMode().name().toLowerCase(Locale.ROOT).replace('_', '-');
+    }
+
     /** For example "2 wait for you, 1 live, 1 blocked". */
     private static String describeStops(PageModel model) {
         Map<Condition, Long> totals = model.stops().values().stream().collect(Collectors.groupingBy(
@@ -126,9 +129,5 @@ public final class SettingsPage {
         return totals.entrySet().stream()
                 .map(total -> ConditionBadge.describeTotal(total.getKey(), total.getValue()))
                 .collect(Collectors.joining(", "));
-    }
-
-    private static String describeCost(BudgetStatus budget) {
-        return DollarAmount.format(budget.costToday()) + " of " + DollarAmount.format(budget.dailyBudget());
     }
 }
