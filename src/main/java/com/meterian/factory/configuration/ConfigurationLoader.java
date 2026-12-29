@@ -32,6 +32,15 @@ public final class ConfigurationLoader {
             "target", "merge", "accounts", "prompts-directory", "limits.fix-loops", "claude.allowed-tools");
 
     public static FactoryConfiguration load(Path file) throws ConfigurationException {
+        return load(file, Path.of(System.getProperty("user.home")), System.getenv());
+    }
+
+    /**
+     * @param home        the home folder of the owner, which no container may read
+     * @param environment the environment of the worker, for the sockets that no container may read
+     */
+    static FactoryConfiguration load(Path file, Path home, Map<String, String> environment)
+            throws ConfigurationException {
         JsonNode tree = readTree(file);
         verifyNewForm(file, tree);
         ConfigurationSection root = new ConfigurationSection(tree, "");
@@ -39,20 +48,28 @@ public final class ConfigurationLoader {
         WorkerLimits limits = readLimits(root);
         ClaudeSettings claude = readClaudeSettings(root);
         verifyBudgetOfProvider(claude, limits);
+        RepositoryName repository = RepositoryName.parse(root.requireText("repository"));
+        Path gatekeeperDirectory = root.requirePath("gatekeeper-directory");
+        Path liveDirectory =
+                root.findPath("live-directory").orElse(FactoryConfiguration.defaultLiveDirectory(workDirectory));
+        ReadOnlyMountRules mountRules = new ReadOnlyMountRules(home,
+                List.of(workDirectory, gatekeeperDirectory, liveDirectory), environment);
+        IsolationSectionReader.Isolation isolation = new IsolationSectionReader(mountRules).read(root);
         return new FactoryConfiguration(
-                RepositoryName.parse(root.requireText("repository")),
+                repository,
                 workDirectory,
-                root.requirePath("gatekeeper-directory"),
-                root.findPath("live-directory").orElse(FactoryConfiguration.defaultLiveDirectory(workDirectory)),
+                gatekeeperDirectory,
+                liveDirectory,
                 limits,
                 readBuildEnvironment(root),
-                readIsolationMode(root),
+                isolation.mode(),
                 claude,
                 readWebSettings(root),
                 readTerminalCommand(root),
                 root.findBoolean("only-assigned-issues").orElse(FactoryConfiguration.DEFAULT_ONLY_ASSIGNED_ISSUES),
                 Optional.empty(),
-                readCommitIdentity(root));
+                readCommitIdentity(root),
+                isolation.containerSettings());
     }
 
     /** The dotted paths of all the keys of the file, for example limits and limits.parallel-issues. */
@@ -162,17 +179,6 @@ public final class ConfigurationLoader {
             throw section.createInvalidKeyException("usage-threshold", "must be more than 0 and at most 1");
         }
         return value;
-    }
-
-    private static IsolationMode readIsolationMode(ConfigurationSection root) throws ConfigurationException {
-        ConfigurationSection section = root.findSection("isolation").orElse(null);
-        String mode = section == null ? "same-user" : section.findText("mode").orElse("same-user");
-        return switch (mode) {
-            case "same-user" -> IsolationMode.SAME_USER;
-            case "separate-user" -> throw new ConfigurationException(
-                    "The isolation.mode separate-user is not available in this version.");
-            default -> throw new ConfigurationException("Unknown isolation.mode " + mode + ".");
-        };
     }
 
     private static CommitIdentity readCommitIdentity(ConfigurationSection root) throws ConfigurationException {

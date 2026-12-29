@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 
 /** A part of the YAML tree. It names the full key path in each error message. */
 final class ConfigurationSection {
@@ -106,6 +108,36 @@ final class ConfigurationSection {
 
     Optional<List<String>> findTextList(String key) throws ConfigurationException {
         return containsKey(key) ? Optional.of(requireTextList(key)) : Optional.empty();
+    }
+
+    /** The sections of a list, for example the list of the read-only mounts. */
+    List<ConfigurationSection> findSectionList(String key) throws ConfigurationException {
+        if (!containsKey(key)) {
+            return List.of();
+        }
+        JsonNode child = node.get(key);
+        if (!child.isArray()) {
+            throw createInvalidKeyException(key, "must be a list");
+        }
+        List<ConfigurationSection> sections = new ArrayList<>();
+        for (JsonNode element : child) {
+            if (!element.isObject()) {
+                throw createInvalidKeyException(key, "must be a list of sections");
+            }
+            sections.add(new ConfigurationSection(element, buildKeyPath(key)));
+        }
+        return List.copyOf(sections);
+    }
+
+    /** The keys of this section that have a value. */
+    Set<String> listKeys() {
+        Set<String> keys = new TreeSet<>();
+        node.fieldNames().forEachRemaining(key -> {
+            if (containsKey(key)) {
+                keys.add(key);
+            }
+        });
+        return keys;
     }
 
     Map<String, String> findTextMap(String key) throws ConfigurationException {

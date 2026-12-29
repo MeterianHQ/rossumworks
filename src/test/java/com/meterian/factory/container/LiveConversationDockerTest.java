@@ -78,7 +78,7 @@ class LiveConversationDockerTest {
     void removeEverything() {
         environment.remove(worktree);
         docker.run("container", "rm", "--force", proxy);
-        docker.run("volume", "rm", "--force", namePrefix + "-claude");
+        docker.run("volume", "rm", "--force", new ContainerNames(repository).nameClaudeVolume());
     }
 
     @Test

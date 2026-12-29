@@ -254,6 +254,33 @@ class BuildRunnerTest {
         assertEquals("the transfer failed", exception.getSuppressed()[0].getCause().getMessage());
     }
 
+    /** A Docker that does not answer for one build must not keep the other builds running at the shutdown. */
+    @Test
+    void aStopThatFailsDoesNotStopTheOtherBuildsAndTheSecondTryWorks() throws Exception {
+        RecordingEnvironment environment = createRecordingEnvironment();
+        BuildRunner runner = new BuildRunner(environment);
+        Path first = Files.createDirectory(worktree.resolve("issue-1"));
+        Path second = Files.createDirectory(worktree.resolve("issue-2"));
+        CompletableFuture<BuildOutcome> firstBuild = startLongBuild(runner, first);
+        CompletableFuture<BuildOutcome> secondBuild = startLongBuild(runner, second);
+        waitForFile(first.resolve("started"));
+        waitForFile(second.resolve("started"));
+        environment.failTheNextStop();
+
+        runner.stopAllBuilds();
+        runner.stopBuild(first);
+        runner.stopBuild(second);
+
+        assertTrue(firstBuild.get(20, TimeUnit.SECONDS).stopped());
+        assertTrue(secondBuild.get(20, TimeUnit.SECONDS).stopped());
+        assertEquals(1, environment.steps().stream().filter(step -> step.startsWith("failed-stop")).count());
+    }
+
+    private static CompletableFuture<BuildOutcome> startLongBuild(BuildRunner runner, Path buildWorktree) {
+        return CompletableFuture.supplyAsync(() -> runner.run(buildWorktree, "main",
+                new BuildSettings("touch started; sleep 60", Map.of())));
+    }
+
     private RecordingEnvironment createRecordingEnvironment() {
         return new RecordingEnvironment(RecordingEnvironment.createSameUser(worktree, System.getenv()));
     }

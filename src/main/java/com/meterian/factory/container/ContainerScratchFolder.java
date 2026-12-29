@@ -11,10 +11,6 @@ final class ContainerScratchFolder {
 
     private static final int MAXIMUM_BYTES = 1_000_000;
 
-    private static final String PRESENT = "present";
-    private static final String CHECK = """
-            if [ -f "$1" ] && [ ! -L "$1" ]; then echo present; fi
-            """;
     private static final String READ = """
             if [ ! -f "$1" ] || [ -L "$1" ]; then echo "The file is missing." >&2; exit 1; fi
             head -c "$2" "$1"
@@ -40,7 +36,7 @@ final class ContainerScratchFolder {
 
     /** True only for a regular file. A symbolic link counts as a missing file. */
     boolean exists(String fileName) {
-        return shell.run(CHECK, locate(fileName)).equals(PRESENT);
+        return RegularFileCheck.isPresent(shell.run(RegularFileCheck.SCRIPT, locate(fileName)));
     }
 
     /** A missing file and a file of more than 1 MB are failures. */

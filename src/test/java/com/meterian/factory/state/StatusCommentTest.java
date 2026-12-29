@@ -44,6 +44,18 @@ class StatusCommentTest {
         assertThat(body).contains("\nrisk: high, not small\n- It changes the login.\n- No test.\n");
     }
 
+    /** Markdown ends a code format only in the same paragraph, so a free backtick stays in its own note. */
+    @Test
+    void anEmptyLineSeparatesTheNotes() {
+        IssueRecord noted = record.withRisk(RiskLevel.HIGH, false, List.of("It changes the login."))
+                .withNote("A free ` backtick").withNote("The command `git status` failed.");
+
+        String body = StatusComment.render(noted, LIMIT, REVIEWS);
+
+        assertThat(body).contains("- It changes the login.\n\nA note -- with dashes\n\nA free ` backtick\n\n"
+                + "The command `git status` failed.\n");
+    }
+
     @Test
     void rendersASmallRiskWithoutReasons() {
         String body = StatusComment.render(record, LIMIT, REVIEWS);

@@ -5,6 +5,7 @@ import com.meterian.factory.agent.AgentRunner;
 import com.meterian.factory.agent.CredentialMismatchException;
 import com.meterian.factory.agent.PhaseRequest;
 import com.meterian.factory.agent.SessionReport;
+import com.meterian.factory.agent.UncollectedSessionException;
 import com.meterian.factory.environment.CommandContext;
 import com.meterian.factory.events.WorkerEvents;
 import com.meterian.factory.state.ActionType;
@@ -57,8 +58,15 @@ final class PhaseRunner {
         return resumeTime.isEmpty();
     }
 
+    /** A session whose files did not come to the worktree still used the subscription or the budget. */
     private SessionReport runAndRecordInGuard(PhaseRequest request) throws AgentException, CredentialMismatchException {
-        SessionReport report = agentRunner.runPhase(request);
+        SessionReport report;
+        try {
+            report = agentRunner.runPhase(request);
+        } catch (UncollectedSessionException exception) {
+            guard.recordSession(request, exception.report());
+            throw exception;
+        }
         guard.recordSession(request, report);
         return report;
     }

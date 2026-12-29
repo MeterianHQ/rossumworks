@@ -54,6 +54,12 @@ public final class StartChecks {
         return List.of(claudeCommand, "git", processGroupProgram, "kill", "tmux", "jq");
     }
 
+    /** In the isolation mode container, claude, tmux, and jq run in the containers: the image has them. */
+    public static List<String> listRequiredCommandsForContainers() {
+        String processGroupProgram = ProcessGroupLauncher.createForThisSystem().program();
+        return List.of("git", "docker", processGroupProgram, "kill");
+    }
+
     public static void verifyCommandsOnPath(List<String> commands, String path) throws StartupException {
         List<String> missing = findMissingCommands(commands, path);
         if (!missing.isEmpty()) {

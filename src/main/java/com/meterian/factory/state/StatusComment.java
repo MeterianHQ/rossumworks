@@ -35,7 +35,8 @@ public final class StatusComment {
         body.append(renderCounters(record, limits)).append('\n');
         describeRisk(record).forEach(line -> body.append(line).append('\n'));
         renderLiveLink(record).ifPresent(line -> body.append(line).append('\n'));
-        record.notes().forEach(note -> body.append(sanitizeLine(note)).append('\n'));
+        // Each note is its own paragraph: a free backtick in a note must not change the format of the next note.
+        record.notes().forEach(note -> body.append('\n').append(sanitizeLine(note)).append('\n'));
         body.append('\n').append(RECORD_START).append('\n');
         body.append(writeJson(record)).append('\n');
         body.append(RECORD_END);

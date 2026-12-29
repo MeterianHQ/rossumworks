@@ -40,16 +40,49 @@ public final class UsageProbe {
     private static final List<String> ARGUMENTS = List.of("-p", "--output-format", "stream-json", "--verbose",
             "--no-session-persistence", "--tools", "", "--strict-mcp-config");
 
-    private final String claudeCommand;
-    private final Map<String, String> parentEnvironment;
+    /** The place where the usage session runs: this machine, or a container. */
+    public interface SessionProcess {
+
+        /** Builds the process of claude with these arguments. The probe sets the folder and the outputs. */
+        ProcessBuilder create(List<String> claudeArguments);
+
+        /** Ends the process and each process that it started. */
+        void end(Process process);
+    }
+
+    private final SessionProcess sessionProcess;
     private final Clock clock;
     private final Duration timeout;
 
+    /** The usage session runs on this machine. */
     public UsageProbe(String claudeCommand, Map<String, String> parentEnvironment, Clock clock, Duration timeout) {
-        this.claudeCommand = claudeCommand;
-        this.parentEnvironment = parentEnvironment;
+        this(new HostSessionProcess(claudeCommand, parentEnvironment), clock, timeout);
+    }
+
+    public UsageProbe(SessionProcess sessionProcess, Clock clock, Duration timeout) {
+        this.sessionProcess = sessionProcess;
         this.clock = clock;
         this.timeout = timeout;
+    }
+
+    /** The session gets only the variables of claude, and no key of an Anthropic API. */
+    private record HostSessionProcess(String claudeCommand, Map<String, String> parentEnvironment)
+            implements SessionProcess {
+
+        @Override
+        public ProcessBuilder create(List<String> claudeArguments) {
+            ProcessBuilder builder = new ProcessBuilder(
+                    Stream.concat(Stream.of(claudeCommand), claudeArguments.stream()).toList());
+            builder.environment().clear();
+            builder.environment().putAll(ClaudeCommand.environment(parentEnvironment));
+            return builder;
+        }
+
+        @Override
+        public void end(Process process) {
+            process.descendants().forEach(ProcessHandle::destroyForcibly);
+            process.destroyForcibly();
+        }
     }
 
     /** Records the usage windows in the tracker, in a background thread, so that the start of the worker does not wait. */
@@ -59,6 +92,11 @@ public final class UsageProbe {
 
     /** Returns the usage windows of the session, or an empty list when the probe fails. */
     public List<UsageWindow> readUsageWindows() {
+        return readUsageWindowsOfAWorkingSession().orElse(List.of());
+    }
+
+    /** Returns the usage windows of the session, or nothing when the session does not work with the subscription. */
+    public Optional<List<UsageWindow>> readUsageWindowsOfAWorkingSession() {
         Path workingDirectory = null;
         try {
             workingDirectory = Files.createTempDirectory("factory-usage-probe");
@@ -73,7 +111,7 @@ public final class UsageProbe {
         }
     }
 
-    private List<UsageWindow> runSession(Path workingDirectory) throws IOException, InterruptedException {
+    private Optional<List<UsageWindow>> runSession(Path workingDirectory) throws IOException, InterruptedException {
         Process process = startProcess(workingDirectory);
         writePrompt(process);
         CompletableFuture<Optional<SessionReport>> session = CompletableFuture.supplyAsync(
@@ -81,23 +119,22 @@ public final class UsageProbe {
         try {
             Optional<SessionReport> report = session.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
             boolean ended = process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS);
-            return report.filter(found -> ended && process.exitValue() == 0)
-                    .map(this::acceptReport)
-                    .orElseGet(() -> refuse("The usage probe session did not end with success."));
+            if (report.isEmpty() || !ended || process.exitValue() != 0) {
+                return refuse("The usage probe session did not end with success.");
+            }
+            return acceptReport(report.get());
         } catch (TimeoutException exception) {
             return refuse("The usage probe session did not end in " + timeout.toSeconds() + " s.");
         } catch (ExecutionException exception) {
             return refuse("The usage probe output cannot be read: " + exception.getCause().getMessage());
         } finally {
-            stop(process);
+            sessionProcess.end(process);
         }
     }
 
     private Process startProcess(Path workingDirectory) throws IOException {
-        ProcessBuilder builder = new ProcessBuilder(Stream.concat(Stream.of(claudeCommand), ARGUMENTS.stream()).toList());
+        ProcessBuilder builder = sessionProcess.create(ARGUMENTS);
         builder.directory(workingDirectory.toFile());
-        builder.environment().clear();
-        builder.environment().putAll(ClaudeCommand.environment(parentEnvironment));
         builder.redirectError(ProcessBuilder.Redirect.DISCARD);
         return builder.start();
     }
@@ -129,7 +166,7 @@ public final class UsageProbe {
         }
     }
 
-    private List<UsageWindow> acceptReport(SessionReport report) {
+    private Optional<List<UsageWindow>> acceptReport(SessionReport report) {
         if (!report.apiKeySource().equals(Optional.of(NO_API_KEY))) {
             return refuse("The usage probe session did not use the subscription. Its credential source: "
                     + report.apiKeySource().orElse("unknown") + ".");
@@ -139,17 +176,12 @@ public final class UsageProbe {
         }
         LOGGER.log(System.Logger.Level.INFO, "The usage probe read " + report.usageWindows().size()
                 + " usage windows.");
-        return report.usageWindows();
+        return Optional.of(report.usageWindows());
     }
 
-    private static List<UsageWindow> refuse(String message) {
+    private static Optional<List<UsageWindow>> refuse(String message) {
         LOGGER.log(System.Logger.Level.WARNING, message + " The page shows the usage after the first agent session.");
-        return List.of();
-    }
-
-    private static void stop(Process process) {
-        process.descendants().forEach(ProcessHandle::destroyForcibly);
-        process.destroyForcibly();
+        return Optional.empty();
     }
 
     private static void deleteQuietly(Path directory) {

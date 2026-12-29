@@ -1028,6 +1028,7 @@ public final class Worker {
         synchronized (this) {
             blockedIssues.remove(issueNumber);
         }
+        phaseStopper.releaseBlock(issueNumber);
     }
 
     /** Exactly one of requestBlock and releaseIssue sees the other, so the block is written once. */
@@ -1119,6 +1120,7 @@ public final class Worker {
             synchronized (this) {
                 blockedIssues.remove(issueNumber);
             }
+            phaseStopper.releaseBlock(issueNumber);
         }
     }
 

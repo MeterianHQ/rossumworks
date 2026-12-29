@@ -5,7 +5,9 @@ Then you give the issue back to the factory. This page tells how you open, use, 
 
 Only the subscription has the live mode. The API key provider has none. See [Providers](providers.md).
 
-The live mode needs `tmux` and `jq`. The worker does not start without them, also with an API key.
+The live mode needs `tmux` and `jq`. The worker does not start without them, also with an API key. In the
+isolation mode `container`, `tmux` and `jq` run in the container of the issue, so the image must have them. The
+terminal window then runs `docker exec` to attach. See [Container isolation](container-isolation.md).
 
 ## Open a live conversation
 

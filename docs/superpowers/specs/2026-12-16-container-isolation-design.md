@@ -49,6 +49,8 @@ The documents must tell these limits to the owner.
 - The agent and the reviews of one issue use the same container. A hostile agent can change the home folder that the
   reviews use, and it can make a build pass. The same risk exists today. `merge.required-checks` gives an
   independent build on GitHub.
+- All the issues of one factory share the proxy and its 500 connections. One issue can use all of them.
+- The disk of Docker has no limit for a container. One issue can fill it.
 
 ## Approaches
 
@@ -144,7 +146,7 @@ interface when one interface has more than one responsibility.
 | User | The user of the image. The worker refuses an image that runs as root. |
 | Main process | `sleep infinity`, with `--init` |
 | Rights | `--cap-drop ALL`, `--security-opt no-new-privileges` |
-| Limits | `--memory <isolation.memory>`, `--pids-limit 2048` |
+| Limits | `--memory <isolation.memory>` with the same `--memory-swap`, so no swap, `--pids-limit 2048`, and `--log-driver local --log-opt max-size=10m`. The disk has no limit. |
 | Network | The internal network of the issue. See "The network filter". |
 | Mounts | The volume of `claude`, and the read-only folders of `isolation.read-only-mounts` |
 
@@ -158,7 +160,9 @@ The life of the container:
 5. At start, the worker removes each container with its label that has no worktree on the host.
 
 The owner can change the image, the memory limit, or the mounts in `worker.yaml`. Docker cannot change them in a
-container that exists. Thus a label of the container holds a hash of these values and of the image ID. When the hash
+container that exists. Thus a label of the container holds a hash of these values, of the image ID, and of the
+version of the container definition in the worker. A new worker with other options of `docker run` thus also
+replaces the container. When the hash
 is different at the next prepare, the worker replaces the container. The recovery step runs first, so the work of the
 agent is not lost. The ignored files are lost, for example `target/`. The worker does not replace a container with an
 open live conversation: it does this after the close. `allowed-hosts` applies to the proxy, so the worker starts the
@@ -235,6 +239,12 @@ When the owner changes `isolation.mode`, a worktree of the other mode can have w
 mode of each worktree in a file next to it, and the worker refuses to start when a worktree has another mode. The
 message names the issues, and tells the owner to finish them or to delete their worktrees. My call.
 
+The agent can write `.gitattributes`. With `working-tree-encoding` or a filter, git writes files in the worktree of
+the host that are larger than the bundle, so the size limit of 500 MB does not limit the disk. Thus, in the mode
+`container`, the worker writes `* -text -eol -working-tree-encoding -filter -ident` in `info/attributes` of its
+clone. This file wins over each `.gitattributes`, also in the linked worktrees. Each worktree then gets the bytes of
+git. In the mode `same-user`, the worker removes this rule at start.
+
 ## The result files
 
 The result files are the files of `.factory-work`, for example `question.md`, `description.md`, `risk.json`, and
@@ -252,8 +262,10 @@ The result files are the files of `.factory-work`, for example `question.md`, `d
 ### The environment variables
 
 A container gets no variable of the worker. A session gets only `HOME`, `PATH`, `LANG`, `CLAUDE_CONFIG_DIR`, the
-proxy variables, and `TERM` for a live conversation. A build gets the same variables, without `CLAUDE_CONFIG_DIR`,
-and the variables of `build.environment`. `HOME` and `PATH` come from the image.
+proxy variables, and `TERM` for a live conversation. The proxy variables include
+`NO_PROXY=localhost,127.0.0.1,::1`, so that a test of the project with a server in its own container does not go
+to the proxy. A build gets the same variables, without `CLAUDE_CONFIG_DIR`, and the variables of
+`build.environment`. `HOME` and `PATH` come from the image.
 
 `create` writes `JAVA_HOME` of the host into `worker.yaml`. This path is wrong in a container. In the mode
 `container`, the worker ignores `build.environment` of `worker.yaml` and writes one line about this at start. The
@@ -274,7 +286,9 @@ conversation continues, as today.
 
 ### The login of `claude`
 
-The volume `rossumworks-<owner>-<name>-claude` is mounted at `/claude` in each container of the factory.
+The volume `rossumworks-<owner>-<name>-claude-<hash>` is mounted at `/claude` in each container of the factory.
+The hash comes from the full name of the repository, because the repositories `a-b/c` and `a/b-c` give the same
+prefix.
 `CLAUDE_CONFIG_DIR=/claude` tells `claude` to keep its login and its sessions there. Thus the sessions stay when a
 container is gone.
 
@@ -311,7 +325,9 @@ result is the same change, with one more session.
   `com.docker.network.bridge.gateway_mode_ipv4=isolated`. It has no IPv6. It has no route to the internet, to the
   local network, to the host, or to another issue.
 - One proxy container for each factory is connected to these networks and to the normal Docker network. Its name in
-  the networks is `factory-proxy`, and its port is 8888.
+  the networks is `factory-proxy`, and its port is 8888. The name of the container is
+  `rossumworks-<owner>-<name>-proxy-<hash>`. The hash comes from the path of the work folder, so two factories of
+  one repository do not block each other.
 - The proxy accepts only a connection to port 443 of an allowed host. It compares the full host name.
 - The worker builds the image of the proxy from a Dockerfile in the jar, with `tinyproxy`. It does this one time for
   each version of the worker.
@@ -376,8 +392,11 @@ isolation:
 ### The requirements of the image
 
 The image must have `bash`, `sh`, `git`, `claude`, `tmux`, `jq`, `setsid`, `kill`, `sleep`, the build tools of the
-project, and a user that is not root. The image must not contain a credential. The document gives an example
-Dockerfile for a Maven project.
+project, and a user that is not root. The transfers also need `id`, `env`, `mktemp`, `find`, `grep`, `head`, `tail`,
+`dirname`, `cp`, `cat`, `rm`, `mv`, `chmod`, `mkdir`, and the absolute paths `/bin/mkdir` and `/bin/chmod`. The user
+of the image must own `/claude`. A folder `/workspace` must not exist, or root or the user of the image must own it:
+the container has no capability, so root cannot change the folder of a third user. The image must not contain a
+credential. The document gives an example Dockerfile for a Maven project.
 
 ### The checks at start
 
@@ -386,12 +405,22 @@ With `container`, the worker stops at start when one of these checks fails. Each
 1. The system is Linux (until issue 8), `docker version` gives an answer from the server, and Docker can create a
    network with the gateway mode `isolated`.
 2. The image exists on the machine. The worker does not download it.
-3. The image has the necessary programs, and its user is not root.
+3. The image has the necessary programs, its user is not root, its user owns `/claude`, and it has no `/workspace`
+   of a third user.
 4. The proxy starts.
 5. `claude` in the container has a login or the API key, as the provider needs.
+6. Each read-only mount has no writable folder below it. The worker reads `/proc/self/mountinfo` in a container
+   with the mounts. The mounts use `bind-recursive=readonly`, which needs Docker 25 and Linux 5.12.
+7. Each worktree has the isolation mode of the configuration.
 
-The worker does not need `claude`, `tmux`, or `jq` on the host in this mode. It needs `setsid`: without it, a Ctrl-C
-in the terminal of the worker ends `docker exec` before the worker stops the session.
+An old Docker accepts the gateway mode `isolated` and does not apply it. Thus check 1 proves the effect: the
+worker starts the proxy in the start network `rossumworks-<owner>-<name>-start-<hash>`, and checks that the bridge
+`br-<12 characters of the network ID>` has no IPv4 address on this machine. A bridge that the worker cannot find
+also stops the start, for example with Docker Desktop or the rootless mode. The usage session and the login of
+`claude` also use the start network.
+
+The worker does not need `claude`, `tmux`, or `jq` on the host in this mode. It needs `docker` and `setsid`. Without
+`setsid`, a Ctrl-C in the terminal of the worker ends `docker exec` before the worker stops the session.
 
 ## Failures
 

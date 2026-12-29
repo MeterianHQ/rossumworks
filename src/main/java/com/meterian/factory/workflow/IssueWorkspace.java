@@ -77,6 +77,7 @@ final class IssueWorkspace {
         removeIfPresent(clone, worktree);
         String startPoint = ORIGIN + "/" + startBranch;
         git.addWorktree(clone, worktree, WorkspaceLayout.branch(issueNumber), startPoint);
+        WorktreeModes.write(worktree, configuration.isolationMode());
         git.excludeFactoryFolder(worktree);
     }
 

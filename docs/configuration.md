@@ -24,7 +24,11 @@ The file holds only the facts of the machine of the worker:
 | `claude.provider` | `subscription` (the default) or `anthropic-api-key`. See [Providers](providers.md). |
 | `claude.command` | The `claude` command. The default is `claude`. |
 | `claude.disallowed-tools` | The tools that the sessions of an issue cannot use. The default list has `git push`, `git remote`, `git config`, `gh`, `ssh`, `scp`, `curl`, and `wget` in Bash, and `WebFetch` and `WebSearch`. |
-| `isolation.mode` | How the worker isolates the agent. The only mode now is `same-user`: the agent runs as your user. |
+| `isolation.mode` | How the worker isolates the agent. With `same-user` (the default), the agent runs as your user. With `container`, the agent, the builds, and the live conversations of each issue run in a Docker container, on Linux only. See [Container isolation](container-isolation.md). |
+| `isolation.image` | Necessary with `container`. The Docker image of the containers. See [Container isolation](container-isolation.md#the-image). |
+| `isolation.memory` | With `container`, the memory limit of each container, for example `6g`. The default is `6g`. |
+| `isolation.allowed-hosts` | With `container`, the hosts of the build that a container can connect to on port 443, for example `[repo.maven.apache.org]`. The default is no host. |
+| `isolation.read-only-mounts` | With `container`, the folders of this machine that each container can read, for example `- { host: /opt/tools, container: /opt/tools }`. The default is no folder. |
 | `live.terminal-command` | The terminal command of the live mode. See [Live mode](live-mode.md). |
 | `web` | The address, the port, and the password hash of the board. See [Web page](web-page.md). |
 | `commits` | The author of the commits of the factory, and the key that signs them. See "The signed commits" below. |

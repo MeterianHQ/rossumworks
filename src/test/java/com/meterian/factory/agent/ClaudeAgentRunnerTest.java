@@ -339,6 +339,51 @@ class ClaudeAgentRunnerTest {
                         .isInstanceOf(UncheckedIOException.class));
     }
 
+    /** The session used the subscription, so the guard must count it, also when its files stay in the container. */
+    @Test
+    void aCollectThatFailsKeepsTheReportOfTheFinishedSession() throws Exception {
+        RecordingEnvironment environment = new RecordingEnvironment(createEnvironment(System.getenv()));
+        environment.failEachCollect();
+        ClaudeAgentRunner runner = runnerIn(environment, "success.jsonl");
+
+        assertThatThrownBy(() -> runner.runPhase(requestOf(7)))
+                .isInstanceOf(UncollectedSessionException.class)
+                .isInstanceOf(UncheckedIOException.class)
+                .hasMessageContaining("the transfer failed")
+                .satisfies(exception -> {
+                    SessionReport report = ((UncollectedSessionException) exception).report();
+                    assertThat(report.success()).isTrue();
+                    assertThat(report.usageWindows()).extracting(UsageWindow::utilization).containsExactly(0.37);
+                });
+    }
+
+    /** No session runs between two reviews, so the refusal is the only stop of the next review. */
+    @Test
+    void aRefusedIssueGetsAStoppedReportWithoutASession() throws Exception {
+        RecordingEnvironment environment = new RecordingEnvironment(createEnvironment(System.getenv()));
+        ClaudeAgentRunner runner = runnerIn(environment, "success.jsonl");
+        runner.refusePhasesOf(7);
+
+        SessionReport report = runner.runPhase(requestOf(7));
+
+        assertThat(report.stopped()).isTrue();
+        assertThat(report.success()).isFalse();
+        assertThat(environment.steps()).isEmpty();
+    }
+
+    @Test
+    void anAcceptedIssueRunsItsSessionAgain() throws Exception {
+        RecordingEnvironment environment = new RecordingEnvironment(createEnvironment(System.getenv()));
+        ClaudeAgentRunner runner = runnerIn(environment, "success.jsonl");
+        runner.refusePhasesOf(7);
+        runner.acceptPhasesOf(7);
+
+        SessionReport report = runner.runPhase(requestOf(7));
+
+        assertThat(report.success()).isTrue();
+        assertThat(environment.steps()).containsExactlyElementsOf(stepsOfOneSession());
+    }
+
     private ClaudeAgentRunner runnerIn(IssueEnvironment environment, String stream)
             throws IOException, URISyntaxException {
         return new ClaudeAgentRunner(settingsFor(stream, Map.of()), Clock.systemUTC(), new SubscriptionProvider(),

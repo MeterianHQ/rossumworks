@@ -16,7 +16,9 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -48,6 +50,8 @@ public final class FakeAgentRunner implements AgentRunner {
     private final Deque<ScriptedPhase> phases = new ArrayDeque<>();
     private final List<PhaseRequest> requests = new ArrayList<>();
     private final List<Integer> stoppedIssues = new CopyOnWriteArrayList<>();
+    private final Set<Integer> refusedIssues = ConcurrentHashMap.newKeySet();
+    private final List<PhaseRequest> refusedRequests = new CopyOnWriteArrayList<>();
     private final CountDownLatch stopSignal = new CountDownLatch(1);
     private final AtomicInteger waitingPhases = new AtomicInteger();
     private volatile boolean refusesNewPhases;
@@ -230,6 +234,10 @@ public final class FakeAgentRunner implements AgentRunner {
         if (refusesNewPhases) {
             throw new PhaseRefusedException("The factory is stopping.");
         }
+        if (refusedIssues.contains(request.issueNumber())) {
+            refusedRequests.add(request);
+            return STOPPED;
+        }
         requests.add(request);
         ScriptedPhase phase = phases.poll();
         if (phase == null) {
@@ -261,6 +269,27 @@ public final class FakeAgentRunner implements AgentRunner {
     public void stopPhase(int issueNumber) {
         stoppedIssues.add(issueNumber);
         stopSignal.countDown();
+    }
+
+    /** Not synchronized: a waiting phase holds the lock of the runner. */
+    @Override
+    public void refusePhasesOf(int issueNumber) {
+        refusedIssues.add(issueNumber);
+    }
+
+    @Override
+    public void acceptPhasesOf(int issueNumber) {
+        refusedIssues.remove(issueNumber);
+    }
+
+    /** The phases that a block of their issue refused. They did not use a scripted action. */
+    public List<PhaseRequest> refusedRequests() {
+        return List.copyOf(refusedRequests);
+    }
+
+    /** True when the phases of the issue end at once as stopped. */
+    public boolean refusesPhasesOf(int issueNumber) {
+        return refusedIssues.contains(issueNumber);
     }
 
     private void waitForStop() {

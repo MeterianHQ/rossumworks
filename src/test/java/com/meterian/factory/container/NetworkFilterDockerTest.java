@@ -67,7 +67,7 @@ class NetworkFilterDockerTest {
         containers.removeWithoutWorktree();
         docker.run("container", "rm", "--force", proxy, server);
         docker.run("network", "rm", "--force", server);
-        docker.run("volume", "rm", "--force", namePrefix + "-claude");
+        docker.run("volume", "rm", "--force", new ContainerNames(repository).nameClaudeVolume());
     }
 
     @Test

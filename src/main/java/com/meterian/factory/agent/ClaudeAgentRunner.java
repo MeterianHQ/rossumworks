@@ -11,11 +11,13 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntConsumer;
@@ -33,6 +35,7 @@ public final class ClaudeAgentRunner implements AgentRunner {
     private final IssueEnvironment environment;
     private final IntConsumer afterRegistration;
     private final Map<Integer, RunningCommand> runs = new ConcurrentHashMap<>();
+    private final Set<Integer> refusedIssues = ConcurrentHashMap.newKeySet();
     private volatile boolean refusesNewPhases;
 
     public ClaudeAgentRunner(ClaudeSettings settings, Clock clock, Provider provider, IssueEnvironment environment) {
@@ -59,6 +62,10 @@ public final class ClaudeAgentRunner implements AgentRunner {
             if (refusesNewPhases) {
                 throw new PhaseRefusedException(STOPPING_TEXT);
             }
+            // The same order as the stop: a refusePhasesOf after this check always sees the run, and stops it.
+            if (refusedIssues.contains(request.issueNumber())) {
+                return createStoppedReport();
+            }
             afterRegistration.accept(request.issueNumber());
             return runInEnvironment(request, run);
         } finally {
@@ -67,19 +74,40 @@ public final class ClaudeAgentRunner implements AgentRunner {
     }
 
     /**
-     * The close ends the process and then collects the files, also when the session failed or stopped. Java keeps the
-     * first exception when the close also fails.
+     * The close ends the process and then collects the files, also when the session failed or stopped. The first
+     * exception wins when the close also fails, as in a try with resources.
      */
     private SessionReport runInEnvironment(PhaseRequest request, RunningCommand run)
             throws AgentException, CredentialMismatchException {
         environment.prepare(request.workingDirectory(), request.context());
         SessionReport report;
-        try (run) {
+        try {
             run.attach(startProcess(request));
             report = readSession(request, run);
+        } catch (Throwable failure) {
+            closeAfterAFailure(run, failure);
+            throw failure;
         }
+        collectFiles(run, report);
         // The check after the close: a stop during the collect is not lost.
         return run.isStopRequested() ? createUnsuccessfulReport(report, true) : report;
+    }
+
+    private static void closeAfterAFailure(RunningCommand run, Throwable failure) {
+        try {
+            run.close();
+        } catch (RuntimeException exception) {
+            failure.addSuppressed(exception);
+        }
+    }
+
+    /** The session ended, so its report goes with the failure of the collect: the guard must count the session. */
+    private static void collectFiles(RunningCommand run, SessionReport report) {
+        try {
+            run.close();
+        } catch (UncheckedIOException exception) {
+            throw new UncollectedSessionException(report, exception);
+        }
     }
 
     /** The usage and the cost of the session stay in the report. */
@@ -94,6 +122,21 @@ public final class ClaudeAgentRunner implements AgentRunner {
         if (run != null) {
             run.requestStop();
         }
+    }
+
+    /** The caller stops the running phase after this call. */
+    @Override
+    public void refusePhasesOf(int issueNumber) {
+        refusedIssues.add(issueNumber);
+    }
+
+    @Override
+    public void acceptPhasesOf(int issueNumber) {
+        refusedIssues.remove(issueNumber);
+    }
+
+    private static SessionReport createStoppedReport() {
+        return new SessionReport(false, STOPPED_TEXT, Optional.empty(), Optional.empty(), List.of(), true);
     }
 
     @Override
@@ -145,7 +188,7 @@ public final class ClaudeAgentRunner implements AgentRunner {
             return buildReport(run, parser);
         } catch (IOException exception) {
             if (run.isStopRequested()) {
-                return new SessionReport(false, STOPPED_TEXT, Optional.empty(), Optional.empty(), List.of(), true);
+                return createStoppedReport();
             }
             throw new AgentException("The claude output cannot be read: " + exception.getMessage(), exception);
         } catch (InterruptedException exception) {

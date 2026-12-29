@@ -11,6 +11,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -120,6 +121,41 @@ class UsageProbeTest {
 
         assertThat(probeThread.isVirtual()).isTrue();
         assertThat(tracker.windows()).extracting(UsageWindow::name).containsExactly("seven_day");
+    }
+
+    /** The start in the isolation mode container needs this difference to find a claude without login. */
+    @Test
+    void aWorkingSessionWithoutUsageIsNotAFailedSession() throws IOException {
+        Path working = writeFakeClaude(printLines(INIT_WITHOUT_API_KEY, SUCCESS_RESULT));
+        assertThat(probe(working, Map.of()).readUsageWindowsOfAWorkingSession()).contains(List.of());
+
+        Path failing = writeFakeClaude(printLines(INIT_WITHOUT_API_KEY) + "exit 1\n");
+        assertThat(probe(failing, Map.of()).readUsageWindowsOfAWorkingSession()).isEmpty();
+    }
+
+    @Test
+    void anotherSessionProcessGetsTheArgumentsAndEndsTheSession() throws IOException {
+        Path claude = writeFakeClaude(printLines(INIT_WITHOUT_API_KEY, RATE_LIMIT_EVENT, SUCCESS_RESULT));
+        List<List<String>> createdSessions = new ArrayList<>();
+        List<Process> endedSessions = new ArrayList<>();
+        UsageProbe.SessionProcess sessionProcess = new UsageProbe.SessionProcess() {
+            @Override
+            public ProcessBuilder create(List<String> claudeArguments) {
+                createdSessions.add(claudeArguments);
+                return new ProcessBuilder(claude.toString());
+            }
+
+            @Override
+            public void end(Process process) {
+                endedSessions.add(process);
+            }
+        };
+
+        List<UsageWindow> windows = new UsageProbe(sessionProcess, CLOCK, TIMEOUT).readUsageWindows();
+
+        assertThat(windows).extracting(UsageWindow::name).containsExactly("seven_day");
+        assertThat(createdSessions).singleElement().asList().startsWith("-p", "--output-format", "stream-json");
+        assertThat(endedSessions).hasSize(1);
     }
 
     private UsageProbe probe(Path claude, Map<String, String> parentEnvironment) {

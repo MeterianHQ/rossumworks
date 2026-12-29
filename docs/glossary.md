@@ -22,7 +22,7 @@ When a new document needs a new term, add the term to this page first.
 | collection | The step where the worker takes a new issue: it assigns the issue to its account, writes the status comment, and shows the card in Queued. You can pause it on the board. See [Web page](web-page.md#pause-the-collection-of-new-issues). |
 | condition | Why the work of an issue does not continue: `waiting`, `live`, or `blocked`. A state has a stage or a condition. See [Factory definition](factory-definition.md#9-the-stages-the-conditions-and-the-labels). |
 | console | The panel on the right of the board that shows the newest log events. It is closed until you click **Console**. See [Web page](web-page.md#the-console). |
-| container of the issue | In the isolation mode `container`, the Docker container where the sessions, the builds, and the live conversations of one issue run. This mode is not available yet. |
+| container of the issue | In the isolation mode `container`, the Docker container where the sessions, the builds, and the live conversations of one issue run. See [Container isolation](container-isolation.md). |
 | daily budget | With an API key, the maximum cost of one day, in `limits.daily-budget-usd`. See [Providers](providers.md). |
 | decisions comment | The comment that the worker writes on the issue at the end of a live conversation. It contains the decisions of the owner, and it is an owner comment. See [Factory definition](factory-definition.md#71-the-owner-comments). |
 | default mode | The mode of `run --defaults`. The worker uses the default values and reads no `worker.yaml`. Without `.factory` on the default branch, it uses the built-in definition. See [Configuration](configuration.md#the-default-mode). |
@@ -41,7 +41,8 @@ When a new document needs a new term, add the term to this page first.
 | gate | A check that each change must pass before the merge: the build command, the reviews, the risk check, and the merge gate. See [FAQ](faq.md). |
 | gatekeeper | A local git repository. Each push of the worker goes through it, and it forwards the push to GitHub only when the push is safe. See [More than one factory](multiple-factories.md). |
 | hidden entry | A file or a folder whose name starts with a dot, for example `.git`. The worker skips the hidden entries of the definition folder. |
-| isolation mode | The rule that tells where the sessions, the builds, and the live conversations run: `isolation.mode` in `worker.yaml`. Today the only mode is `same-user`: they run as the user of the worker. |
+| image | In the isolation mode `container`, the Docker image of the containers of the issues, in `isolation.image`. You build it with the tools of your build. See [Container isolation](container-isolation.md#the-image). |
+| isolation mode | The rule that tells where the sessions, the builds, and the live conversations run: `isolation.mode` in `worker.yaml`. With `same-user`, they run as the user of the worker. With `container`, they run in the container of the issue. See [Container isolation](container-isolation.md). |
 | issue environment | The place where the sessions, the builds, and the live conversations of an issue run. The isolation mode selects it. In the code, it is the interface `IssueEnvironment`. |
 | live conversation | A conversation between you and the agent of an issue, through Remote Control. |
 | live files | The files of the live mode in the live folder of the machine. In the isolation mode `container`, they are in the container of the issue. See [Live mode](live-mode.md). |
@@ -61,6 +62,7 @@ When a new document needs a new term, add the term to this page first.
 | provider | The source of the access to Claude for the `claude` sessions, and of the payment: your Claude subscription, or an Anthropic API key. See [Providers](providers.md). |
 | proxy | In the isolation mode `container`, the program that lets a container of the issue connect only to the allowed hosts. |
 | quarantine flag | The mark `com.apple.quarantine` that a browser puts on a downloaded file on macOS. macOS blocks a program with this mark and no Apple signature. `xattr -d com.apple.quarantine <program>` removes the mark. See [Getting started](getting-started.md). |
+| read-only mount | In the isolation mode `container`, a folder of the machine that each container of an issue can read and not change, in `isolation.read-only-mounts`. |
 | record | The data of an issue that the worker keeps in the status comment, for example the state. |
 | Remote Control | The function of Claude Code that opens a session on claude.ai. |
 | request label | A label that tells the factory what to do: `factory`, `factory:approve`, `factory:block`, `factory:enter`, or `factory:start-again`. See [Issues and labels](issues-and-labels.md). |
@@ -77,6 +79,7 @@ When a new document needs a new term, add the term to this page first.
 | slot | A place for one card in work. A card in Queued, a card in Done, and a blocked card hold no slot. `limits.parallel-issues` gives the number of slots. See [Configuration](configuration.md). |
 | snapshot | A git commit of all the files of a worktree, without the files that git ignores. A transfer uses it. It is not a commit of the branch of the issue. |
 | stage | How far the work of an issue is, for example `in-progress`. Several states can have the same stage. The board shows each stage as a column. See [Factory definition](factory-definition.md#9-the-stages-the-conditions-and-the-labels). |
+| start network | In the isolation mode `container`, the Docker network of the checks at the start of the worker, of the usage session, and of the login of `claude`. It has the same rules as the network of an issue. |
 | start state | The first state of the workflow. In the default workflow, it is `prepare`. |
 | state | One step of the workflow. An issue is always in one state. |
 | statistics | The time and the cost of each action of each issue. The command `stats` prints them. See [Events](events.md#the-statistics). |
@@ -89,7 +92,9 @@ When a new document needs a new term, add the term to this page first.
 | transfer | In the isolation mode `container`, the copy of the files of an issue between the worktree and the container of the issue. |
 | transfer marker | A file in the work folder that tells which command changes the files in the container of an issue. The worker deletes it when the files are in the worktree. |
 | type of tool | One of four architectures of the tools that give work to AI coding agents: workflow-driven, swarm-driven, backlog-driven, or specification-driven. Only [How this factory compares to others](comparison.md) uses it. |
+| usage session | A very short `claude` session at the start of the worker. It reads the usage windows of the subscription. In the isolation mode `container`, it also proves that `claude` has a login in the volume of claude. |
 | usage window | A period of time, for example one week, with a limit on the use of the subscription. The worker reads the percent that you used. |
+| volume of claude | In the isolation mode `container`, the Docker volume with the login and the settings of `claude` for the containers of one repository. Each container has it at `/claude`. |
 | work folder | The folder of the worker, in `work-directory` of `worker.yaml`. The default is `~/.rossumworks/<owner>-<name>`. |
 | worker | The program that runs on your machine: the jar or the native program. It reads the issues on GitHub and does the work of the factory. |
 | workflow | The states of an issue, and the transitions between them. The definition holds it. |

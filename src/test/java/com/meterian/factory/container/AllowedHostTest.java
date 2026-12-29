@@ -30,4 +30,25 @@ class AllowedHostTest {
         assertThatThrownBy(() -> new AllowedHost(name)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("is not a full host name");
     }
+
+    /** The proxy would open port 443 of the host, or of a machine of the local network. */
+    @ParameterizedTest
+    @ValueSource(strings = {"localhost", "nas", "172.17.0.1", "127.0.0.1", "10.0.0.8"})
+    void anAddressOrANameWithOnePartIsRefused(String name) {
+        assertThatThrownBy(() -> new AllowedHost(name)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"host.docker.internal", "gateway.docker.internal", "printer.local", "app.localhost",
+            "APP.LOCALHOST"})
+    void aNameOfTheMachineOrOfTheLocalNetworkIsRefused(String name) {
+        assertThatThrownBy(() -> new AllowedHost(name)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("is a name of this machine or of the local network");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"repo.maven.apache.org", "api.anthropic.com", "registry.npmjs.org", "1password.com"})
+    void aFullHostNameIsAccepted(String name) {
+        assertThat(new AllowedHost(name).name()).isEqualTo(name);
+    }
 }

@@ -23,3 +23,8 @@ FROM root-workspace AS user-workspace
 USER root
 RUN chown factory:factory /workspace
 USER factory
+
+FROM root-workspace AS other-user-workspace
+USER root
+RUN adduser -D other && chown other:other /workspace
+USER factory

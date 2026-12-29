@@ -37,6 +37,21 @@ public final class IssueContainers {
         networks.startProxy();
     }
 
+    /** Connects the proxy to a network that is not of an issue, for example the network of the checks at start. */
+    void connectProxyTo(String networkName) {
+        networks.connectProxyToOtherNetwork(networkName);
+    }
+
+    /** This does nothing when the proxy is not in the network, or does not exist. */
+    void disconnectProxyFrom(String networkName) {
+        networks.disconnectProxyFrom(networkName);
+    }
+
+    /** Reads the ID of the image, and checks that the image is on this machine. */
+    String readImageId() {
+        return image.readId();
+    }
+
     /**
      * Gives the issue a container that runs, has the current settings, has no process of an earlier action, and has
      * a connection to the proxy. A container with an open live conversation keeps its processes and its settings. A
