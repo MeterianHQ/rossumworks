@@ -22,6 +22,8 @@ public final class FactoryFloorContent implements BoardViewContent {
     private static final String STAGE_AREA =
             "<div class=\"floor-stage\" data-key=\"floor-stage\" data-keep></div>";
 
+    private static final int MAXIMUM_ROBOTS_IN_SHIPPING = 3;
+
     private final RobotDetails details;
     private final RobotDrawing robotDrawing = new RobotDrawing();
 
@@ -50,12 +52,18 @@ public final class FactoryFloorContent implements BoardViewContent {
 
     private void appendRoom(StringBuilder html, FloorRoom room, PageModel model, BoardViewSelection selection) {
         html.append("<section class=\"floor-room ").append(room.kind().styleClass()).append("\" data-key=\"")
-                .append(Html.escape(room.stage())).append("\"><h2 class=\"floor-sign\">")
+                .append(Html.escape(room.stage())).append('"')
+                .append(createMaximumAttribute(room.kind())).append("><h2 class=\"floor-sign\">")
                 .append(Html.escape(room.name())).append(" <span class=\"floor-count\">")
                 .append(Html.escape(StageNames.displayName(room.stage()))).append(", ").append(room.cards().size())
                 .append("</span></h2>").append(RoomDrawing.render(room.kind())).append("<div class=\"floor-robots\">");
         room.cards().forEach(card -> appendRobot(html, card, room, model, selection));
         html.append("</div></section>");
+    }
+
+    /** Shipping keeps many finished issues, so floor.js shows only the newest robots there. */
+    private static String createMaximumAttribute(RoomKind kind) {
+        return kind == RoomKind.SHIPPING ? " data-maximum=\"" + MAXIMUM_ROBOTS_IN_SHIPPING + "\"" : "";
     }
 
     private void appendRobot(StringBuilder html, IssueCard card, FloorRoom room, PageModel model,

@@ -68,6 +68,14 @@ class FactoryFloorContentTest {
     }
 
     @Test
+    void onlyShippingHasAMaximumOfRobots() {
+        String html = render(new PageModelBuilder());
+
+        assertThat(html).contains("<section class=\"floor-room room-shipping\" data-key=\"done\" data-maximum=\"3\">");
+        assertThat(count(html, "data-maximum")).isEqualTo(1);
+    }
+
+    @Test
     void aRobotHasItsMoodItsBubbleAndItsLabel() {
         String html = render(new PageModelBuilder().cards(FloorCards.inState(9, "blocked"))
                 .stops(Map.of(9, FloorCards.BLOCKED_IN_PROGRESS)));

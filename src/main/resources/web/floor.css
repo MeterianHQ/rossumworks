@@ -163,3 +163,124 @@
     outline: 3px solid #1a56b0;
     outline-offset: 3px;
 }
+
+/* The stage area, which floor.js fills */
+.floor-stage:not(:empty) { position: relative; margin: 0 auto; overflow: hidden; }
+.floor-ground svg, .floor-belt svg { display: block; width: 100%; height: auto; }
+.floor-belt { position: absolute; inset: 0; pointer-events: none; }
+.floor-area { fill: var(--room); stroke: var(--ink); stroke-width: 5; }
+.belt-side, .belt-top, .belt-lines { fill: none; }
+.belt-side { stroke: var(--ink); stroke-width: 66; }
+.belt-top { stroke: var(--belt); stroke-width: 54; }
+.belt-lines { stroke: var(--belt-line); stroke-width: 54; stroke-dasharray: 5 23; }
+
+.floor-stage > .floor-drawing { position: absolute; height: auto; pointer-events: none; }
+.floor-stage-sign { position: absolute; }
+
+.floor-robot-button, .floor-more, .floor-close, .floor-list-entry {
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+}
+
+.floor-robot-button {
+    position: absolute;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    transform: translate(-50%, -97%);
+}
+
+.floor-robot-button .robot { display: block; width: 100%; overflow: visible; }
+
+.floor-robot-button .floor-bubble {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 42%;
+    transform: translateX(-50%);
+}
+
+.floor-robot-button:hover .floor-bubble { background: #ffe9a6; }
+.floor-robot-button[aria-expanded="true"] .floor-bubble { color: var(--cream); background: var(--ink); }
+
+.floor-more {
+    position: absolute;
+    z-index: 2000;
+    min-width: 2.75rem;
+    height: 2.75rem;
+    padding: 0 0.6rem;
+    font-weight: 800;
+    border: 3px solid var(--ink);
+    border-radius: 999px;
+    background: var(--cream);
+}
+
+.floor-dialog {
+    position: absolute;
+    z-index: 3000;
+    width: min(30rem, calc(100% - 20px));
+    padding: 0.9rem 1.1rem 1rem;
+    border: 4px solid var(--ink);
+    border-radius: 16px;
+    background: var(--cream);
+    box-shadow: 7px 7px 0 rgba(35, 36, 58, 0.33);
+}
+
+.floor-dialog::before {
+    position: absolute;
+    top: -14px;
+    left: var(--tail);
+    width: 20px;
+    height: 20px;
+    border: solid var(--ink);
+    border-width: 4px 0 0 4px;
+    background: var(--cream);
+    content: "";
+    transform: translateX(-50%) rotate(45deg);
+}
+
+.floor-dialog.above::before { top: auto; bottom: -14px; transform: translateX(-50%) rotate(225deg); }
+
+.floor-close {
+    position: absolute;
+    top: 0.4rem;
+    right: 0.4rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.5rem;
+    line-height: 1;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+}
+
+.floor-dialog .floor-facts h3, .floor-list .floor-sign { padding-right: 2.6rem; }
+.floor-list { display: flex; flex-direction: column; gap: 0.4rem; max-height: 20rem; overflow-y: auto; }
+.floor-list .floor-sign { padding-bottom: 0.4rem; }
+
+.floor-list-entry {
+    flex: none;
+    min-height: 2.75rem;
+    padding: 0.3rem 0.7rem;
+    font-weight: 600;
+    text-align: left;
+    overflow-wrap: anywhere;
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    background: var(--cream);
+}
+
+/* The movement */
+.floor .tool { transform-origin: 94px 88px; }
+.floor[data-running="true"] .belt-lines { animation: floor-belt-runs 1.5s linear infinite; }
+.floor[data-running="true"] .mood-works .tool { animation: floor-tool-hits 0.7s ease-in-out infinite alternate; }
+.mood-approval .tool, .mood-waiting .tool { animation: floor-flag-waves 0.9s ease-in-out infinite alternate; }
+
+@keyframes floor-belt-runs { to { stroke-dashoffset: -28; } }
+@keyframes floor-tool-hits { to { transform: rotate(-24deg); } }
+@keyframes floor-flag-waves { to { transform: rotate(9deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+    .floor * { animation: none !important; }
+}

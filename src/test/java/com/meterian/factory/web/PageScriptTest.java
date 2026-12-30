@@ -24,7 +24,7 @@ class PageScriptTest {
 
     /** Node writes to a file, so that the wait has a timeout also when Node does not end. */
     @ParameterizedTest
-    @ValueSource(strings = {"page.test.js", "floor-belt.test.js"})
+    @ValueSource(strings = {"page.test.js", "floor-belt.test.js", "floor.test.js"})
     void theTestsOfThePageScriptsPass(String testFile, @TempDir Path workFolder) throws IOException, InterruptedException {
         assumeTrue(isNodeAvailable() || System.getenv("CI") != null, "Node is not available");
         Path outputFile = workFolder.resolve("node-output.txt");
