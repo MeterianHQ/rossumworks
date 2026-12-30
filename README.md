@@ -62,7 +62,8 @@ transitions, the prompts of the sessions, the build command, and the target bran
 7. When the risk is low and the change is small, the worker merges the pull request. Else, it waits for your
    approval: the label `factory:approve`, or the button Approve on the board.
 
-You follow each issue on the board or on GitHub. You can block an issue. You can also talk to the agent of an
+You follow each issue on the board or on GitHub. The board has three views: two with columns, and the
+[factory floor](docs/web-page.md#the-factory-floor), where each issue is a robot on a conveyor belt. You can block an issue. You can also talk to the agent of an
 issue in a live conversation: this is the **live mode**.
 
 ### The comments on an issue

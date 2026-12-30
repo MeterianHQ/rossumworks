@@ -165,7 +165,7 @@
 }
 
 /* The stage area, which floor.js fills */
-.floor-stage:not(:empty) { position: relative; margin: 0 auto; overflow: hidden; }
+.floor-stage:not(:empty) { position: relative; margin: 0 auto; overflow-x: clip; }
 .floor-ground svg, .floor-belt svg { display: block; width: 100%; height: auto; }
 .floor-belt { position: absolute; inset: 0; pointer-events: none; }
 .floor-area { fill: var(--room); stroke: var(--ink); stroke-width: 5; }
@@ -202,6 +202,12 @@
 }
 
 .floor-robot-button:hover .floor-bubble { background: #ffe9a6; }
+.floor-robot-button:hover, .floor-robot-button:focus-visible { z-index: 1900 !important; }
+
+/* In a full room, only the robots that need the user keep their bubbles. */
+.crowded:is(.mood-sleeps, .mood-works, .mood-checks, .mood-delivered):not(:hover, :focus-visible, [aria-expanded="true"])
+    .floor-bubble { visibility: hidden; }
+
 .floor-robot-button[aria-expanded="true"] .floor-bubble { color: var(--cream); background: var(--ink); }
 
 .floor-more {
@@ -214,6 +220,7 @@
     border: 3px solid var(--ink);
     border-radius: 999px;
     background: var(--cream);
+    transform: translate(-50%, -50%);
 }
 
 .floor-dialog {
@@ -283,4 +290,17 @@
 
 @media (prefers-reduced-motion: reduce) {
     .floor * { animation: none !important; }
+}
+
+/* On a phone, the signs and the bubbles are smaller, so that they do not cover each other. */
+@media (max-width: 560px) {
+    .floor-stage .floor-sign { font-size: 1rem; }
+    .floor-stage .floor-count { font-size: 0.8rem; }
+    .floor-robot-button .floor-bubble { bottom: calc(100% + 2px); padding: 0.1rem 0.4rem; font-size: 0.7rem; border-width: 2px; }
+}
+
+.floor-robot-button.crowded .floor-bubble { width: max-content; max-width: 5.6rem; text-align: center; white-space: normal; }
+
+@media (max-width: 560px) {
+    .floor-robot-button.crowded .floor-bubble { max-width: 4.2rem; line-height: 1.15; }
 }

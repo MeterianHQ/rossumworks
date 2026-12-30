@@ -147,6 +147,25 @@ test("a full room has a button that lists all its issues", () => {
     assert.ok(findDialog(floor).textContent.includes("Note of 5"));
 });
 
+test("a dialog that does not fit above its robot is below the robot", () => {
+    const floor = openFloor({ review: [{ number: 14 }] });
+    openRobot(floor, 14);
+    assert.strictEqual(findDialog(floor).className, "floor-dialog above");
+
+    findDialog(floor).offsetHeight = 5000;
+    floor.windowListeners.resize();
+
+    assert.strictEqual(findDialog(floor).className, "floor-dialog");
+});
+
+test("the robots of a full room have the class crowded", () => {
+    const issues = Array.from({ length: 20 }, (unused, index) => ({ number: index + 1 }));
+    const floor = openFloor({ queued: issues, work: [{ number: 99 }] });
+
+    assert.strictEqual(findRobot(floor, 1).className, "floor-robot-button mood-works crowded");
+    assert.strictEqual(findRobot(floor, 99).className, "floor-robot-button mood-works");
+});
+
 test("a room without hidden issues has no list button", () => {
     const floor = openFloor({ done: [{ number: 1 }] });
 

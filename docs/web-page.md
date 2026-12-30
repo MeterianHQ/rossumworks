@@ -104,7 +104,7 @@ The settings page has five panels:
 | Panel | Content |
 |---|---|
 | Factory | The state of the factory with **Stop** or **Start**, and the switch "Collect new issues". |
-| Board view | The view of the board in this browser: Stages or Classic. See [The board views](#the-board-views). |
+| Board view | The view of the board in this browser: Stages, Classic, or Factory floor. See [The board views](#the-board-views). |
 | Worker | The time when the worker started, the time of its last poll, and the isolation mode. See [Configuration](configuration.md). |
 | Capacity | The number of slots in use and of all the slots, the totals of the [stopped cards](#the-stopped-cards), each usage window, and with an API key the cost of today. |
 | About | The version of RossumWorks, a link to its source on GitHub, and one line about the name. |
@@ -127,13 +127,14 @@ On a narrow screen, the columns go one under the other.
 
 ### The board views
 
-Each person selects the view of the board on the settings page. A view puts the same cards in other columns. The
+Each person selects the view of the board on the settings page. A view shows the same issues in another way. The
 work of the factory, the labels, and the status comments do not change.
 
 | View | Columns | Stopped cards |
 |---|---|---|
 | Stages (the default) | Queued and the stages. | In the column of their stage, with a badge. |
 | Classic | Queued, the stages, Waits for you, Blocked, and the last stage. | `waiting` and `live` go to Waits for you. `blocked` goes to Blocked. |
+| Factory floor | No columns. Each stage is a room, and each issue is a robot. See [The factory floor](#the-factory-floor). | In the room of their stage, with a different figure and speech bubble. |
 
 In Classic, the columns Waits for you and Blocked come before the last stage of the workflow. For the default
 workflow, the columns are Queued, In progress, In review, Waits for you, Blocked, and Done. A stopped card keeps its
@@ -149,9 +150,52 @@ The browser keeps the view in the cookie `board-view` for one year. Each browser
 see two views of the same board at the same time. An open board without `?view=` in its address changes to the new
 view at its next update.
 
-To open a view with a link, add `?view=classic` or `?view=stages` to the address of the board, for example
+To open a view with a link, add `?view=classic`, `?view=stages`, or `?view=factory-floor` to the address of the board, for example
 `http://127.0.0.1:8090/?view=classic`. The link does not change the view of the cookie. An unknown value opens Stages.
 After a click on a card button, the board keeps the view of its address.
+
+### The factory floor
+
+![The factory floor: robots stand on a conveyor belt that goes through four rooms](images/factory-floor.png)
+
+The factory floor is a board view without columns. A conveyor belt goes through one room for each column of the view
+Stages. Each issue is a robot with the number of the issue. When an issue goes to a new stage, its robot rides on the
+belt to the new room.
+
+| Room | Column of the default workflow |
+|---|---|
+| Loading dock | Queued |
+| Workshop | In progress |
+| Inspection | In review |
+| Shipping | Done |
+
+A room of another workflow has the name of its stage. The figure and the speech bubble of a robot show what occurs:
+
+| Speech bubble | Meaning |
+|---|---|
+| Zzz… | The issue is in Queued. |
+| I work… | The issue is in a stage before the reviews. |
+| I check it… | The reviews check the change. |
+| Please approve! | The merge needs your approval. |
+| I need you! | The issue waits for you for another reason. |
+| Let us talk! | A live conversation is open. |
+| Blocked! | The issue is blocked. |
+| Message received | You sent a request. The worker takes it at its next poll. |
+| Delivered! | The work on the issue is complete. |
+
+The four lights on a robot show the results of the reviews: green for a review that passed, and red for a rejected
+change.
+
+To see the details of an issue, click its robot. A dialog opens at the robot, with the same facts and buttons as a card.
+To close the dialog, click the robot again, click the floor, or press Escape. You can also use only the keyboard: Tab
+goes to the next robot, and Enter opens it.
+
+When a room has too many issues, a button, for example "+12", stands on the belt. Click it to see the list of all the
+issues of the room. In a full room, only the robots that need you show their speech bubbles. Shipping shows three
+robots at most.
+
+When the factory stops, the belt also stops. When your system asks for less motion, nothing moves, and a robot goes to
+its new room at once. Without JavaScript, the page shows the rooms one under the other, without the belt.
 
 ### The cards
 

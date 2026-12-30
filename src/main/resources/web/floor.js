@@ -7,6 +7,7 @@
     var ROBOT_WIDTH = 122;
     var ROBOT_HEIGHT = 136;
     var BUBBLE_HEIGHT = 44;
+    var BUBBLE_SHIFT = 8;
     var DISTANCE_BELOW_ROBOT = 52;
     var DIALOG_MARGIN = 10;
     var TAIL_MARGIN = 28;
@@ -20,6 +21,8 @@
     var places = {};
     var targets = {};
     var rides = {};
+    // The place of the button "+N" on the belt, by room key.
+    var morePlaces = {};
     // The number of the open issue, or the key of the room with the open list. One of them or none is open.
     var openIssue = null;
     var openRoom = null;
@@ -178,10 +181,10 @@
         var maximum = Number(room.getAttribute("data-maximum")) || robots.length;
         var found = window.FloorBelt.findPlaces(belt.rooms[index], robots.length, maximum);
         updateSign(room);
-        updateMoreButton(room, belt.rooms[index], found.hiddenCount);
+        updateMoreButton(room, found);
         robots.forEach(function (robot, robotIndex) {
             if (robotIndex < found.distances.length) {
-                updateRobot(robot);
+                updateRobot(robot, found.isCrowded);
                 moveRobot(readIssue(robot), found.distances[robotIndex]);
             } else {
                 removeRobot(readIssue(robot));
@@ -215,10 +218,10 @@
     }
 
     // The button opens the list of all the issues of the room.
-    function updateMoreButton(room, area, hiddenCount) {
+    function updateMoreButton(room, found) {
         var roomKey = room.getAttribute("data-key");
         var button = findMoreButton(roomKey);
-        if (hiddenCount === 0) {
+        if (found.hiddenCount === 0) {
             if (button !== null) {
                 findStage().removeChild(button);
             }
@@ -227,17 +230,21 @@
         if (button === null) {
             button = createButton("floor-more", "");
             button.setAttribute("data-room", roomKey);
-            setPosition(button, area.signX, area.above ? area.signY - 56 : area.signY + 44);
             findStage().appendChild(button);
         }
-        var text = "+" + hiddenCount;
+        if (morePlaces[roomKey] !== found.moreDistance || !button.style.left) {
+            morePlaces[roomKey] = found.moreDistance;
+            var point = window.FloorBelt.findPoint(belt, found.moreDistance);
+            setPosition(button, point.x, point.y);
+        }
+        var text = "+" + found.hiddenCount;
         if (button.textContent !== text) {
             button.textContent = text;
             button.setAttribute("aria-label", text + ". Show all the issues of this room");
         }
     }
 
-    function updateRobot(robot) {
+    function updateRobot(robot, isCrowded) {
         var issueNumber = readIssue(robot);
         var button = findRobotButton(issueNumber);
         if (button === null) {
@@ -247,7 +254,8 @@
             button.style.width = ROBOT_WIDTH / belt.width * 100 + "%";
             findStage().appendChild(button);
         }
-        var className = "floor-robot-button " + robot.className.replace("floor-robot", "").trim();
+        var className = "floor-robot-button " + robot.className.replace("floor-robot", "").trim()
+            + (isCrowded ? " crowded" : "");
         if (button.className !== className) {
             button.className = className;
         }
@@ -418,7 +426,7 @@
         });
     }
 
-    // The dialog is below a robot of the upper rows, and above a robot of the lower rows. It covers no part of it.
+    // The dialog is below a robot of the upper rows. It is above a robot of the lower rows, if it fits there.
     function placeDialog() {
         var stage = findStage();
         var dialog = findDialog();
@@ -427,9 +435,10 @@
         var maximumLeft = stage.clientWidth - dialog.offsetWidth - DIALOG_MARGIN;
         var left = Math.max(DIALOG_MARGIN, Math.min(maximumLeft, anchor.x * scale - dialog.offsetWidth / 2));
         var tail = Math.max(TAIL_MARGIN, Math.min(dialog.offsetWidth - TAIL_MARGIN, anchor.x * scale - left));
-        var top = anchor.above ? Math.max(DIALOG_MARGIN, anchor.top * scale - BUBBLE_HEIGHT - dialog.offsetHeight)
-            : anchor.bottom * scale + DIALOG_MARGIN;
-        dialog.className = anchor.above ? "floor-dialog above" : "floor-dialog";
+        var topAbove = anchor.top * scale - BUBBLE_HEIGHT - dialog.offsetHeight;
+        var isAbove = anchor.above && topAbove >= 0;
+        var top = isAbove ? topAbove : anchor.bottom * scale + DIALOG_MARGIN;
+        dialog.className = isAbove ? "floor-dialog above" : "floor-dialog";
         dialog.style.left = left + "px";
         dialog.style.top = top + "px";
         dialog.style.setProperty("--tail", tail + "px");
@@ -437,14 +446,12 @@
 
     // The dialog points to the robot. For a list and for a hidden robot, it points to the button of the room.
     function findAnchor() {
-        if (openIssue !== null && places[openIssue] !== undefined) {
-            var point = window.FloorBelt.findPoint(belt, places[openIssue]);
-            return { x: point.x - 8, top: point.y - ROBOT_HEIGHT, bottom: point.y + DISTANCE_BELOW_ROBOT,
-                above: point.y > belt.height * 0.6 };
-        }
-        var area = belt.rooms[findIndexOfOpenRoom()];
-        var y = area.above ? area.signY - 56 : area.signY + 44;
-        return { x: area.signX + 26, top: y + 30, bottom: y + 50, above: area.above };
+        var isRobot = openIssue !== null && places[openIssue] !== undefined;
+        var distance = isRobot ? places[openIssue]
+            : morePlaces[readRooms()[findIndexOfOpenRoom()].getAttribute("data-key")];
+        var point = window.FloorBelt.findPoint(belt, distance);
+        return { x: isRobot ? point.x - BUBBLE_SHIFT : point.x, top: point.y - (isRobot ? ROBOT_HEIGHT : 0),
+            bottom: point.y + DISTANCE_BELOW_ROBOT, above: point.y > belt.height * 0.6 };
     }
 
     function findIndexOfOpenRoom() {

@@ -73,7 +73,7 @@ A condition has priority over the stage. A robot with a sent request is gray, an
 ### A room with many issues
 
 - A room shows the robots that fit, with the stopped robots first. The last room shows three robots at most.
-- When a room has more issues, its sign shows a button, for example "+12". In the last room, the truck shows it.
+- When a room has more issues, a button, for example "+12", takes the last place on the belt of the room.
 - The button opens a list of all the issues of the room. A click on an issue of the list opens its details.
 
 Thus each issue and each of its buttons are always available.

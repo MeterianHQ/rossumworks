@@ -5,6 +5,8 @@
     var POINT_DISTANCE = 6;
     var ROBOT_DISTANCE = 165;
     var MINIMUM_ROBOT_DISTANCE = 90;
+    // With a smaller distance, the bubbles of two robots cover each other.
+    var BUBBLE_DISTANCE = 130;
     var BELT_START = -40;
     var ROOM_MARGIN = 55;
     var END_ROOM_WEIGHT = 1;
@@ -193,6 +195,8 @@
             drawing: findDrawingPlace(row, area, size, loop, beltAtRight),
             start: places.start,
             end: places.end,
+            // On the corner below the truck, there is space for the button of the hidden robots.
+            spaceForButton: area.isLast && loop ? MINIMUM_ROBOT_DISTANCE : 0,
             above: row.beltY > floorHeight * 0.6
         };
     }
@@ -232,18 +236,26 @@
         return { start: Math.min(distances[0], distances[1]), end: Math.max(distances[0], distances[1]) };
     }
 
-    // The robots stand around the middle of the room. The robots that do not fit are hidden.
+    // The robots stand around the middle of the room. The robots that do not fit are hidden. Then the button that
+    // lists them takes the last place.
     function findPlaces(room, robotCount, maximum) {
-        var space = room.end - room.start;
-        var fittingCount = Math.floor(space / MINIMUM_ROBOT_DISTANCE) + 1;
-        var shownCount = Math.min(robotCount, maximum, fittingCount);
-        var distance = shownCount > 1 ? Math.min(ROBOT_DISTANCE, space / (shownCount - 1)) : 0;
-        var first = room.start + (space - distance * (shownCount - 1)) / 2;
+        var hasHiddenRobots = robotCount > Math.min(maximum, countFittingPlaces(room.end - room.start));
+        var space = room.end - room.start + (hasHiddenRobots ? room.spaceForButton || 0 : 0);
+        var shownCount = hasHiddenRobots ? Math.min(maximum, countFittingPlaces(space) - 1) : robotCount;
+        var placeCount = shownCount + (hasHiddenRobots ? 1 : 0);
+        var distance = placeCount > 1 ? Math.min(ROBOT_DISTANCE, space / (placeCount - 1)) : 0;
+        var first = room.start + (space - distance * (placeCount - 1)) / 2;
         var distances = [];
         for (var index = 0; index < shownCount; index++) {
             distances.push(first + distance * index);
         }
-        return { distances: distances, hiddenCount: robotCount - shownCount };
+        return { distances: distances, hiddenCount: robotCount - shownCount,
+            isCrowded: placeCount > 1 && distance < BUBBLE_DISTANCE,
+            moreDistance: hasHiddenRobots ? first + distance * shownCount : null };
+    }
+
+    function countFittingPlaces(space) {
+        return Math.floor(space / MINIMUM_ROBOT_DISTANCE) + 1;
     }
 
     // The point of the belt at a distance, with a search in halves.

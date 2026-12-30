@@ -115,6 +115,22 @@ test("a room shows no more robots than its maximum", () => {
     assert.strictEqual(places.hiddenCount, 5);
 });
 
+test("the button of the hidden robots has a place of its own after the last robot", () => {
+    const full = FloorBelt.findPlaces({ start: 0, end: 700 }, 30, 100);
+    const limited = FloorBelt.findPlaces({ start: 0, end: 1000 }, 8, 3);
+    [[full, 700], [limited, 1000]].forEach(([places, end]) => {
+        assert.ok(places.moreDistance - places.distances[places.distances.length - 1] >= 90);
+        assert.ok(places.moreDistance <= end);
+    });
+    assert.strictEqual(FloorBelt.findPlaces({ start: 0, end: 1000 }, 3, 3).moreDistance, null);
+});
+
+test("a room is crowded when its robots are close together", () => {
+    assert.strictEqual(FloorBelt.findPlaces({ start: 0, end: 1000 }, 3, 100).isCrowded, false);
+    assert.strictEqual(FloorBelt.findPlaces({ start: 0, end: 200 }, 1, 100).isCrowded, false);
+    assert.strictEqual(FloorBelt.findPlaces({ start: 0, end: 200 }, 3, 100).isCrowded, true);
+});
+
 test("an empty room has no places", () => {
     const places = FloorBelt.findPlaces({ start: 0, end: 1000 }, 0, 3);
     assert.strictEqual(places.distances.length, 0);
