@@ -90,7 +90,8 @@ risk check get all these comments. This conversation does not get them: ask the 
 
 - A state can have a limit of entries. The status comment shows the counts, for example `implement 2 of 3`. At the
   limit, the issue goes to the state in `then`, usually the block state.
-- **Continue** on a blocked issue keeps the work, and sets the counts to 0.
+- **Continue** is a button of the board and the label `factory:continue`. On a blocked issue, it keeps the work, and
+  sets the counts to 0.
 - **Start again** is a button of the board and the label `factory:start-again`. It works only when the issue is in
   the block state and no live conversation is open. It discards the worktree and the branch, and the issue takes the
   current definition.
@@ -104,7 +105,8 @@ This conversation is open now, so Start again has no effect now. To start again,
 2. Wait until the board shows the issue in the block state.
 3. Click Start again on the board, or add the label `factory:start-again`.
 
-Do not tell the owner to type `/factory:continue` before Start again: it continues the work.
+Do not tell the owner to type `/factory:continue` or to add the label `factory:continue` before Start again: it
+continues the work.
 Always tell the owner that Start again discards the work before you recommend it.
 
 ## When you are not sure

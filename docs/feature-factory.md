@@ -132,7 +132,7 @@ factory does not close the issue after that.
 
 Before each merge, each factory reads the base of the pull request. When the base is not the target branch, the
 worker blocks the issue, and the reason names the two branches. To continue, change the base of the pull request on
-GitHub, and then push Continue.
+GitHub, and then push Continue or add the label `factory:continue`.
 
 ## Folders, board, and limits
 
@@ -220,9 +220,10 @@ When an issue starts for one target branch and then moves, the new factory block
 > This issue started for another target branch. To start it again for `<branch>`, delete the branch
 > `factory/issue-<n>` on GitHub, and then add the label `factory:start-again`.
 
-The button Continue gives the same block. The label `factory:enter` opens no conversation: the worker removes the label.
+The button Continue gives the same block. The labels `factory:enter` and `factory:continue` have no effect: the worker
+removes them.
 When no version of `.factory` loads, the worker cannot write this note. If the newest note of the issue is not this
-note, the label `factory:enter` stays until a version loads.
+note, these two labels stay until a version loads.
 While the branch `factory/issue-<n>` exists on GitHub, the worker also refuses Start again. It removes the label
 `factory:start-again`, and the issue stays blocked with this note. Delete the branch, and then add the label again.
 

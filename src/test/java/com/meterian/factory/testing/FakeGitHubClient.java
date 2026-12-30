@@ -88,6 +88,7 @@ public final class FakeGitHubClient implements GitHubClient {
     private final List<String> removeLabelRequests = new ArrayList<>();
     private RuntimeException removeLabelFailureAfterTheMerge;
     private RuntimeException nextRemoveLabelFailure;
+    private final Set<String> labelsWithAFailingRemoval = new HashSet<>();
     private boolean failsTheNextIssueList;
     private final Set<String> labelsWithAFailingList = new HashSet<>();
     private final Map<String, Issue> outdatedIssueByLabel = new HashMap<>();
@@ -383,6 +384,11 @@ public final class FakeGitHubClient implements GitHubClient {
         nextRemoveLabelFailure = new GitHubException("GitHub answered 502 for DELETE /labels");
     }
 
+    /** The next removeLabel of this label throws a GitHubException. */
+    public synchronized void failTheNextRemovalOf(String label) {
+        labelsWithAFailingRemoval.add(label);
+    }
+
     /** The first removeLabel after a successful squash merge throws a GitHubException. */
     public synchronized void failTheRemoveLabelAfterTheMerge() {
         removeLabelFailureAfterTheMerge = new GitHubException("GitHub answered 502 for DELETE /labels");
@@ -556,6 +562,9 @@ public final class FakeGitHubClient implements GitHubClient {
     @Override
     public synchronized void removeLabel(int issueNumber, String label) {
         removeLabelRequests.add(label);
+        if (labelsWithAFailingRemoval.remove(label)) {
+            throw new GitHubException("GitHub answered 502 for DELETE /labels");
+        }
         if (nextRemoveLabelFailure != null) {
             RuntimeException failure = nextRemoveLabelFailure;
             nextRemoveLabelFailure = null;

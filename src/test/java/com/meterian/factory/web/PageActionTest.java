@@ -119,6 +119,18 @@ class PageActionTest {
     }
 
     @Test
+    void continueIsPendingWhenTheWorkerFoundItsLabel() {
+        Set<String> labels = Set.of("factory", "factory:continue");
+        IssueCard blocked = card(startedRecord("blocked"), labels);
+        IssueCard inWork = card(startedRecord("implement"), labels);
+
+        assertThat(PageAction.CONTINUE.isRequestPending(blocked, false, labels, true)).isTrue();
+        assertThat(PageAction.CONTINUE.isRequestPending(blocked, false, Set.of(), true)).isFalse();
+        assertThat(PageAction.CONTINUE.isRequestPending(inWork, false, labels, false)).isFalse();
+        assertThat(isPossibleOnThisMachine(PageAction.CONTINUE, blocked, labels)).isFalse();
+    }
+
+    @Test
     void continueIsPendingOnABlockedIssueUntilTheIssueMoves() {
         IssueCard blocked = card(startedRecord("blocked"));
 
@@ -179,8 +191,8 @@ class PageActionTest {
     }
 
     @Test
-    void continueHasNoLabel() {
-        assertThat(PageAction.CONTINUE.label()).isEmpty();
+    void eachRequestButtonHasTheLabelWithTheSameEffect() {
+        assertThat(PageAction.CONTINUE.label()).contains("factory:continue");
         assertThat(PageAction.BLOCK.label()).contains("factory:block");
         assertThat(PageAction.BLOCK.pathName()).isEqualTo("block");
         assertThat(PageAction.BLOCK.buttonText()).isEqualTo("Block");

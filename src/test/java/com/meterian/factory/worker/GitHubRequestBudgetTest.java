@@ -487,7 +487,7 @@ class GitHubRequestBudgetTest {
         worker.pollOnce();
 
         assertThat(pollLines()).hasSize(1).first().asString()
-                .matches("The poll sent \\d+ GitHub requests: POST /repos/\\{o}/\\{r}/labels=7, .*");
+                .matches("The poll sent \\d+ GitHub requests: POST /repos/\\{o}/\\{r}/labels=8, .*");
     }
 
     private static CheckRun queuedCheckRun() {

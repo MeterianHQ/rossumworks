@@ -11,7 +11,10 @@ import static com.meterian.factory.testing.TemporaryRepository.run;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import com.meterian.factory.agent.LiveFiles;
+import com.meterian.factory.agent.LiveSessions;
 import com.meterian.factory.agent.PhaseRequest;
+import com.meterian.factory.agent.UnavailableLiveSessions;
 import com.meterian.factory.board.BoardState;
 import com.meterian.factory.board.BoardUpdates;
 import com.meterian.factory.board.IssueCard;
@@ -24,6 +27,7 @@ import com.meterian.factory.configuration.IsolationMode;
 import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.configuration.WorkerLimits;
 import com.meterian.factory.environment.CommandType;
+import com.meterian.factory.environment.SameUserLiveFolder;
 import com.meterian.factory.git.Gatekeeper;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.ProcessGit;
@@ -107,6 +111,7 @@ class WorkerTest {
     private static final String APPROVE_LABEL = "factory:approve";
     private static final String ENTER_LABEL = "factory:enter";
     private static final String START_AGAIN_LABEL = "factory:start-again";
+    private static final String CONTINUE_LABEL = "factory:continue";
     private static final String ENDED_NOTE = "The live conversation ended without /factory:continue."
             + " Add the label factory:enter to open a new one.";
     private static final String DONE_BLOCK_NOTE = "The issue is already done; the block has no effect.";
@@ -140,6 +145,8 @@ class WorkerTest {
     private RecordingEnvironment environment;
     private final FakeGitHubClient gitHub = new FakeGitHubClient();
     private final FakeLiveSessions liveSessions = new FakeLiveSessions();
+    /** The live sessions of the next worker. A test of the API key mode replaces them. */
+    private LiveSessions workerLiveSessions = liveSessions;
     private final List<ExecutorService> executors = new ArrayList<>();
     private String buildCommand = "true";
     private Path clone;
@@ -241,16 +248,17 @@ class WorkerTest {
         IssueWorkflow workflow = new IssueWorkflow(configuration, gitHub, git, agent, versions,
                 buildRunner, Duration.ZERO,
                 new UsageTracker(0.90, Clock.systemUTC()),
-                new WorkspaceLayout(configuration.workDirectory()), WORKER_LOGIN, liveSessions,
+                new WorkspaceLayout(configuration.workDirectory()), WORKER_LOGIN, workerLiveSessions,
                 board, new ContextTracker(), pageRequests,
                 com.meterian.factory.workflow.RetrySettings.defaults(), ownershipGuard, lostIssues,
                 events.workerEvents(), environment);
         ExecutorService executor = Executors.newFixedThreadPool(Math.max(1, configuration.limits().parallelIssues()));
         executors.add(executor);
         PhaseStopper phaseStopper = new PhaseStopper(agent, buildRunner,
-                new WorkspaceLayout(configuration.workDirectory()), liveSessions, new LiveFileCollector(environment));
+                new WorkspaceLayout(configuration.workDirectory()), workerLiveSessions,
+                new LiveFileCollector(environment));
         return new Worker(configuration, gitHub, workflow, versions, phaseStopper, pageRequests, WORKER_LOGIN,
-                executor, liveSessions, Clock.systemUTC(), board, factorySwitch(), collectionSwitch(), lostIssues,
+                executor, workerLiveSessions, Clock.systemUTC(), board, factorySwitch(), collectionSwitch(), lostIssues,
                 events.workerEvents(), environment.resultFiles());
     }
 
@@ -1874,13 +1882,7 @@ class WorkerTest {
     @Test
     void aBlockedCardDoesNotContinueOnAFullBoard() throws InterruptedException {
         runToTheMergeApproval();
-        addLabeledIssue(OTHER_ISSUE);
-        createWorker(new FakeAgentRunner(), 0).pollOnce();
-        IssueRecord inImplement = RecordStates.move(readRecord(OTHER_ISSUE).orElseThrow().withAgentSessionStarted(),
-                "implement");
-        IssueRecord blocked = RecordStates.move(inImplement, "blocked").withActionStarted();
-        gitHub.editComment(blocked.statusCommentId().orElseThrow(),
-                StatusComment.render(blocked, LIMITS, RecordStates.REVIEW_NAMES));
+        IssueRecord blocked = writeABlockedOtherIssue();
         liveSessions.requestContinue(OTHER_ISSUE);
         Worker worker = createWorker(new FakeAgentRunner(), 1);
 
@@ -2584,6 +2586,292 @@ class WorkerTest {
         assertThat(record.state()).isEqualTo("waits-for-approval");
         assertThat(liveSessions.closeCalls()).containsExactly(ISSUE);
         assertThat(liveSessions.isContinueRequested(ISSUE)).isFalse();
+    }
+
+    @Test
+    void theLabelContinueEndsTheLiveConversation() throws InterruptedException {
+        Worker worker = enterTheWaitingIssue();
+        gitHub.addLabel(ISSUE, CONTINUE_LABEL);
+
+        worker.pollOnce();
+        waitForTheLoops();
+
+        IssueRecord record = readRecord(ISSUE).orElseThrow();
+        assertThat(record.live()).isEmpty();
+        assertThat(record.state()).isEqualTo("waits-for-approval");
+        assertThat(liveSessions.closeCalls()).containsExactly(ISSUE);
+        assertThat(liveSessions.isContinueRequested(ISSUE)).isFalse();
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(CONTINUE_LABEL);
+    }
+
+    @Test
+    void theLabelContinueContinuesABlockedIssueWithItsWork() throws InterruptedException {
+        blockTheIssueAfterItsWork();
+        IssueRecord blocked = readRecord(ISSUE).orElseThrow();
+        gitHub.addLabel(ISSUE, CONTINUE_LABEL);
+
+        createWorker(new FakeAgentRunner(), 2).pollOnce();
+        waitForTheLoops();
+
+        IssueRecord record = readRecord(ISSUE).orElseThrow();
+        assertThat(record.state()).isEqualTo("waits-for-approval");
+        assertThat(record.sessionId()).isEqualTo(blocked.sessionId());
+        assertThat(record.pullRequestNumber()).isEqualTo(blocked.pullRequestNumber()).isPresent();
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(CONTINUE_LABEL);
+    }
+
+    @Test
+    void theLabelContinueStaysWithoutAFreeSlotAndTheCardShowsWhy() throws InterruptedException {
+        blockTheIssueAfterItsWork();
+        writeAWaitForTheApprovalOnTheOtherIssue();
+        gitHub.addLabel(ISSUE, CONTINUE_LABEL);
+        Worker worker = createWorker(new FakeAgentRunner(), 1);
+
+        worker.pollOnce();
+        worker.pollOnce();
+        waitForTheLoops();
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("blocked");
+        assertThat(gitHub.labelsOf(ISSUE)).contains(CONTINUE_LABEL);
+        assertThat(findCard(board, ISSUE).orElseThrow().record().newestNote()).hasValueSatisfying(
+                note -> assertThat(note).startsWith("The continue waits for a free slot of parallel-issues"));
+    }
+
+    @Test
+    void theLabelContinueWaitsForTheStartOfAStoppedFactory() throws InterruptedException {
+        blockTheIssueAfterItsWork();
+        gitHub.addLabel(ISSUE, CONTINUE_LABEL);
+        Worker worker = createWorker(new FakeAgentRunner(), 2);
+        factorySwitch().requestStop();
+        worker.pollOnce();
+        Set<String> labelsWhileStopped = Set.copyOf(gitHub.labelsOf(ISSUE));
+        Optional<String> noteWhileStopped = findCard(board, ISSUE).orElseThrow().record().newestNote();
+
+        factorySwitch().start();
+        worker.pollOnce();
+        waitForTheLoops();
+
+        assertThat(labelsWhileStopped).contains(CONTINUE_LABEL);
+        assertThat(noteWhileStopped)
+                .contains("The continue waits for the factory: the issue continues after you click Start.");
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("waits-for-approval");
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(CONTINUE_LABEL);
+    }
+
+    @Test
+    void theLabelContinueGoesAwayWithoutEffectOnAnIssueThatWaitsForNoContinue() throws InterruptedException {
+        runToTheMergeApproval();
+        gitHub.addLabel(ISSUE, CONTINUE_LABEL);
+
+        createWorker(new FakeAgentRunner(), 2).pollOnce();
+        waitForTheLoops();
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("waits-for-approval");
+        assertThat(liveSessions.isContinueRequested(ISSUE)).isFalse();
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(CONTINUE_LABEL);
+        assertThat(findCard(board, ISSUE).orElseThrow().labels()).doesNotContain(CONTINUE_LABEL);
+    }
+
+    @Test
+    void theLabelContinueGoesAwayWhileAnActionRuns() throws InterruptedException {
+        FakeAgentRunner agent = new FakeAgentRunner().thenWaitForStop().thatIsStopped();
+        Worker worker = createWorker(agent, 2);
+        worker.pollOnce();
+        waitUntil(() -> agent.waitingPhaseCount() == 1);
+        gitHub.addLabel(ISSUE, CONTINUE_LABEL);
+
+        worker.pollOnce();
+
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(CONTINUE_LABEL);
+        assertThat(liveSessions.isContinueRequested(ISSUE)).isFalse();
+        gitHub.addLabel(ISSUE, BLOCK_LABEL);
+        worker.pollOnce();
+        waitForTheLoops();
+    }
+
+    @Test
+    void theLabelBlockWinsOverTheLabelContinue() throws InterruptedException {
+        Worker worker = enterTheWaitingIssue();
+        gitHub.addLabel(ISSUE, CONTINUE_LABEL);
+        gitHub.addLabel(ISSUE, BLOCK_LABEL);
+
+        worker.pollOnce();
+        worker.pollOnce();
+        waitForTheLoops();
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("blocked");
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(CONTINUE_LABEL, BLOCK_LABEL);
+    }
+
+    @Test
+    void theLabelBlockWinsAlsoWhenTheRemovalOfTheLabelContinueFails() throws InterruptedException {
+        FakeAgentRunner agent = new FakeAgentRunner().thenWaitForStop().thatIsStopped();
+        Worker worker = createWorker(agent, 2);
+        worker.pollOnce();
+        waitUntil(() -> agent.waitingPhaseCount() == 1);
+        gitHub.addLabel(ISSUE, CONTINUE_LABEL);
+        gitHub.addLabel(ISSUE, BLOCK_LABEL);
+        gitHub.failTheNextRemovalOf(CONTINUE_LABEL);
+
+        waitUntil(() -> {
+            worker.pollOnce();
+            return !gitHub.labelsOf(ISSUE).contains(CONTINUE_LABEL) && !gitHub.labelsOf(ISSUE).contains(BLOCK_LABEL);
+        });
+        worker.pollOnce();
+        waitForTheLoops();
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("blocked");
+        assertThat(agent.requests()).hasSize(1);
+        assertThat(liveSessions.continueCalls()).isEmpty();
+    }
+
+    @Test
+    void theLabelEnterWinsAlsoWhenTheRemovalOfTheLabelContinueFails() throws InterruptedException {
+        blockTheIssueAfterItsWork();
+        gitHub.addLabel(ISSUE, CONTINUE_LABEL);
+        gitHub.addLabel(ISSUE, ENTER_LABEL);
+        gitHub.failTheNextRemovalOf(CONTINUE_LABEL);
+        Worker worker = createWorker(new FakeAgentRunner(), 2);
+
+        worker.pollOnce();
+        worker.pollOnce();
+        worker.pollOnce();
+        waitForTheLoops();
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("live");
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(CONTINUE_LABEL, ENTER_LABEL);
+    }
+
+    @Test
+    void theLabelContinueContinuesABlockedIssueWithTheApiKey() throws InterruptedException {
+        blockTheIssueAfterItsWork();
+        gitHub.addLabel(ISSUE, CONTINUE_LABEL);
+        LiveFiles liveFiles = new LiveFiles(new SameUserLiveFolder(temporaryDirectory.resolve("api-key-live")));
+        liveFiles.install();
+        workerLiveSessions = new UnavailableLiveSessions(liveFiles);
+
+        createWorker(new FakeAgentRunner(), 2).pollOnce();
+        waitForTheLoops();
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("waits-for-approval");
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(CONTINUE_LABEL);
+        assertThat(liveFiles.isContinueRequested(ISSUE)).isFalse();
+    }
+
+    @Test
+    void theLabelContinueGoesAwayWithoutEffectOnABrokenRecord() throws InterruptedException {
+        gitHub.addCommentBy(ISSUE, WORKER_LOGIN, BROKEN_STATUS_COMMENT);
+        gitHub.addLabel(ISSUE, CONTINUE_LABEL);
+        Worker worker = createWorker(new FakeAgentRunner(), 2);
+
+        worker.pollOnce();
+        worker.pollOnce();
+        waitForTheLoops();
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("blocked");
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(CONTINUE_LABEL);
+        assertThat(liveSessions.continueCalls()).isEmpty();
+    }
+
+    @Test
+    void twoLabelsContinueForOneFreeSlotContinueOnlyOneIssue() throws InterruptedException {
+        blockTheIssueAfterItsWork();
+        writeABlockedOtherIssue();
+        gitHub.addLabel(ISSUE, CONTINUE_LABEL);
+        gitHub.addLabel(OTHER_ISSUE, CONTINUE_LABEL);
+
+        createWorker(new FakeAgentRunner(), 1).pollOnce();
+        waitForTheLoops();
+
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(CONTINUE_LABEL);
+        assertThat(gitHub.labelsOf(OTHER_ISSUE)).contains(CONTINUE_LABEL);
+        assertThat(readRecord(OTHER_ISSUE).orElseThrow().state()).isEqualTo("blocked");
+        assertThat(findCard(board, OTHER_ISSUE).orElseThrow().record().newestNote()).hasValueSatisfying(
+                note -> assertThat(note).startsWith("The continue waits for a free slot of parallel-issues"));
+    }
+
+    @Test
+    void theLabelContinueWaitsAfterAFailedCheckOfAnotherIssue() throws InterruptedException {
+        blockTheIssueAfterItsWork();
+        writeAWaitForTheApprovalOnTheOtherIssue();
+        gitHub.addLabel(ISSUE, CONTINUE_LABEL);
+        gitHub.failTheCommentsOf(OTHER_ISSUE);
+
+        createWorker(new FakeAgentRunner(), 1).pollOnce();
+        waitForTheLoops();
+
+        assertThat(gitHub.labelsOf(ISSUE)).contains(CONTINUE_LABEL);
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("blocked");
+    }
+
+    private IssueRecord writeABlockedOtherIssue() {
+        addLabeledIssue(OTHER_ISSUE);
+        createWorker(new FakeAgentRunner(), 0).pollOnce();
+        IssueRecord inImplement = RecordStates.move(readRecord(OTHER_ISSUE).orElseThrow().withAgentSessionStarted(),
+                "implement");
+        IssueRecord blocked = RecordStates.move(inImplement, "blocked").withActionStarted();
+        gitHub.editComment(blocked.statusCommentId().orElseThrow(),
+                StatusComment.render(blocked, LIMITS, RecordStates.REVIEW_NAMES));
+        return blocked;
+    }
+
+    @Test
+    void theLabelStartAgainWinsOverTheLabelContinue() throws InterruptedException {
+        blockTheIssueAfterItsWork();
+        gitHub.addLabel(ISSUE, CONTINUE_LABEL);
+        gitHub.addLabel(ISSUE, START_AGAIN_LABEL);
+
+        createWorker(new FakeAgentRunner(), 0).pollOnce();
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("prepare");
+        assertThat(liveSessions.isContinueRequested(ISSUE)).isFalse();
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(CONTINUE_LABEL, START_AGAIN_LABEL);
+    }
+
+    @Test
+    void theLabelEnterWinsOverTheLabelContinue() throws InterruptedException {
+        blockTheIssueAfterItsWork();
+        gitHub.addLabel(ISSUE, CONTINUE_LABEL);
+        gitHub.addLabel(ISSUE, ENTER_LABEL);
+        Worker worker = createWorker(new FakeAgentRunner(), 2);
+
+        worker.pollOnce();
+        worker.pollOnce();
+        waitForTheLoops();
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("live");
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(CONTINUE_LABEL, ENTER_LABEL);
+    }
+
+    @Test
+    void theLabelContinueNeverApprovesTheMerge() throws InterruptedException {
+        Worker worker = enterTheWaitingIssue();
+        gitHub.addLabel(ISSUE, CONTINUE_LABEL);
+
+        worker.pollOnce();
+        waitForTheLoops();
+        createWorker(new FakeAgentRunner(), 2).pollOnce();
+        waitForTheLoops();
+
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("waits-for-approval");
+    }
+
+    @Test
+    void aFailedRemovalOfTheLabelContinueKeepsTheRequestForTheNextPoll() throws InterruptedException {
+        blockTheIssueAfterItsWork();
+        gitHub.addLabel(ISSUE, CONTINUE_LABEL);
+        Worker worker = createWorker(new FakeAgentRunner(), 2);
+        gitHub.failTheNextRemoveLabel();
+        worker.pollOnce();
+        String stateAfterTheFailure = readRecord(ISSUE).orElseThrow().state();
+
+        worker.pollOnce();
+        waitForTheLoops();
+
+        assertThat(stateAfterTheFailure).isEqualTo("blocked");
+        assertThat(liveSessions.continueCalls()).containsExactly(ISSUE);
+        assertThat(readRecord(ISSUE).orElseThrow().state()).isEqualTo("waits-for-approval");
+        assertThat(gitHub.labelsOf(ISSUE)).doesNotContain(CONTINUE_LABEL);
     }
 
     @Test

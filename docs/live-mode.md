@@ -172,7 +172,8 @@ After `/factory:continue`:
   the enter state does not set the counts to 0. A `continue` or an Enter from the [block state](glossary.md) sets
   them to 0. The return with `continue` to a [paused entry](glossary.md) does not count again. See [Factory definition](factory-definition.md).
 
-The button Continue of the board does the same as `/factory:continue`.
+The button Continue of the board and the label `factory:continue` do the same as `/factory:continue`. The worker sees
+the label at the next poll.
 
 ## The live files and their security
 

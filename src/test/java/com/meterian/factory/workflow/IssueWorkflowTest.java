@@ -528,7 +528,8 @@ class IssueWorkflowTest {
             assertThat(line.path("issue").asInt()).isEqualTo(ISSUE);
             assertThat(line.path("reason").asText()).isEqualTo(
                     "The definition 0123456 of the issue does not load: factory.yaml: unknown key workflow.x."
-                            + " Push Continue to use the current definition, or add the label factory:start-again.");
+                            + " Push Continue, or add the label factory:continue, to use the current definition."
+                        + " To discard the work, add the label factory:start-again.");
         });
     }
 
@@ -1174,7 +1175,8 @@ class IssueWorkflowTest {
         assertThat(record.stage()).isEqualTo("blocked");
         assertThat(record.notes()).contains(
                 "The definition 0123456 of the issue does not load: factory.yaml: unknown key workflow.x."
-                        + " Push Continue to use the current definition, or add the label factory:start-again.");
+                        + " Push Continue, or add the label factory:continue, to use the current definition."
+                        + " To discard the work, add the label factory:start-again.");
         assertThat(agent.requests()).isEmpty();
     }
 

@@ -67,7 +67,7 @@ When a new document needs a new term, add the term to this page first.
 | read-only mount | In the isolation mode `container`, a folder of the machine that each container of an issue can read and not change, in `isolation.read-only-mounts`. |
 | record | The data of an issue that the worker keeps in the status comment, for example the state. |
 | Remote Control | The function of Claude Code that opens a session on claude.ai. |
-| request label | A label that tells the factory what to do: `factory`, `factory:approve`, `factory:block`, `factory:enter`, or `factory:start-again`. See [Issues and labels](issues-and-labels.md). |
+| request label | A label that tells the factory what to do: `factory`, `factory:approve`, `factory:block`, `factory:continue`, `factory:enter`, or `factory:start-again`. See [Issues and labels](issues-and-labels.md). |
 | result file | A file of the folder `.factory-work` in the worktree, for example `question.md`, `description.md`, or `risk.json`. The agent and the worker use it to give text to each other. |
 | retrospective | The answers of the agent about its own work: its hardest decision, the alternatives that it rejected, and what it is least confident about. The action `retrospective` asks for them in the session of the agent, and writes them in the pull request. See [Factory definition](factory-definition.md), section 6.6. |
 | review | A `claude` session that checks the change of the agent. Each review is a new session. |

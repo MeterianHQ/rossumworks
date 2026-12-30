@@ -69,7 +69,8 @@ issue in a live conversation: this is the **live mode**.
 
 To give the agent a fix or a decision, write a comment on the issue. The agent reads the comment at the start of
 its next session. The reviews and the risk check also read it. A comment does not start a session: for a blocked
-issue, write the comment first, and then click Continue. When the merge gate blocked the issue, open a live
+issue, write the comment first, and then click Continue or add the label
+[`factory:continue`](docs/issues-and-labels.md#the-label-factorycontinue). When the merge gate blocked the issue, open a live
 conversation, because Continue goes back to the merge gate and no agent reads the comment. The factory reads only
 the comments of users with write access to the repository. When you answer the agent in a live conversation, the
 factory writes your decisions as a comment on the issue. You can correct them with a new comment. See

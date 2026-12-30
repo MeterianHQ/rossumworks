@@ -19,6 +19,7 @@ public final class FakeLiveSessions implements LiveSessions {
 
     private final List<OpenCall> openCalls = new CopyOnWriteArrayList<>();
     private final List<Integer> closeCalls = new CopyOnWriteArrayList<>();
+    private final List<Integer> continueCalls = new CopyOnWriteArrayList<>();
     private final Set<Integer> openIssues = ConcurrentHashMap.newKeySet();
     private final Set<Integer> continueRequests = ConcurrentHashMap.newKeySet();
     private final List<Integer> openedTerminals = new CopyOnWriteArrayList<>();
@@ -98,6 +99,10 @@ public final class FakeLiveSessions implements LiveSessions {
         terminalFailure = failure;
     }
 
+    public List<Integer> continueCalls() {
+        return List.copyOf(continueCalls);
+    }
+
     public List<Integer> closeCalls() {
         return List.copyOf(closeCalls);
     }
@@ -105,6 +110,7 @@ public final class FakeLiveSessions implements LiveSessions {
     /** Acts as the hook: the owner gives /factory:continue in the live session. */
     @Override
     public void requestContinue(int issueNumber) {
+        continueCalls.add(issueNumber);
         continueRequests.add(issueNumber);
     }
 

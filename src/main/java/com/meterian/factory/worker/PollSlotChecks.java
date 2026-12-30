@@ -3,7 +3,9 @@ package com.meterian.factory.worker;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.github.IssueComment;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Keeps what a poll knows about the slots of the cards. The poll checks the cards one by one, so it knows the slot
@@ -20,11 +22,13 @@ final class PollSlotChecks {
     }
 
     private final List<DeferredCheck> checksThatWait = new ArrayList<>();
+    private final Set<Integer> continuedIssues = new HashSet<>();
     private boolean allCardsChecked;
     private boolean aCheckFailed;
 
     void startPoll() {
         checksThatWait.clear();
+        continuedIssues.clear();
         allCardsChecked = false;
         aCheckFailed = false;
     }
@@ -44,6 +48,15 @@ final class PollSlotChecks {
 
     boolean areAllCardsChecked() {
         return allCardsChecked;
+    }
+
+    /** The issue starts at the end of the poll. Until then, only this class knows that it takes a slot. */
+    void rememberContinue(int issueNumber) {
+        continuedIssues.add(issueNumber);
+    }
+
+    Set<Integer> continuedIssues() {
+        return Set.copyOf(continuedIssues);
     }
 
     /** After a failed check, the worker does not know the slot of each card. */

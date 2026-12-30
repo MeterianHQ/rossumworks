@@ -103,9 +103,9 @@ blocked card hold no slot.
   make `parallel-issues` smaller.
 - When a poll cannot check an issue that is assigned to the account of the worker, the worker takes no new card
   in that poll. For example, GitHub gives an error.
-- Two more things need a free slot. One is the label `factory:enter` on a blocked card. The other is a card that
-  waits for a person, and that comes from the factory of another person. The poll checks all the other cards
-  before it decides these two. See [Live mode](live-mode.md) and [More than one factory](multiple-factories.md).
+- Two more things need a free slot. One is the label `factory:enter` or `factory:continue` on a blocked card. The
+  other is a card that waits for a person, and that comes from the factory of another person. The poll checks all
+  the other cards before it decides these two. See [Live mode](live-mode.md) and [More than one factory](multiple-factories.md).
 - An issue that left Queued gets a slot before an issue in Queued, also after a restart of the worker.
 - The button Stop of the settings page waits for the running actions and the live conversations. It does not wait for a
   card that waits for you.
@@ -214,7 +214,7 @@ The issues that the quick factory started without `.factory` have a local versio
 real factory reads only `.factory` of the default branch, so it blocks these issues. For such an issue, you have
 two ways:
 
-- Push the button Continue of the card. The factory continues the issue with its current definition, and keeps
+- Push the button Continue of the card, or add the label `factory:continue`. The factory continues the issue with its current definition, and keeps
   the earlier work. If this machine has no worktree of the issue, the factory makes it from the pushed branch,
   and builds and reviews the change again.
 - Add the label `factory:start-again`. The factory deletes the earlier work and starts the issue again.

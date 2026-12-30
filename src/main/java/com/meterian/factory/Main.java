@@ -600,7 +600,7 @@ public final class Main {
     private static LiveSessions createLiveSessions(FactoryConfiguration configuration, Provider provider,
                                                    LiveFiles liveFiles, IssueEnvironment environment) {
         if (!provider.hasLiveMode()) {
-            return new UnavailableLiveSessions();
+            return new UnavailableLiveSessions(liveFiles);
         }
         return new TmuxLiveSessions(configuration.claude(), liveFiles, environment.liveConversations(),
                 System.getenv(), TmuxLiveSessions.DEFAULT_OPEN_TIMEOUT, configuration.terminalCommand());
