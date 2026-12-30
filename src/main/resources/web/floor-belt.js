@@ -27,9 +27,10 @@
     var LOOP_ROWS = [{ y: 0, height: 428, beltY: 245 }, { y: 428, height: 397, beltY: 725 }];
     var LOOP_END_Y = 573;
 
-    function create(roomCount, wide) {
-        var size = wide ? WIDE : NARROW;
+    // windowShape is the width of the visible area divided by its height.
+    function create(roomCount, wide, windowShape) {
         var loop = wide && roomCount > 1 && roomCount <= MAXIMUM_ROOMS_OF_LOOP;
+        var size = wide ? createWideSize(roomCount, loop, windowShape || 0) : NARROW;
         var rows = createRows(splitRooms(roomCount, wide, loop), size, loop);
         var line = drawLine(rows, size, loop);
         var height = rows[rows.length - 1].y + rows[rows.length - 1].height;
@@ -43,6 +44,16 @@
                 return rooms.concat(createRooms(row, rows.length, roomCount, size, loop, height));
             }, [])
         };
+    }
+
+    // A floor that fits in the window becomes wider, so that it fills the window.
+    function createWideSize(roomCount, loop, windowShape) {
+        if (!loop && roomCount > 1) {
+            return WIDE;
+        }
+        var height = loop ? LOOP_ROWS[1].y + LOOP_ROWS[1].height : WIDE.singleRowHeight;
+        return { width: Math.max(WIDE.width, Math.ceil(height * windowShape)), side: WIDE.side, radius: WIDE.radius,
+            rowHeight: WIDE.rowHeight, beltOffset: WIDE.beltOffset, singleRowHeight: WIDE.singleRowHeight };
     }
 
     // The number of rooms in each row.

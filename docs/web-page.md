@@ -160,7 +160,7 @@ After a click on a card button, the board keeps the view of its address.
 
 The factory floor is a board view without columns. A conveyor belt goes through one room for each column of the view
 Stages. Each issue is a robot with the number of the issue. When an issue goes to a new stage, its robot rides on the
-belt to the new room.
+belt to the new room. With six rooms or less, the floor fills the width of a wide window.
 
 | Room | Column of the default workflow |
 |---|---|

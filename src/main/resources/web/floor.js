@@ -13,7 +13,8 @@
     var TAIL_MARGIN = 28;
     var MAXIMUM_RIDE_MILLISECONDS = 1300;
     var STORAGE_KEY = "factory-floor";
-    var MAXIMUM_LOOP_HEIGHT = 900;
+    // In a window with a smaller height, the floor scrolls, so that the robots do not become too small.
+    var MINIMUM_FLOOR_HEIGHT = 530;
 
     var layoutName = "";
     var belt = null;
@@ -102,10 +103,11 @@
         saveState();
     }
 
-    // The scene changes with the rooms, and when the width of the floor passes the limit.
+    // The scene changes with the rooms and with the shape of the window.
     function drawSceneOfNewLayout(rooms) {
         var wide = findFloor().clientWidth >= WIDE_FLOOR_WIDTH;
-        var name = (wide ? "wide " : "narrow ") + rooms.map(function (room) {
+        var newBelt = window.FloorBelt.create(rooms.length, wide, measureWindowShape());
+        var name = newBelt.width + " " + rooms.map(function (room) {
             return room.getAttribute("data-key");
         }).join(" ");
         if (name === layoutName && findStage().firstChild) {
@@ -113,16 +115,20 @@
         }
         var isFirstLayout = layoutName === "";
         layoutName = name;
-        belt = window.FloorBelt.create(rooms.length, wide);
+        belt = newBelt;
         rides = {};
         places = isFirstLayout ? readSavedPlaces() : {};
         drawScene(rooms);
     }
 
+    // offsetWidth contains the scroll bar, so the floor keeps its shape when a dialog adds a scroll bar.
+    function measureWindowShape() {
+        return findFloor().offsetWidth / Math.max(MINIMUM_FLOOR_HEIGHT, findFloor().clientHeight);
+    }
+
     function drawScene(rooms) {
         var stage = findStage();
         removeOldScene(stage);
-        stage.style.maxWidth = createWidthLimit();
         stage.appendChild(createDrawing("floor-ground", rooms.map(drawGround).join("")));
         var lastRoom = rooms.length - 1;
         rooms.slice(0, lastRoom).forEach(function (room, index) {
@@ -147,12 +153,6 @@
                 stage.removeChild(node);
             }
         });
-    }
-
-    // The floor fits in the window, so a screen on the wall shows all the rooms.
-    function createWidthLimit() {
-        return belt.width > WIDE_FLOOR_WIDTH && belt.height < MAXIMUM_LOOP_HEIGHT
-            ? "max(" + WIDE_FLOOR_WIDTH + "px, calc((100vh - 3.6rem) * " + belt.width / belt.height + "))" : "none";
     }
 
     function createDrawing(className, shapes) {

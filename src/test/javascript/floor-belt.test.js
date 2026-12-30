@@ -9,7 +9,7 @@ const vm = require("node:vm");
 const BELT_SCRIPT = path.join(__dirname, "..", "..", "main", "resources", "web", "floor-belt.js");
 const MAXIMUM_POINT_DISTANCE = 7;
 const LAYOUTS = [1, 2, 3, 4, 5, 6, 7, 8].flatMap((roomCount) => [
-    { roomCount, wide: true }, { roomCount, wide: false }]);
+    { roomCount, wide: true }, { roomCount, wide: false }, { roomCount, wide: true, windowShape: 2.6 }]);
 
 function loadFloorBelt() {
     const window = {};
@@ -20,7 +20,8 @@ function loadFloorBelt() {
 const FloorBelt = loadFloorBelt();
 
 function describeLayout(layout) {
-    return layout.roomCount + " rooms, " + (layout.wide ? "wide" : "narrow");
+    return layout.roomCount + " rooms, " + (layout.wide ? "wide" : "narrow")
+        + (layout.windowShape ? ", window shape " + layout.windowShape : "");
 }
 
 function measure(first, second) {
@@ -29,7 +30,7 @@ function measure(first, second) {
 
 test("the rooms are on the belt in their order, and do not overlap", () => {
     LAYOUTS.forEach((layout) => {
-        const belt = FloorBelt.create(layout.roomCount, layout.wide);
+        const belt = FloorBelt.create(layout.roomCount, layout.wide, layout.windowShape);
         assert.strictEqual(belt.rooms.length, layout.roomCount);
         let lastEnd = -1;
         belt.rooms.forEach((room) => {
@@ -43,7 +44,7 @@ test("the rooms are on the belt in their order, and do not overlap", () => {
 
 test("each place of a room is in the area of the room", () => {
     LAYOUTS.forEach((layout) => {
-        const belt = FloorBelt.create(layout.roomCount, layout.wide);
+        const belt = FloorBelt.create(layout.roomCount, layout.wide, layout.windowShape);
         belt.rooms.forEach((room) => {
             [room.start, room.end].forEach((distance) => {
                 const point = FloorBelt.findPoint(belt, distance);
@@ -56,7 +57,7 @@ test("each place of a room is in the area of the room", () => {
 
 test("the rooms fill the floor", () => {
     LAYOUTS.forEach((layout) => {
-        const belt = FloorBelt.create(layout.roomCount, layout.wide);
+        const belt = FloorBelt.create(layout.roomCount, layout.wide, layout.windowShape);
         const area = belt.rooms.reduce((sum, room) => sum + room.width * room.height, 0);
         assert.ok(Math.abs(area - belt.width * belt.height) < 1, describeLayout(layout));
     });
@@ -64,7 +65,7 @@ test("the rooms fill the floor", () => {
 
 test("the belt has no hole, also at a corner", () => {
     LAYOUTS.forEach((layout) => {
-        const points = FloorBelt.create(layout.roomCount, layout.wide).points;
+        const points = FloorBelt.create(layout.roomCount, layout.wide, layout.windowShape).points;
         points.slice(1).forEach((point, index) => {
             assert.ok(measure(point, points[index]) <= MAXIMUM_POINT_DISTANCE, describeLayout(layout));
             assert.ok(point.distance > points[index].distance, describeLayout(layout));
@@ -74,7 +75,7 @@ test("the belt has no hole, also at a corner", () => {
 
 test("the belt stays on the floor after its start", () => {
     LAYOUTS.filter((layout) => layout.roomCount > 1).forEach((layout) => {
-        const belt = FloorBelt.create(layout.roomCount, layout.wide);
+        const belt = FloorBelt.create(layout.roomCount, layout.wide, layout.windowShape);
         belt.points.filter((point) => point.distance > 50).forEach((point) => {
             assert.ok(point.x > 0 && point.x < belt.width, describeLayout(layout));
             assert.ok(point.y > 0 && point.y < belt.height, describeLayout(layout));
@@ -88,6 +89,19 @@ test("a wide floor goes around, and a narrow floor has one room in each row", ()
     assert.strictEqual(countRows(FloorBelt.create(6, true)), 2);
     assert.strictEqual(countRows(FloorBelt.create(7, true)), 3);
     assert.strictEqual(countRows(FloorBelt.create(4, false)), 4);
+});
+
+test("a floor that fits in the window gets the shape of a wider window", () => {
+    [1, 2, 4, 6].forEach((roomCount) => {
+        const belt = FloorBelt.create(roomCount, true, 2.6);
+        assert.ok(belt.width / belt.height >= 2.6 && belt.width / belt.height < 2.61, roomCount + " rooms");
+    });
+});
+
+test("a floor keeps its normal width when it does not fit, or when the window is less wide", () => {
+    assert.strictEqual(FloorBelt.create(4, true, 1.2).width, FloorBelt.create(4, true).width);
+    assert.strictEqual(FloorBelt.create(7, true, 2.6).width, FloorBelt.create(7, true).width);
+    assert.strictEqual(FloorBelt.create(4, false, 2.6).width, FloorBelt.create(4, false).width);
 });
 
 test("one robot is in the middle of its room", () => {

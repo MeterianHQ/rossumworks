@@ -53,6 +53,7 @@ function openFloor(rooms, options = {}) {
     document.body.appendChild(board);
     const main = board.querySelector("main.floor");
     main.clientWidth = options.width || WIDE;
+    main.offsetWidth = main.clientWidth;
     const floor = { document, main, stage: board.querySelector("div.floor-stage"), time: 0, frames: [],
         windowListeners: {}, storage: options.storage || new Map() };
     floor.stage.clientWidth = main.clientWidth;
@@ -314,6 +315,22 @@ test("the dialog and the robots stay when the window becomes narrow", () => {
 
     assert.ok(findDialog(floor).textContent.includes("Note"));
     assert.strictEqual(readPlace(floor, 9), readPlace(openFloor({ work: [{ number: 9 }] }, { width: NARROW }), 9));
+});
+
+test("the floor becomes wider with the window, and a scroll bar does not change it", () => {
+    const floor = openFloor({ work: [{ number: 9 }] });
+    const readWidth = () => floor.stage.querySelector("svg").getAttribute("viewBox").split(" ")[2];
+    const normalWidth = readWidth();
+
+    floor.main.offsetWidth = 2 * WIDE;
+    floor.main.clientWidth = 2 * WIDE;
+    floor.windowListeners.resize();
+    const widerWidth = readWidth();
+    floor.main.clientWidth = 2 * WIDE - 15;
+    floor.windowListeners.resize();
+
+    assert.ok(Number(widerWidth) > Number(normalWidth));
+    assert.strictEqual(readWidth(), widerWidth);
 });
 
 test("the focus stays on the button of the dialog when the layout changes", () => {
