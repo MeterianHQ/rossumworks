@@ -177,6 +177,10 @@ class FakeElement extends FakeNode {
         this.offsetHeight = 0;
     }
 
+    scrollIntoView() {
+        this.ownerDocument.scrolledTo = this;
+    }
+
     get outerHTML() {
         const attributes = this.attributes.map(({ name, value }) => " " + name + "=\"" + value + "\"").join("");
         return "<" + this.nodeName + attributes + ">" + this.childNodes.map((child) => child.outerHTML).join("")

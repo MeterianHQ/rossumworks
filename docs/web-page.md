@@ -183,8 +183,8 @@ A room of another workflow has the name of its stage. The figure and the speech 
 | Message received | You sent a request. The worker takes it at its next poll. |
 | Delivered! | The work on the issue is complete. |
 
-The four lights on a robot show the results of the reviews: green for a review that passed, and red for a rejected
-change.
+A robot has one light for each review: green for a review that passed, red for a rejected change, and white for no
+result.
 
 To see the details of an issue, click its robot. A dialog opens at the robot, with the same facts and buttons as a card.
 To close the dialog, click the robot again, click the floor, or press Escape. You can also use only the keyboard: Tab

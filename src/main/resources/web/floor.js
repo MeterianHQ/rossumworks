@@ -119,9 +119,7 @@
 
     function drawScene(rooms) {
         var stage = findStage();
-        while (stage.firstChild) {
-            stage.removeChild(stage.firstChild);
-        }
+        removeOldScene(stage);
         stage.style.maxWidth = createWidthLimit();
         stage.appendChild(createDrawing("floor-ground", rooms.map(drawGround).join("")));
         var lastRoom = rooms.length - 1;
@@ -136,6 +134,16 @@
             sign.style.maxWidth = belt.rooms[index].width / belt.width * 100 - 2 + "%";
             setPosition(sign, belt.rooms[index].signX, belt.rooms[index].signY);
             stage.appendChild(sign);
+        });
+    }
+
+    // The dialog stays in the page, because a removed dialog loses the focus.
+    function removeOldScene(stage) {
+        var dialog = findDialog();
+        Array.from(stage.childNodes).forEach(function (node) {
+            if (node !== dialog) {
+                stage.removeChild(node);
+            }
         });
     }
 
@@ -469,6 +477,7 @@
         updateDialog();
         saveState();
         findDialog().querySelector("button.floor-close").focus({ preventScroll: true });
+        findDialog().scrollIntoView({ block: "nearest" });
     }
 
     // The focus goes back to the robot, or to the button of the room.

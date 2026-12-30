@@ -313,6 +313,38 @@ test("the dialog and the robots stay when the window becomes narrow", () => {
     assert.strictEqual(readPlace(floor, 9), readPlace(openFloor({ work: [{ number: 9 }] }, { width: NARROW }), 9));
 });
 
+test("the focus stays on the button of the dialog when the layout changes", () => {
+    const changes = {
+        "a narrow window": (floor) => {
+            floor.main.clientWidth = NARROW;
+            floor.windowListeners.resize();
+        },
+        "a new room": (floor) => {
+            floor.main.appendChild(floor.document.parse(renderRoom("old-stage", [{ number: 20 }])));
+            floor.signalChange(floor.main);
+        },
+    };
+    Object.entries(changes).forEach(([name, change]) => {
+        const floor = openFloor({ work: [{ number: 9, actions: ["approve"] }] });
+        openRobot(floor, 9);
+        findDialog(floor).querySelector("form").querySelector("button").focus();
+
+        change(floor);
+
+        const button = findDialog(floor).querySelector("form").querySelector("button");
+        assert.ok(floor.document.activeElement === button, name);
+        assert.ok(floor.stage.contains(button), name);
+    });
+});
+
+test("the page scrolls to the dialog that a click opens", () => {
+    const floor = openFloor({ review: [{ number: 14 }] });
+
+    openRobot(floor, 14);
+
+    assert.ok(floor.document.scrolledTo === findDialog(floor));
+});
+
 test("after a new load, the robot rides from its last place and the dialog is open again", () => {
     const storage = new Map();
     const before = openFloor({ work: [{ number: 9 }] }, { storage });
