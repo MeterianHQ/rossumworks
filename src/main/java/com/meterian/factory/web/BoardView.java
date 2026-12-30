@@ -4,7 +4,7 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /** A view of the board: a rule that puts the cards in the columns. The engine and the labels do not change. */
-enum BoardView {
+public enum BoardView {
     /** The default. A stopped card stays in the column of its stage, with a badge. */
     STAGES("stages", "Stages"),
     /** The columns Waits for you and Blocked come before the last stage, as in version 1. */
@@ -19,7 +19,7 @@ enum BoardView {
     }
 
     /** The value in the parameter view of the address, in the cookie, and in the form. */
-    String value() {
+    public String value() {
         return value;
     }
 

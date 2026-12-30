@@ -880,7 +880,7 @@ class BoardPageTest {
         String html = page.renderBoard(model(List.of()));
 
         assertThat(html).startsWith("<header class=\"topbar\">")
-                .contains("</header><h1 class=\"visually-hidden\">Board</h1><main class=\"columns\">")
+                .contains("</header><h1 class=\"visually-hidden\">Board</h1><main class=\"columns\" data-view=\"stages\">")
                 .endsWith("</main>");
         assertThat(html).doesNotContain("console").doesNotContain("workspace");
     }
@@ -956,5 +956,13 @@ class BoardPageTest {
         String html = page.renderBoard(model, CLASSIC);
 
         assertThat(html).contains("data-key=\"8\"").doesNotContain("stopped-in");
+    }
+
+    @Test
+    void theMainElementHasTheValueOfTheView() {
+        PageModel model = model(List.of());
+
+        assertThat(page.renderBoard(model)).contains("<main class=\"columns\" data-view=\"stages\">");
+        assertThat(page.renderBoard(model, CLASSIC)).contains("<main class=\"columns\" data-view=\"classic\">");
     }
 }
