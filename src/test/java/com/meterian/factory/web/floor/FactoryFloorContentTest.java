@@ -68,6 +68,13 @@ class FactoryFloorContentTest {
     }
 
     @Test
+    void theSignOfAnotherStageHasTheNameOnlyOneTime() {
+        String html = render(new PageModelBuilder().columns("queued", "design", "done"));
+
+        assertThat(html).contains("<h2 class=\"floor-sign\">Design <span class=\"floor-count\">0</span>");
+    }
+
+    @Test
     void onlyShippingHasAMaximumOfRobots() {
         String html = render(new PageModelBuilder());
 

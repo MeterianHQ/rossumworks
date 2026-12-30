@@ -15,7 +15,7 @@ final class PageHandler implements HttpHandler {
 
     /** The page.js of this version sends this header on each fetch. The value changes with the frame. */
     private static final String FRAME_MARKER_NAME = "X-Page-Frame";
-    private static final String FRAME_MARKER_VALUE = "2";
+    private static final String FRAME_MARKER_VALUE = "3";
 
     private final PageLogin login;
     private final PageModelSource models;

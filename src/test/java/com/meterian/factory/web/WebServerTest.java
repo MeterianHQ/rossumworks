@@ -1164,8 +1164,8 @@ class WebServerTest {
         Optional<String> cookie = logIn();
 
         assertThat(getWithFetchMode("/board", cookie, "cors").statusCode()).isEqualTo(401);
-        assertThat(getWithFetchModeAndFrame("/board", cookie, "cors", "1").statusCode()).isEqualTo(401);
-        assertThat(getWithFetchModeAndFrame("/board", cookie, "cors", "2").statusCode()).isEqualTo(200);
+        assertThat(getWithFetchModeAndFrame("/board", cookie, "cors", "2").statusCode()).isEqualTo(401);
+        assertThat(getWithFetchModeAndFrame("/board", cookie, "cors", "3").statusCode()).isEqualTo(200);
         assertThat(get("/board", cookie).statusCode()).isEqualTo(200);
     }
 
@@ -1175,7 +1175,7 @@ class WebServerTest {
 
         for (String address : List.of("/board", "/console/content", "/settings/content")) {
             assertThat(getWithFetchMode(address, cookie, "cors").statusCode()).as(address).isEqualTo(401);
-            assertThat(getWithFetchModeAndFrame(address, cookie, "cors", "2").statusCode()).as(address)
+            assertThat(getWithFetchModeAndFrame(address, cookie, "cors", "3").statusCode()).as(address)
                     .isEqualTo(200);
         }
     }
@@ -1191,7 +1191,7 @@ class WebServerTest {
         for (String address : List.of("/board", "/console/content", "/settings/content")) {
             assertThat(getWithAccept(address, cookie, scriptAccept, Optional.empty()).statusCode()).as(address)
                     .isEqualTo(401);
-            assertThat(getWithAccept(address, cookie, scriptAccept, Optional.of("2")).statusCode()).as(address)
+            assertThat(getWithAccept(address, cookie, scriptAccept, Optional.of("3")).statusCode()).as(address)
                     .isEqualTo(200);
         }
     }

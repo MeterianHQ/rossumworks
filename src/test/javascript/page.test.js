@@ -489,7 +489,7 @@ test("each fetch of the page sends the frame marker", async () => {
     await sendConsoleLines(page, [1, 2]);
 
     assert.deepStrictEqual(page.requests, ["/console/content", "/console/lines"]);
-    assert.deepStrictEqual(page.frameMarkers, ["2", "2"]);
+    assert.deepStrictEqual(page.frameMarkers, ["3", "3"]);
 });
 
 test("a 401 of the content reloads the tab and does not change the page", async () => {

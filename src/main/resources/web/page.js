@@ -7,7 +7,7 @@
     var DEFAULT_CONTENT_ADDRESS = "/board";
     var END_TOLERANCE_PIXELS = 20;
     // The server refuses a fetch of a content without this header, so a tab of an earlier version reloads.
-    var FRAME_MARKER_HEADERS = { "X-Page-Frame": "2" };
+    var FRAME_MARKER_HEADERS = { "X-Page-Frame": "3" };
 
     // Only the nodes that differ from the server HTML change, so the other nodes keep their scroll and focus.
     function updateBoard(html) {

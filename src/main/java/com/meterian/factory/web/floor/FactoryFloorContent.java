@@ -55,10 +55,17 @@ public final class FactoryFloorContent implements BoardViewContent {
                 .append(Html.escape(room.stage())).append('"')
                 .append(createMaximumAttribute(room.kind())).append("><h2 class=\"floor-sign\">")
                 .append(Html.escape(room.name())).append(" <span class=\"floor-count\">")
-                .append(Html.escape(StageNames.displayName(room.stage()))).append(", ").append(room.cards().size())
+                .append(createCount(room))
                 .append("</span></h2>").append(RoomDrawing.render(room.kind())).append("<div class=\"floor-robots\">");
         room.cards().forEach(card -> appendRobot(html, card, room, model, selection));
         html.append("</div></section>");
+    }
+
+    /** For example "In review, 2". A room with the name of its stage has only the number. */
+    private static String createCount(FloorRoom room) {
+        int count = room.cards().size();
+        return room.kind() == RoomKind.OTHER ? String.valueOf(count)
+                : Html.escape(StageNames.displayName(room.stage())) + ", " + count;
     }
 
     /** Shipping keeps many finished issues, so floor.js shows only the newest robots there. */
