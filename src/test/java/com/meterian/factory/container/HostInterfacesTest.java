@@ -3,6 +3,7 @@ package com.meterian.factory.container;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.InetAddress;
+import java.net.NetworkInterface;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -30,9 +31,13 @@ class HostInterfacesTest {
         assertThat(HostInterfaces.ofMachine(interfaceFolder).findAddresses(BRIDGE_WITHOUT_ADDRESS)).isEmpty();
     }
 
+    /** The name of the loopback interface is lo on Linux and lo0 on macOS. */
     @Test
     void anInterfaceWithAnAddressGivesItsAddresses() throws Exception {
-        assertThat(HostInterfaces.ofMachine(interfaceFolder).findAddresses("lo").orElseThrow())
-                .contains(InetAddress.getByName("127.0.0.1"));
+        InetAddress loopback = InetAddress.getByName("127.0.0.1");
+        String loopbackName = NetworkInterface.getByInetAddress(loopback).getName();
+
+        assertThat(HostInterfaces.ofMachine(interfaceFolder).findAddresses(loopbackName).orElseThrow())
+                .contains(loopback);
     }
 }

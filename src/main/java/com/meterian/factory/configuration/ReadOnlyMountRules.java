@@ -87,12 +87,20 @@ final class ReadOnlyMountRules {
                 + reason + ".");
     }
 
-    /** A path that does not exist keeps its normal form. */
+    /**
+     * For a path that does not exist, the real path of its nearest parent that exists, with the rest of the path.
+     * Thus a link in a parent, for example /var on macOS, does not hide the path.
+     */
     private static Path findRealPath(Path path) {
-        try {
-            return path.toRealPath();
-        } catch (IOException exception) {
-            return path.toAbsolutePath().normalize();
+        Path absolute = path.toAbsolutePath().normalize();
+        Path rest = absolute.getFileSystem().getPath("");
+        for (Path existing = absolute; existing != null; existing = existing.getParent()) {
+            try {
+                return existing.toRealPath().resolve(rest);
+            } catch (IOException exception) {
+                rest = existing.getFileName().resolve(rest);
+            }
         }
+        return absolute;
     }
 }
