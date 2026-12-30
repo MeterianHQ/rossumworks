@@ -83,6 +83,18 @@ class ReadOnlyMountRulesTest {
                 .hasMessageContaining("is or contains");
     }
 
+    // On macOS, the temporary folder is below the link /var, and the socket file can be absent.
+    @Test
+    void refusesAFolderWithTheSocketOfTheSshAgentBehindALinkWhenTheSocketIsAbsent() throws IOException {
+        Path link = Files.createSymbolicLink(folder.resolve("linked"), folder);
+        ReadOnlyMountRules linkedRules = new ReadOnlyMountRules(home, List.of(workFolder),
+                Map.of("SSH_AUTH_SOCK", link.resolve("agent/socket-folder/agent.2").toString()));
+
+        assertThatThrownBy(() -> linkedRules.verify(mount(folder.resolve("agent"), "/opt/agent")))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("is or contains");
+    }
+
     @Test
     void refusesAPathThatIsNotAFolder() throws IOException {
         Path file = Files.writeString(home.resolve("projects/notes.txt"), "notes");
