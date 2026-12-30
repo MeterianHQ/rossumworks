@@ -35,7 +35,8 @@ final class BoardSelfCheck {
     private static final String CARD_TITLE = "The card of the self-check";
     private static final List<String> OTHER_PATHS = List.of("/console", "/console/lines",
             "/console/content", "/settings", "/settings/content", "/board",
-            "/board?view=classic", "/reviews/1", "/page.css", "/page.js", "/live.js");
+            "/board?view=classic", "/board?view=factory-floor", "/reviews/1", "/page.css", "/page.js", "/live.js",
+            "/floor.css", "/floor-belt.js", "/floor.js");
     private static final int HTTP_OK = 200;
 
     private BoardSelfCheck() {

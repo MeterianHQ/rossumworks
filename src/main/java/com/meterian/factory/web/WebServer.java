@@ -67,6 +67,9 @@ public final class WebServer {
         addContext("/page.css", new ResourceHandler("page.css", "text/css; charset=utf-8"));
         addContext("/page.js", new ResourceHandler("page.js", "text/javascript; charset=utf-8"));
         addContext("/live.js", new ResourceHandler("live.js", "text/javascript; charset=utf-8"));
+        addContext("/floor.css", new ResourceHandler("floor.css", "text/css; charset=utf-8"));
+        addContext("/floor-belt.js", new ResourceHandler("floor-belt.js", "text/javascript; charset=utf-8"));
+        addContext("/floor.js", new ResourceHandler("floor.js", "text/javascript; charset=utf-8"));
         server.start();
     }
 

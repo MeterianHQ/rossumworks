@@ -1,5 +1,6 @@
 package com.meterian.factory.web;
 
+import com.meterian.factory.web.floor.FactoryFloorContent;
 import java.time.ZoneId;
 
 /** Writes the board page: the header, and the content of the selected view. */
@@ -8,10 +9,12 @@ public final class BoardPage {
     private final PageHeader header;
     private final PageFrame frame = new PageFrame();
     private final BoardViewContent columnsContent;
+    private final BoardViewContent floorContent;
 
     public BoardPage(ZoneId zone) {
         this.header = new PageHeader(zone);
         this.columnsContent = new ColumnsContent(zone);
+        this.floorContent = new FactoryFloorContent(zone);
     }
 
     public String renderPage(PageModel model) {
@@ -37,6 +40,7 @@ public final class BoardPage {
     private BoardViewContent selectContent(BoardView view) {
         return switch (view) {
             case STAGES, CLASSIC -> columnsContent;
+            case FACTORY_FLOOR -> floorContent;
         };
     }
 }

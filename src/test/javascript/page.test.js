@@ -549,3 +549,25 @@ function serialize(node) {
     const attributes = node.attributes.map((attribute) => " " + attribute.name + "=\"" + attribute.value + "\"");
     return "<" + node.nodeName + attributes.join("") + ">" + node.childNodes.map(serialize).join("") + "</>";
 }
+
+function renderView(view, content) {
+    return "<header class=\"topbar\"></header><main data-view=\"" + view + "\"><p>" + content + "</p></main>";
+}
+
+test("another view loads the page again, because it can need other files", async () => {
+    const page = openPage(renderView("stages", "Old"));
+
+    await sendBoardEvent(page, renderView("factory-floor", "New"));
+
+    assert.strictEqual(page.reloads, 1);
+    assert.strictEqual(page.board.querySelector("main").textContent, "Old");
+});
+
+test("the same view changes only the content", async () => {
+    const page = openPage(renderView("factory-floor", "Old"));
+
+    await sendBoardEvent(page, renderView("factory-floor", "New"));
+
+    assert.strictEqual(page.reloads, 0);
+    assert.strictEqual(page.board.querySelector("main").textContent, "New");
+});
