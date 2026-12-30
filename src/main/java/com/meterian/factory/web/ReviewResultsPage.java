@@ -27,7 +27,7 @@ public final class ReviewResultsPage {
     }
 
     /** The address of the newest result of one review. */
-    static String addressOf(int issueNumber, String reviewName) {
+    public static String addressOf(int issueNumber, String reviewName) {
         return "/reviews/" + issueNumber + "#" + anchorOf(reviewName);
     }
 

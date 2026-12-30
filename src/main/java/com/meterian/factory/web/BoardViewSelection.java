@@ -19,7 +19,7 @@ public record BoardViewSelection(BoardView shown, BoardView saved, boolean inAdd
 
     static final String PARAMETER_NAME = "view";
     static final String COOKIE_NAME = "board-view";
-    static final BoardViewSelection DEFAULT = new BoardViewSelection(BoardView.STAGES, BoardView.STAGES, false);
+    public static final BoardViewSelection DEFAULT = new BoardViewSelection(BoardView.STAGES, BoardView.STAGES, false);
 
     private static final Duration COOKIE_LIFETIME = Duration.ofDays(365);
 
