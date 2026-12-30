@@ -235,13 +235,14 @@ A button shows only when its action is possible. When you click, the worker chec
 | Approve | `factory:approve` | Shows in a state with the action `approval`. It approves the merge, or accepts a new text of the issue. |
 | Block | `factory:block` | Stops the running action, and moves the issue to the [block state](glossary.md). It asks for a confirmation first. It does not show in a state without an action, or in a state with the action `finish`. |
 | Start again | `factory:start-again` | Discards the earlier work of a blocked issue, and starts the issue again. It asks for a confirmation first. See [Issues and labels](issues-and-labels.md). |
-| Continue | None | Ends the live mode, as `/factory:continue` does. In a state without an action, for example `blocked`, it sends the event `continue`. |
+| Continue | `factory:continue` | Ends the live mode, as `/factory:continue` does. In a state without an action, for example `blocked`, it sends the event `continue`. |
 
 Start again shows only on a blocked issue without a live conversation.
 
 The buttons add their labels with the token of the worker. A button that adds a label makes one GitHub request.
-Continue adds no label: it writes the local marker of the live mode. The board makes no other GitHub request. It
-shows the state from the last poll of the worker.
+The button Continue does not add its label: it writes the local marker of the live mode. The label
+[`factory:continue`](issues-and-labels.md#the-label-factorycontinue) has the same effect. The board makes
+no other GitHub request. It shows the state from the last poll of the worker.
 
 ### After a click
 
@@ -315,7 +316,7 @@ While the factory is stopping or stopped:
   `only-assigned-issues: false`, the worker takes it at the first poll after **Start**, if no other factory
   took it first. If the collection is paused, the worker takes no new issue after **Start**.
 - Block works at once. Enter opens the live conversation.
-- An Approve and a `/factory:continue` wait until you click **Start**. After a Continue, the card shows "Continue
+- An Approve, a `/factory:continue`, and the label `factory:continue` wait until you click **Start**. After a Continue, the card shows "Continue
   sent. The factory stops or is stopped, so the issue continues after you click Start."
 
 A stop stays after a restart of the worker. The marker file is `<work folder>/factory-stopped`. The marker

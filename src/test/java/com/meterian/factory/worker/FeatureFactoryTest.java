@@ -96,6 +96,7 @@ class FeatureFactoryTest {
     private static final String ISSUE_BRANCH = "factory/issue-7";
     private static final String START_AGAIN_LABEL = "factory:start-again";
     private static final String ENTER_LABEL = "factory:enter";
+    private static final String CONTINUE_LABEL = "factory:continue";
     private static final String CLOSED_NOTE = "The factory closed the issue after the merge.";
     private static final String MERGED_ALREADY_NOTE = "The change of this issue is merged already, so the factory"
             + " does no more work on it. Create a new issue for more work.";
@@ -840,6 +841,21 @@ class FeatureFactoryTest {
         assertThat(featureFactory.board().snapshot().cards()).singleElement()
                 .satisfies(card -> assertThat(card.labels()).doesNotContain(ENTER_LABEL));
         assertThat(featureFactory.liveSessions().isOpen(SUB_ISSUE)).isFalse();
+    }
+
+    @Test
+    void theLabelContinueOnABlockedRecordOfAnotherTargetGoesAwayWithoutEffect() throws InterruptedException {
+        startTheIssueInTheNormalFactory();
+        moveTheIssueIntoTheFeature();
+        Factory featureFactory = createFeatureFactory(new FakeAgentRunner());
+        featureFactory.pollAndFinishTheWork();
+
+        gitHub.addLabel(SUB_ISSUE, CONTINUE_LABEL);
+        featureFactory.pollAndFinishTheWork();
+
+        assertThatTheIssueIsBlockedWith(BLOCK_NOTE);
+        assertThat(gitHub.labelsOf(SUB_ISSUE)).doesNotContain(CONTINUE_LABEL);
+        assertThat(featureFactory.liveSessions().isContinueRequested(SUB_ISSUE)).isFalse();
     }
 
     @Test

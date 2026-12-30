@@ -1,11 +1,14 @@
 package com.meterian.factory;
 
+import com.meterian.factory.agent.LiveFiles;
+import com.meterian.factory.agent.LiveSessions;
 import com.meterian.factory.agent.UnavailableLiveSessions;
 import com.meterian.factory.configuration.ConfigurationLoader;
 import com.meterian.factory.configuration.FactoryConfiguration;
 import com.meterian.factory.definition.BuiltInDefinition;
 import com.meterian.factory.definition.DefinitionLookup;
 import com.meterian.factory.definition.FactoryDefinition;
+import com.meterian.factory.environment.SameUserLiveFolder;
 import com.meterian.factory.environment.SameUserSessionFiles;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.github.RequestLabels;
@@ -44,7 +47,7 @@ final class BoardSelfCheck {
         FactoryDefinition definition = BuiltInDefinition.load();
         shared.board().recordIssue(new Issue(1, CARD_TITLE, "", Set.of(RequestLabels.FACTORY)),
                 IssueRecord.queued(1, definition.workflow().start()));
-        WebServer server = Main.createWebServer(configuration, shared, new UnavailableLiveSessions(), false,
+        WebServer server = Main.createWebServer(configuration, shared, createLiveSessions(folder), false,
                 refuseLabels(), DefinitionLookup.builtInOnly(definition), Optional::empty, () -> 0, () -> 0, () -> { },
                 new SameUserSessionFiles(folder.resolve("claude-home"))).orElseThrow();
         server.start();
@@ -53,6 +56,10 @@ final class BoardSelfCheck {
         } finally {
             server.stop();
         }
+    }
+
+    private static LiveSessions createLiveSessions(Path folder) {
+        return new UnavailableLiveSessions(new LiveFiles(new SameUserLiveFolder(folder.resolve("live"))));
     }
 
     /** The web section has no password, so the page needs no login. */

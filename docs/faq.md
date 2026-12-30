@@ -53,7 +53,7 @@ The board looks like a Trello board, but it works differently:
   Browser for the live mode.
 
 Each button, except Continue, adds a label on GitHub. Thus you can also do this work from GitHub with the
-labels. For Continue, type `/factory:continue` in the live conversation. See [Web page](web-page.md).
+labels. The label `factory:continue` has the same effect as the button Continue. See [Web page](web-page.md).
 
 ## Installation
 

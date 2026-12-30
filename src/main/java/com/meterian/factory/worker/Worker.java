@@ -30,6 +30,7 @@ import com.meterian.factory.state.HandOver;
 import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.LiveSession;
 import com.meterian.factory.state.StatusComment;
+import com.meterian.factory.workflow.ContinueCheck;
 import com.meterian.factory.workflow.IssueDefinitionFacts;
 import com.meterian.factory.workflow.IssueText;
 import com.meterian.factory.workflow.IssueWorkflow;
@@ -89,6 +90,7 @@ public final class Worker {
     private final OnAnyStateMoves onAnyStateMoves;
     private final RestartPreparation restartPreparation;
     private final EnterRequests enterRequests;
+    private final ContinueRequests continueRequests;
     private final StartAgainRequests startAgainRequests;
     private final OtherTargetBlock otherTargetBlock;
     private final LiveRecordCheck liveRecordCheck;
@@ -157,6 +159,7 @@ public final class Worker {
         this.workerMove = new WorkerMove(new MoveReport(events));
         this.restartPreparation = new RestartPreparation(gitHub, layout, definitions, workerMove);
         this.enterRequests = new EnterRequests(gitHub, workflow, board, pageRequests);
+        this.continueRequests = new ContinueRequests(gitHub, liveSessions, board);
         this.startAgainRequests = new StartAgainRequests(gitHub, statusPublisher, definitions, workerMove,
                 configuration.feature());
         this.otherTargetBlock = new OtherTargetBlock(configuration.feature(), gitHub, statusPublisher, definitions,
@@ -447,6 +450,8 @@ public final class Worker {
         gitHub.ensureLabel(APPROVE_LABEL, "0e8a16", "The owner approves the merge of the factory.");
         gitHub.ensureLabel(BLOCK_LABEL, "b60205", "The owner stops the factory on this issue.");
         gitHub.ensureLabel(EnterRequests.ENTER_LABEL, "fbca04", "The owner enters the session of the agent.");
+        gitHub.ensureLabel(ContinueRequests.CONTINUE_LABEL, "c2e0c6",
+                "The owner continues the issue and keeps the work.");
         gitHub.ensureLabel(StartAgainRequests.START_AGAIN_LABEL, "5319e7",
                 "The owner starts a blocked issue again and discards the earlier work.");
         gitHub.ensureLabel(HUMAN_LABEL, "d4c5f9", "A person works on this issue. The factory does not.");
@@ -619,6 +624,7 @@ public final class Worker {
             return Optional.empty();
         }
         if (isInWork(issueNumber)) {
+            continueRequests.refuseIfRequested(issue);
             if (EnterRequests.isRequested(issue)) {
                 stopTheActionForTheEnter(issueNumber);
             }
@@ -626,6 +632,7 @@ public final class Worker {
         }
         List<IssueComment> comments = readComments.get();
         if (StatusComment.hasBrokenRecord(comments, workerLogin)) {
+            continueRequests.refuseIfRequested(issue);
             blockBrokenRecord(issue);
             return Optional.empty();
         }
@@ -647,8 +654,11 @@ public final class Worker {
         } else {
             record = ownRecord.get();
         }
-        if (EnterRequests.isRequested(issue) && mayOpenANewSession(record) && !pollSlotChecks.areAllCardsChecked()) {
+        if (needsAllTheSlots(issue, record) && !pollSlotChecks.areAllCardsChecked()) {
             return deferToTheEndOfTheChecks(issue, comments);
+        }
+        if (losesToAnotherLabel(issue)) {
+            continueRequests.refuseIfRequested(issue);
         }
         IssueRecord afterStartAgain = StartAgainRequests.isRequested(issue)
                 ? startAgainRequests.startAgain(issue, record) : record;
@@ -658,6 +668,7 @@ public final class Worker {
             board.recordIssue(issue, recordOfAnotherTarget.get());
             if (OtherTargetBlock.hasTheNoteOfTheBlock(recordOfAnotherTarget.get())) {
                 enterRequests.refuseIfRequested(issue);
+                continueRequests.refuseIfRequested(issue);
             }
             return Optional.empty();
         }
@@ -665,20 +676,55 @@ public final class Worker {
                 && (!mayOpenANewSession(afterStartAgain) || mayTakeANewSlot(issueNumber));
         boolean waitsForTheEnter = EnterRequests.isRequested(issue) && !entersNow;
         IssueRecord current = entersNow ? enterRequests.enter(afterStartAgain) : afterStartAgain;
+        boolean labelContinueWaits = answerTheLabelContinue(issue, current);
         current = liveRecordCheck.forgetEndedSession(issue, current);
         rememberOpenLiveSession(current);
         cardSlots.remember(current);
         Optional<IssueRecord> startable = Optional.of(current)
                 .filter(found -> !waitsForTheEnter && workflow.isStartable(issue, found));
-        board.recordIssue(issue, startable.map(this::addTheWaitOfTheContinue).orElse(current));
+        board.recordIssue(issue, labelContinueWaits ? noteTheWaitOfTheContinue(current)
+                : startable.map(this::addTheWaitOfTheContinue).orElse(current));
         return startable;
     }
 
-    /** A continue waits while the factory stops or without a free slot. The card tells the owner why. */
-    private IssueRecord addTheWaitOfTheContinue(IssueRecord record) {
-        if (!liveRecordCheck.isContinueRequested(record)) {
-            return record;
+    /** The label that loses goes away first: after a failure, it must not win at the next poll. */
+    private static boolean losesToAnotherLabel(Issue issue) {
+        return EnterRequests.isRequested(issue) || StartAgainRequests.isRequested(issue);
+    }
+
+    /**
+     * Accepts or removes the label factory:continue, when no other request label wins.
+     *
+     * @return true when the label stays, because the factory stops or no slot is free
+     */
+    private boolean answerTheLabelContinue(Issue issue, IssueRecord record) {
+        if (!ContinueRequests.isRequested(issue) || losesToAnotherLabel(issue)) {
+            return false;
         }
+        if (!ContinueCheck.waitsForContinue(record)) {
+            continueRequests.refuseIfRequested(issue);
+            return false;
+        }
+        if (factorySwitch.isStopRequested() || !mayContinueNow(record)) {
+            return true;
+        }
+        continueRequests.accept(issue);
+        pollSlotChecks.rememberContinue(issue.number());
+        return false;
+    }
+
+    /** Fail closed: after a failed check, the worker does not know all the slots. */
+    private boolean mayContinueNow(IssueRecord record) {
+        boolean slotsAreUnknown = cardSlots.takesANewSlot(record) && pollSlotChecks.hasAFailedCheck();
+        return !slotsAreUnknown && hasAFreeSlotFor(record);
+    }
+
+    private IssueRecord addTheWaitOfTheContinue(IssueRecord record) {
+        return liveRecordCheck.isContinueRequested(record) ? noteTheWaitOfTheContinue(record) : record;
+    }
+
+    /** A continue waits while the factory stops or without a free slot. The card tells the owner why. */
+    private IssueRecord noteTheWaitOfTheContinue(IssueRecord record) {
         if (factorySwitch.isStopRequested()) {
             return record.withNote(CONTINUE_AFTER_START_NOTE);
         }
@@ -686,6 +732,13 @@ public final class Worker {
             return record.withNote(CONTINUE_WAITS_NOTE);
         }
         return record;
+    }
+
+    /** An enter or a continue of a card without a slot needs a free slot, so the worker must know all the slots. */
+    private boolean needsAllTheSlots(Issue issue, IssueRecord record) {
+        boolean entersWithANewSlot = EnterRequests.isRequested(issue) && mayOpenANewSession(record);
+        boolean continuesWithANewSlot = ContinueRequests.isRequested(issue) && cardSlots.takesANewSlot(record);
+        return entersWithANewSlot || continuesWithANewSlot;
     }
 
     /** The deferral comes before any change, so the second check of the issue does each change one time only. */
@@ -781,7 +834,7 @@ public final class Worker {
     private void showAcceptedRequests(Issue issue) {
         boolean hasNewRequest = false;
         for (String label : List.of(APPROVE_LABEL, BLOCK_LABEL, EnterRequests.ENTER_LABEL,
-                StartAgainRequests.START_AGAIN_LABEL)) {
+                ContinueRequests.CONTINUE_LABEL, StartAgainRequests.START_AGAIN_LABEL)) {
             if (issue.labels().contains(label)) {
                 hasNewRequest |= pageRequests.rememberAcceptedRequest(issue.number(), label);
             }
@@ -907,7 +960,10 @@ public final class Worker {
     }
 
     private synchronized boolean hasAFreeSlotFor(IssueRecord record) {
-        return isBelowTheLimit(findOtherIssuesWithASlot(record));
+        Set<Integer> otherIssuesWithASlot = findOtherIssuesWithASlot(record);
+        otherIssuesWithASlot.addAll(pollSlotChecks.continuedIssues());
+        otherIssuesWithASlot.remove(record.issueNumber());
+        return isBelowTheLimit(otherIssuesWithASlot);
     }
 
     private synchronized boolean isInWork(int issueNumber) {
@@ -1111,8 +1167,10 @@ public final class Worker {
             }
             postLiveDecisions(base.get());
             IssueRecord blocked = onAnyStateMoves.moveToBlockTarget(base.get(), OWNER_BLOCK_NOTE).withoutLive();
-            statusPublisher.publish(gitHub.issue(issueNumber), onGitHub.orElse(null), blocked);
+            Issue issue = gitHub.issue(issueNumber);
+            statusPublisher.publish(issue, onGitHub.orElse(null), blocked);
             liveSessions.clearContinueRequest(issueNumber);
+            continueRequests.refuseIfRequested(issue);
             gitHub.removeLabel(issueNumber, BLOCK_LABEL);
         } catch (GitHubException exception) {
             logGitHubFailure("The block of the issue #" + issueNumber, exception);

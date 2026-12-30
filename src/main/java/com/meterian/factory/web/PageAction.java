@@ -6,6 +6,7 @@ import com.meterian.factory.state.IssueRecord;
 import com.meterian.factory.state.LivePlace;
 import com.meterian.factory.state.ActionType;
 import com.meterian.factory.workflow.ApprovalCheck;
+import com.meterian.factory.workflow.ContinueCheck;
 import com.meterian.factory.workflow.PageRequests;
 import com.meterian.factory.workflow.StartAgainCheck;
 import java.util.Arrays;
@@ -31,8 +32,8 @@ public enum PageAction {
     BLOCK("block", "Block", RequestLabels.BLOCK, null, "Block sent. The worker stops the issue in a few seconds.", ""),
     START_AGAIN("start-again", "Start again", RequestLabels.START_AGAIN, null,
             "Start again sent. The worker starts the issue again in a few seconds.", ""),
-    CONTINUE("continue", "Continue", null, null, "Continue sent. The factory takes the issue back in a few seconds.",
-            ""),
+    CONTINUE("continue", "Continue", RequestLabels.CONTINUE, null,
+            "Continue sent. The factory takes the issue back in a few seconds.", ""),
     OPEN_TERMINAL("open-terminal", "Terminal", null, null, null,
             "Opens one more terminal window on this machine, attached to the same conversation.");
 
@@ -81,7 +82,7 @@ public enum PageAction {
         return tooltip;
     }
 
-    /** The label with the same effect. Continue has no label: it writes a local marker file. */
+    /** The label with the same effect. The button Continue does not add its label: it writes a local marker file. */
     public Optional<String> label() {
         return Optional.ofNullable(label);
     }
@@ -132,7 +133,7 @@ public enum PageAction {
             case APPROVE -> ApprovalCheck.waitsForApproval(record);
             case BLOCK -> isBlockPossible(record);
             case START_AGAIN -> StartAgainCheck.isPossible(record, inBlockTarget);
-            case CONTINUE -> waitsForContinue(record) && !continueRequested;
+            case CONTINUE -> ContinueCheck.waitsForContinue(record) && !continueRequested;
             case OPEN_TERMINAL -> findLiveLink(record).isPresent() && !continueRequested;
         };
     }
@@ -151,7 +152,8 @@ public enum PageAction {
             case BLOCK -> isRequestedLabelOnTheCard(card, rememberedLabels) && isBlockPossible(record);
             case START_AGAIN -> isRequestedLabelOnTheCard(card, rememberedLabels)
                     && StartAgainCheck.isPossible(record, inBlockTarget);
-            case CONTINUE -> continueRequested && waitsForContinue(record);
+            case CONTINUE -> (continueRequested || isRequestedLabelOnTheCard(card, rememberedLabels))
+                    && ContinueCheck.waitsForContinue(record);
             case OPEN_TERMINAL -> false;
         };
     }
@@ -174,11 +176,6 @@ public enum PageAction {
     /** A live state without a link can enter again, because the open of the session did not end. */
     private static boolean isEnterPossible(IssueRecord record) {
         return record.agentSessionStarted() && !isInTheFinishState(record) && findLiveLink(record).isEmpty();
-    }
-
-    /** A live conversation and a state without an action end with a continue request. */
-    private static boolean waitsForContinue(IssueRecord record) {
-        return record.live().isPresent() || record.action().isEmpty();
     }
 
     private static Optional<String> findLiveLink(IssueRecord record) {

@@ -49,7 +49,8 @@ public final class IssueWorkflow {
     /** The key of the built-in version: a record without a version uses it. A version is never this text. */
     private static final String BUILT_IN_VERSION = "built-in";
     private static final String CONTINUE_HINT =
-            " Push Continue to use the current definition, or add the label factory:start-again.";
+            " Push Continue, or add the label factory:continue, to use the current definition."
+                    + " To discard the work, add the label factory:start-again.";
     private static final String TOO_EARLY_NOTE =
             "The factory opens a live conversation only after the first coding action.";
     private static final String DONE_NOTE = "The issue is done; a live conversation has no effect.";

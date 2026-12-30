@@ -3,10 +3,12 @@ package com.meterian.factory.worker;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import com.meterian.factory.agent.LiveFiles;
 import com.meterian.factory.agent.UnavailableLiveSessions;
 import com.meterian.factory.build.BuildOutcome;
 import com.meterian.factory.build.BuildRunner;
 import com.meterian.factory.build.BuildSettings;
+import com.meterian.factory.environment.SameUserLiveFolder;
 import com.meterian.factory.testing.FakeAgentRunner;
 import com.meterian.factory.testing.RecordingEnvironment;
 import com.meterian.factory.workflow.LiveFileCollector;
@@ -35,7 +37,7 @@ class PhaseStopperTest {
         WorkspaceLayout layout = new WorkspaceLayout(workFolder);
         Path worktree = Files.createDirectories(layout.worktree(ISSUE));
         FakeAgentRunner agent = new FakeAgentRunner();
-        PhaseStopper stopper = new PhaseStopper(agent, buildRunner, layout, new UnavailableLiveSessions(),
+        PhaseStopper stopper = new PhaseStopper(agent, buildRunner, layout, createLiveSessions(),
                 new LiveFileCollector(environment));
         CompletableFuture<BuildOutcome> build = CompletableFuture.supplyAsync(() -> buildRunner.run(worktree,
                 "main", new BuildSettings("touch started; sleep 60", Map.of())));
@@ -55,7 +57,7 @@ class PhaseStopperTest {
         RecordingEnvironment environment =
                 new RecordingEnvironment(RecordingEnvironment.createSameUser(workFolder, System.getenv()));
         PhaseStopper stopper = new PhaseStopper(agent, new BuildRunner(environment), new WorkspaceLayout(workFolder),
-                new UnavailableLiveSessions(), new LiveFileCollector(environment));
+                createLiveSessions(), new LiveFileCollector(environment));
 
         stopper.stopIssueInWork(ISSUE);
         boolean refusedDuringTheBlock = agent.refusesPhasesOf(ISSUE);
@@ -63,6 +65,10 @@ class PhaseStopperTest {
 
         assertThat(refusedDuringTheBlock).isTrue();
         assertThat(agent.refusesPhasesOf(ISSUE)).isFalse();
+    }
+
+    private UnavailableLiveSessions createLiveSessions() {
+        return new UnavailableLiveSessions(new LiveFiles(new SameUserLiveFolder(workFolder.resolve("live"))));
     }
 
     private static void waitForFile(Path file) throws InterruptedException {

@@ -155,9 +155,9 @@ Three things can move an issue from any state. The YAML names their target state
 | `retrospective` | Asks the agent about its own work, and writes the answers in the pull request. | `done` | `retrospective` |
 | `merge-gate` | Merges the change, or asks for your approval. | `merged`, `needs-approval`, `needs-new-reviews`, `conflict`, `factory-changed` | none |
 | `approval` | Waits for the label `factory:approve`. | `approved` | none |
-| `conversation` | Opens a live conversation with the agent, and waits for `/factory:continue`. | `continue`, `changed` | none |
+| `conversation` | Opens a live conversation with the agent, and waits for `/factory:continue`, the button Continue, or the label `factory:continue`. | `continue`, `changed` | none |
 | `finish` | Sets the stage of its state, removes the worktree, and removes the label `factory`. It also closes a sub-issue that a [feature factory](feature-factory.md#the-merge-of-a-sub-issue) started. | none | none |
-| no action | The issue waits for the button Continue, or for `/factory:continue`. | `continue` | none |
+| no action | The issue waits for the button Continue, the label `factory:continue`, or `/factory:continue`. | `continue` | none |
 
 An action reads its prompts from `action.prompts`, a map from the prompt name to the file:
 
@@ -414,7 +414,8 @@ When the issue enters the state, the action opens the live conversation: a hidde
 `claude --resume` and Remote Control, and a comment with the link on the issue. Each event that moves the issue
 there opens the conversation: an Enter, `question`, or another event.
 
-The action ends when you type `/factory:continue` in the conversation, or click Continue on the board. It sends
+The action ends when you type `/factory:continue` in the conversation, click Continue on the board, or add the
+label `factory:continue`. It sends
 `continue` when the conversation did not change the code. When the conversation changed the code, the action
 commits the change, and then it sends `changed`.
 
@@ -434,6 +435,7 @@ The action also closes a sub-issue that a feature factory started. See
 The issue waits in the state. The event `continue` comes from one of these:
 
 - The button Continue of the board. The board shows it on each card in a state without an action.
+- The label [`factory:continue`](issues-and-labels.md#the-label-factorycontinue).
 - `/factory:continue` in a live conversation, when the issue goes through the enter state.
 
 ## 7. The prompts
@@ -1076,7 +1078,7 @@ definition copy, the worker blocks the issue.
 When the definition of an issue does not load, the worker blocks the issue, and the note tells you what to do.
 You have two ways to continue:
 
-- **Continue keeps the work.** Push the button Continue of the card. The worker then uses its current definition
+- **Continue keeps the work.** Push the button Continue of the card, or add the label `factory:continue`. The worker then uses its current definition
   for the issue, and writes the new version in the record. The state of the issue must exist in the current
   definition. If it does not exist, the issue stays blocked, and the note tells you to use `factory:start-again`.
 - **Start again discards the work.** Add the label `factory:start-again`.

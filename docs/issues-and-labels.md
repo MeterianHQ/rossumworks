@@ -33,6 +33,7 @@ The worker creates its labels in your repository at its first poll. A feature fa
 | `factory:approve` | Approve the merge, or accept a new text of the issue. You can add it before the issue waits for you. See the warning below. |
 | `factory:block` | Stop the running action at once, and move the issue to the [block state](glossary.md). |
 | `factory:enter` | Open the live mode on this issue. See [Live mode](live-mode.md). |
+| `factory:continue` | Continue a blocked issue and keep the work, or end the live conversation. See "Continue or start again" below. |
 | `factory:start-again` | Discard the earlier work of a blocked issue, and start the issue again from the beginning. |
 | `factory:feature` | This issue is a feature issue. No factory takes it. Its direct sub-issues are for a [feature factory](feature-factory.md). |
 | `human` | Do not touch this issue. See "The label `human`" below. |
@@ -51,8 +52,8 @@ earlier version of the factory.
 There are two ways to continue a blocked issue:
 
 - **Continue keeps the work.** In the default workflow, the issue continues in the action where it stopped.
-  Use the button Continue of the board. With the subscription, you can also open a live conversation, and type
-  `/factory:continue` there.
+  Use the button Continue of the board, or add the label `factory:continue`. With the subscription, you can also
+  open a live conversation, and type `/factory:continue` there.
   When the definition of the issue does not load, Continue uses the current definition of the worker. See
   [Continue with the current definition](factory-definition.md#continue-with-the-current-definition).
 - **Start again discards the work.** The worker resets the status comment, removes the worktree, resets the
@@ -61,11 +62,25 @@ There are two ways to continue a blocked issue:
   not run again. For an issue that started for another target branch, delete its branch first. See
   [A started issue with a new target branch](feature-factory.md#a-started-issue-with-a-new-target-branch).
 
+### The label `factory:continue`
+
+The label does the same as the button Continue. It is also for an agent that controls the factory and has access to
+GitHub only. It works with the subscription and with the API key provider.
+
+- On a blocked issue, the issue continues and keeps its work.
+- In a live conversation, the label ends the conversation, as `/factory:continue` does.
+- The worker removes the label when it accepts the request. Thus one label gives one continue.
+- When no slot is free, or while the factory stops, the label stays and the request waits. The card shows the reason.
+- When the issue does not wait for a continue, the worker removes the label, and the label has no effect.
+- The labels `factory:block`, `factory:enter`, and `factory:start-again` win. The worker then removes the label
+  `factory:continue`.
+- The label is never a merge approval. Only the label `factory:approve` approves a merge.
+
 ## Who can add a label
 
 The factory does not check who adds a label. It acts on each [request label](glossary.md) that it finds on an issue:
-`factory`, `factory:block`, `factory:enter`, `factory:approve`, and `factory:start-again`. GitHub controls who
-can add a label: usually only an account with triage access or more. Neither `.factory` nor `worker.yaml` has a
+`factory`, `factory:block`, `factory:enter`, `factory:approve`, `factory:continue`, and `factory:start-again`. GitHub
+controls who can add a label: usually only an account with triage access or more. Neither `.factory` nor `worker.yaml` has a
 list of accounts.
 
 > **Warning.** Two other paths add labels. With them, an account without triage access can give work to the
@@ -97,18 +112,20 @@ and the comments of the issue.
 | Approve the merge | When the issue has the label `factory:is:waits-for-you`, read the pull request. Then add the label `factory:approve`. |
 | Accept a new text of the issue | When you change the text, the issue waits for you. Add the label `factory:approve`. |
 | Block the issue | Add the label `factory:block`. |
+| Continue a blocked issue | Add the label `factory:continue`. This label keeps the work. |
 | Start a blocked issue again | Add the label `factory:start-again`. This label discards the work. See "Continue or start again" above. |
 
 ### Answer a question and continue, with the subscription
 
 - **Answer a question of the agent.** The worker writes the question and the link of the live conversation in
-  comments on the issue. Open the link, and answer the question. Then type `/factory:continue`.
-- **Continue a blocked issue.** Add the label `factory:enter`. The worker writes the link of the live
+  comments on the issue. Open the link, and answer the question. Then type `/factory:continue`, or add the label
+  `factory:continue`.
+- **Talk to the agent of a blocked issue.** Add the label `factory:enter`. The worker writes the link of the live
   conversation in a comment. Open the link, and type `/factory:continue`. The conversation opens only when a
   slot is free.
 
-No label does the work of the button Continue. From the GitHub app, you continue an issue only through a live
-conversation. See [Live mode](live-mode.md), section "A label that you add on GitHub".
+See [Live mode](live-mode.md), section "A label that you add on GitHub". To continue a blocked issue without a
+conversation, add the label `factory:continue`.
 
 ### What is not possible with an API key
 
@@ -116,7 +133,6 @@ The API key provider has no live mode. See [Providers](providers.md#no-live-mode
 
 - The worker refuses the label `factory:enter`.
 - A question of the agent blocks the issue with a note.
-- You cannot continue a blocked issue from the GitHub app. Only the button Continue of the board keeps the work.
 - The label `factory:start-again` discards the work. The new agent reads only the title and the text of the
   issue. Thus, to give an answer to the agent, write it in the text of the issue first.
 
