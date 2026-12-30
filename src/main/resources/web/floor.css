@@ -1,0 +1,306 @@
+/* The view Factory floor. All its rules start with a class of the floor, so no other view changes. */
+.floor {
+    --ink: #23243a;
+    --cream: #fffdf5;
+    --belt: #6d6f94;
+    --belt-line: #4a4c6d;
+    --room: #c9bfe6;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    color: var(--ink);
+    background: var(--ink);
+}
+
+.room-dock { --room: #f6c453; }
+.room-workshop { --room: #f08a5d; }
+.room-inspection { --room: #7cc6c3; }
+.room-shipping { --room: #a9cf8c; }
+
+/* The rooms without the script, or before its first drawing. */
+.floor-room {
+    padding: 1rem 1.2rem;
+    border-bottom: 5px solid var(--ink);
+    background: var(--room);
+}
+
+.floor-stage:not(:empty) ~ .floor-room {
+    display: none;
+}
+
+.floor-room .floor-drawing {
+    display: block;
+    height: 6rem;
+}
+
+.floor-robots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-top: 0.8rem;
+}
+
+.floor-robots .floor-robot {
+    width: min(22rem, 100%);
+}
+
+.floor-robots .robot {
+    display: block;
+    width: 7.5rem;
+}
+
+.floor-sign {
+    margin: 0;
+    font-size: clamp(1.2rem, 2vw, 1.65rem);
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -0.02em;
+}
+
+.floor-count {
+    margin-left: 0.4rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+.floor-bubble {
+    display: inline-block;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+    border: 2.5px solid var(--ink);
+    border-radius: 13px;
+    background: var(--cream);
+}
+
+.floor-details {
+    margin-top: 0.5rem;
+    padding: 0.6rem 0.8rem;
+    border: 3px solid var(--ink);
+    border-radius: 12px;
+    background: var(--cream);
+}
+
+.floor-details summary {
+    font-weight: 700;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+/* The drawings */
+.floor .line { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.floor .floor-drawing .line { stroke-width: 5; }
+.floor .shade { fill: none; stroke: var(--ink); stroke-opacity: 0.16; stroke-width: 12; }
+.floor .skin { fill: var(--skin, var(--cream)); }
+.floor .signal { fill: var(--signal, var(--cream)); }
+.floor .foot { fill: #55577a; }
+.floor .eye, .floor .paint-ink { fill: var(--ink); }
+.floor .glint { fill: #ffffff; }
+.floor .number { font-size: 23px; font-weight: 900; fill: var(--ink); }
+.floor .lamp { stroke: var(--ink); stroke-width: 2.5; }
+.floor .lamp-none { fill: #ffffff; }
+.floor .lamp-passed { fill: #2f9e4f; }
+.floor .lamp-failed { fill: #e63946; }
+.floor .teeth { fill: none; stroke: var(--ink); stroke-width: 18; stroke-dasharray: 17.6 15.4; }
+.floor .paint-cream { fill: #fff1c9; }
+.floor .paint-wood { fill: #d99a5b; }
+.floor .paint-dark-wood { fill: #c98245; }
+.floor .paint-machine { fill: #d96d43; }
+.floor .paint-peach { fill: #ffd9a8; }
+.floor .paint-yellow { fill: #ffd23f; }
+.floor .paint-green { fill: #43aa5b; }
+.floor .paint-sky { fill: #d8f3ff; }
+.floor .paint-hill { fill: #4f9d9a; }
+.floor .paint-red { fill: #e4572e; }
+.floor .paint-steel { fill: #8d99ae; }
+.floor .paint-blue { fill: #3f8efc; }
+
+.mood-approval, .mood-waiting { --skin: #fff1c9; --signal: #ffd23f; }
+.mood-live { --skin: #cfe4ff; --signal: #3f8efc; }
+.mood-blocked { --skin: #ffc9c4; --signal: #e63946; }
+.mood-sleeps, .mood-sent { --skin: #d9d9e3; --signal: #9a9bb0; }
+.mood-delivered { --skin: #dff3d2; --signal: #43aa5b; }
+
+.mood-blocked .figure { transform: rotate(-7deg); transform-origin: 60px 150px; }
+
+/* The facts of one issue, in the dialog and in the details */
+.floor-facts h3 { margin: 0; font-size: 1.15rem; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+.floor-facts h3 a { color: var(--ink); }
+.floor-facts a { color: #1a56b0; }
+.floor-facts p { margin: 0.3rem 0 0; overflow-wrap: anywhere; }
+.floor-facts .floor-state { font-size: 0.85rem; color: #5b5c74; }
+.floor-facts .floor-note { font-weight: 600; }
+.floor-facts .floor-request { font-weight: 700; color: #1a56b0; }
+.floor-facts dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem 1rem; margin: 0.7rem 0; font-size: 0.875rem; }
+.floor-facts dt { font-size: 0.8rem; color: #5b5c74; }
+.floor-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+.floor-live { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.6rem; padding: 0.5rem 0.7rem; border-radius: 10px; background: #cfe4ff; }
+.floor-live p { flex: 1 1 100%; margin: 0; }
+.floor-buttons { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.floor-facts form { margin: 0; }
+
+.floor-facts button {
+    min-height: 2.75rem;
+    padding: 0 0.9rem;
+    font-weight: 700;
+    color: var(--ink);
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    background: var(--cream);
+}
+
+.floor-facts button:hover { background: #ece7d5; }
+.floor-facts button:disabled { opacity: 0.5; cursor: not-allowed; }
+.floor-facts form[data-key="approve"] button { color: #ffffff; background: #1f7a34; }
+.floor-facts form[data-key="continue"] button { color: #ffffff; background: #1a56b0; }
+.floor-facts form[data-key="block"] button { color: #b3261e; }
+
+.floor button:focus-visible, .floor a:focus-visible, .floor summary:focus-visible {
+    outline: 3px solid #1a56b0;
+    outline-offset: 3px;
+}
+
+/* The stage area, which floor.js fills */
+.floor-stage:not(:empty) { position: relative; margin: 0 auto; overflow-x: clip; }
+.floor-ground svg, .floor-belt svg { display: block; width: 100%; height: auto; }
+.floor-belt { position: absolute; inset: 0; pointer-events: none; }
+.floor-area { fill: var(--room); stroke: var(--ink); stroke-width: 5; }
+.belt-side, .belt-top, .belt-lines { fill: none; }
+.belt-side { stroke: var(--ink); stroke-width: 66; }
+.belt-top { stroke: var(--belt); stroke-width: 54; }
+.belt-lines { stroke: var(--belt-line); stroke-width: 54; stroke-dasharray: 5 23; }
+
+.floor-stage > .floor-drawing { position: absolute; height: auto; pointer-events: none; }
+.floor-stage-sign { position: absolute; }
+
+.floor-robot-button, .floor-more, .floor-close, .floor-list-entry {
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+}
+
+.floor-robot-button {
+    position: absolute;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    transform: translate(-50%, -97%);
+}
+
+.floor-robot-button .robot { display: block; width: 100%; overflow: visible; }
+
+.floor-robot-button .floor-bubble {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 42%;
+    transform: translateX(-50%);
+}
+
+.floor-robot-button:hover .floor-bubble { background: #ffe9a6; }
+.floor-robot-button:hover, .floor-robot-button:focus-visible { z-index: 1900 !important; }
+
+/* In a full room, only the robots that need the user keep their bubbles. */
+.crowded:is(.mood-sleeps, .mood-works, .mood-checks, .mood-delivered):not(:hover, :focus-visible, [aria-expanded="true"])
+    .floor-bubble { visibility: hidden; }
+
+.floor-robot-button[aria-expanded="true"] .floor-bubble { color: var(--cream); background: var(--ink); }
+
+.floor-more {
+    position: absolute;
+    z-index: 2000;
+    min-width: 2.75rem;
+    height: 2.75rem;
+    padding: 0 0.6rem;
+    font-weight: 800;
+    border: 3px solid var(--ink);
+    border-radius: 999px;
+    background: var(--cream);
+    transform: translate(-50%, -50%);
+}
+
+.floor-dialog {
+    position: absolute;
+    z-index: 3000;
+    width: min(30rem, calc(100% - 20px));
+    padding: 0.9rem 1.1rem 1rem;
+    border: 4px solid var(--ink);
+    border-radius: 16px;
+    background: var(--cream);
+    box-shadow: 7px 7px 0 rgba(35, 36, 58, 0.33);
+}
+
+.floor-dialog::before {
+    position: absolute;
+    top: -14px;
+    left: var(--tail);
+    width: 20px;
+    height: 20px;
+    border: solid var(--ink);
+    border-width: 4px 0 0 4px;
+    background: var(--cream);
+    content: "";
+    transform: translateX(-50%) rotate(45deg);
+}
+
+.floor-dialog.above::before { top: auto; bottom: -14px; transform: translateX(-50%) rotate(225deg); }
+
+.floor-close {
+    position: absolute;
+    top: 0.4rem;
+    right: 0.4rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.5rem;
+    line-height: 1;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+}
+
+.floor-dialog .floor-facts h3, .floor-list .floor-sign { padding-right: 2.6rem; }
+.floor-list { display: flex; flex-direction: column; gap: 0.4rem; max-height: 20rem; overflow-y: auto; }
+.floor-list .floor-sign { padding-bottom: 0.4rem; }
+
+.floor-list-entry {
+    flex: none;
+    min-height: 2.75rem;
+    padding: 0.3rem 0.7rem;
+    font-weight: 600;
+    text-align: left;
+    overflow-wrap: anywhere;
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    background: var(--cream);
+}
+
+/* The movement */
+.floor .tool { transform-origin: 94px 88px; }
+.floor[data-running="true"] .belt-lines { animation: floor-belt-runs 1.5s linear infinite; }
+.floor[data-running="true"] .mood-works .tool { animation: floor-tool-hits 0.7s ease-in-out infinite alternate; }
+.mood-approval .tool, .mood-waiting .tool { animation: floor-flag-waves 0.9s ease-in-out infinite alternate; }
+
+@keyframes floor-belt-runs { to { stroke-dashoffset: -28; } }
+@keyframes floor-tool-hits { to { transform: rotate(-24deg); } }
+@keyframes floor-flag-waves { to { transform: rotate(9deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+    .floor * { animation: none !important; }
+}
+
+/* On a phone, the signs and the bubbles are smaller, so that they do not cover each other. */
+@media (max-width: 560px) {
+    .floor-stage .floor-sign { font-size: 1rem; }
+    .floor-stage .floor-count { font-size: 0.8rem; }
+    .floor-robot-button .floor-bubble { bottom: calc(100% + 2px); padding: 0.1rem 0.4rem; font-size: 0.7rem; border-width: 2px; }
+}
+
+.floor-robot-button.crowded .floor-bubble { width: max-content; max-width: 5.6rem; text-align: center; white-space: normal; }
+
+@media (max-width: 560px) {
+    .floor-robot-button.crowded .floor-bubble { max-width: 4.2rem; line-height: 1.15; }
+}

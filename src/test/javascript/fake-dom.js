@@ -1,6 +1,6 @@
 "use strict";
 
-// A small DOM for the tests of page.js. It knows only the HTML of the board, and it has no dependency.
+// A small DOM for the tests of the page scripts. It knows only the HTML of the board, and it has no dependency.
 
 const ELEMENT_NODE = 1;
 const TEXT_NODE = 3;
@@ -17,6 +17,10 @@ class FakeNode {
         this.ownerDocument = ownerDocument;
         this.parentNode = null;
         this.childNodes = [];
+    }
+
+    get firstChild() {
+        return this.childNodes[0] || null;
     }
 
     get lastChild() {
@@ -88,6 +92,19 @@ class FakeNode {
         return node === this;
     }
 
+    closest(selector) {
+        const [tagName, className] = selector.split(".");
+        let node = this;
+        while (node !== null && node.nodeType === ELEMENT_NODE) {
+            if ((tagName === "" || node.nodeName === tagName.toUpperCase())
+                    && (className === undefined || node.classList.contains(className))) {
+                return node;
+            }
+            node = node.parentNode;
+        }
+        return null;
+    }
+
     // A change of a node outside the document, for example in a parsed fragment, does not count.
     countChangeInDocument() {
         if (this.isConnected) {
@@ -134,6 +151,14 @@ class FakeText extends FakeNode {
     get textContent() {
         return this.text;
     }
+
+    get outerHTML() {
+        return this.text;
+    }
+
+    cloneNode() {
+        return new FakeText(this.text, this.ownerDocument);
+    }
 }
 
 class FakeElement extends FakeNode {
@@ -142,6 +167,48 @@ class FakeElement extends FakeNode {
         this.attributeValues = new Map();
         this.scrollTop = 0;
         this.scrollLeft = 0;
+        this.style = {
+            setProperty(name, value) {
+                this[name] = value;
+            },
+        };
+        this.clientWidth = 0;
+        this.offsetWidth = 0;
+        this.offsetHeight = 0;
+    }
+
+    scrollIntoView() {
+        this.ownerDocument.scrolledTo = this;
+    }
+
+    get outerHTML() {
+        const attributes = this.attributes.map(({ name, value }) => " " + name + "=\"" + value + "\"").join("");
+        return "<" + this.nodeName + attributes + ">" + this.childNodes.map((child) => child.outerHTML).join("")
+                + "</" + this.nodeName + ">";
+    }
+
+    cloneNode() {
+        const clone = this.ownerDocument.createElement(this.nodeName.toLowerCase());
+        this.attributeValues.forEach((value, name) => clone.attributeValues.set(name, value));
+        this.childNodes.forEach((child) => clone.appendChild(child.cloneNode(true)));
+        return clone;
+    }
+
+    get className() {
+        return this.getAttribute("class") || "";
+    }
+
+    set className(name) {
+        this.setAttribute("class", name);
+    }
+
+    set textContent(text) {
+        [...this.childNodes].forEach((child) => this.removeChild(child));
+        this.appendChild(new FakeText(text, this.ownerDocument));
+    }
+
+    get textContent() {
+        return super.textContent;
     }
 
     get attributes() {
@@ -253,6 +320,10 @@ class FakeDocument {
         return tagName === "template" ? new FakeTemplate(tagName, this) : new FakeElement(tagName, this);
     }
 
+    querySelector(selector) {
+        return this.root.querySelector(selector);
+    }
+
     getElementById(id) {
         const visit = (node) => {
             for (const child of node.children) {
@@ -271,8 +342,9 @@ class FakeDocument {
     }
 
     // Sends the event to the listeners of the document, as a browser does after the bubble.
-    dispatch(type, target) {
+    dispatch(type, target, values) {
         const event = {
+            ...values,
             target,
             defaultPrevented: false,
             preventDefault() {

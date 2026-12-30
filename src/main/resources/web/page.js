@@ -7,14 +7,25 @@
     var DEFAULT_CONTENT_ADDRESS = "/board";
     var END_TOLERANCE_PIXELS = 20;
     // The server refuses a fetch of a content without this header, so a tab of an earlier version reloads.
-    var FRAME_MARKER_HEADERS = { "X-Page-Frame": "2" };
+    var FRAME_MARKER_HEADERS = { "X-Page-Frame": "3" };
 
     // Only the nodes that differ from the server HTML change, so the other nodes keep their scroll and focus.
     function updateBoard(html) {
         var board = document.getElementById("board");
+        var wanted = parseHtml(html);
+        if (readView(board) !== readView(wanted)) {
+            window.location.reload();
+            return;
+        }
         var cardsInView = findItemsInView(board, ".cards");
-        updateChildren(board, parseHtml(html));
+        updateChildren(board, wanted);
         cardsInView.forEach(keepItemInView);
+    }
+
+    // Each view of the board can have its own styles and scripts, so another view needs a new load of the page.
+    function readView(content) {
+        var main = content.querySelector("main");
+        return main === null ? null : main.getAttribute("data-view");
     }
 
     function parseHtml(html) {

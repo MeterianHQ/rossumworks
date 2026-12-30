@@ -716,6 +716,28 @@ class WebServerTest {
     }
 
     @Test
+    void onlyTheFactoryFloorLoadsItsFiles() {
+        Optional<String> cookie = logIn();
+
+        assertThat(get("/?view=factory-floor", cookie).body())
+                .contains("href=\"/floor.css\"", "src=\"/floor-belt.js\"", "src=\"/floor.js\"",
+                        "data-source=\"/board?view=factory-floor\"");
+        assertThat(get("/", cookie).body()).doesNotContain("floor");
+    }
+
+    @Test
+    void theFilesOfTheFactoryFloorNeedNoLogin() {
+        assertThat(get("/floor.css", Optional.empty()).headers().firstValue("Content-Type"))
+                .contains("text/css; charset=utf-8");
+        for (String address : List.of("/floor-belt.js", "/floor.js")) {
+            HttpResponse<String> script = get(address, Optional.empty());
+
+            assertThat(script.statusCode()).as(address).isEqualTo(200);
+            assertThat(script.headers().firstValue("Content-Type")).contains("text/javascript; charset=utf-8");
+        }
+    }
+
+    @Test
     void theEventStreamSignalsAChange() throws Exception {
         HttpResponse<InputStream> events = openEvents(logIn());
         assertThat(events.statusCode()).isEqualTo(200);
@@ -1142,8 +1164,8 @@ class WebServerTest {
         Optional<String> cookie = logIn();
 
         assertThat(getWithFetchMode("/board", cookie, "cors").statusCode()).isEqualTo(401);
-        assertThat(getWithFetchModeAndFrame("/board", cookie, "cors", "1").statusCode()).isEqualTo(401);
-        assertThat(getWithFetchModeAndFrame("/board", cookie, "cors", "2").statusCode()).isEqualTo(200);
+        assertThat(getWithFetchModeAndFrame("/board", cookie, "cors", "2").statusCode()).isEqualTo(401);
+        assertThat(getWithFetchModeAndFrame("/board", cookie, "cors", "3").statusCode()).isEqualTo(200);
         assertThat(get("/board", cookie).statusCode()).isEqualTo(200);
     }
 
@@ -1153,7 +1175,7 @@ class WebServerTest {
 
         for (String address : List.of("/board", "/console/content", "/settings/content")) {
             assertThat(getWithFetchMode(address, cookie, "cors").statusCode()).as(address).isEqualTo(401);
-            assertThat(getWithFetchModeAndFrame(address, cookie, "cors", "2").statusCode()).as(address)
+            assertThat(getWithFetchModeAndFrame(address, cookie, "cors", "3").statusCode()).as(address)
                     .isEqualTo(200);
         }
     }
@@ -1169,7 +1191,7 @@ class WebServerTest {
         for (String address : List.of("/board", "/console/content", "/settings/content")) {
             assertThat(getWithAccept(address, cookie, scriptAccept, Optional.empty()).statusCode()).as(address)
                     .isEqualTo(401);
-            assertThat(getWithAccept(address, cookie, scriptAccept, Optional.of("2")).statusCode()).as(address)
+            assertThat(getWithAccept(address, cookie, scriptAccept, Optional.of("3")).statusCode()).as(address)
                     .isEqualTo(200);
         }
     }

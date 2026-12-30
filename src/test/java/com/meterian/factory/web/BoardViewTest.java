@@ -10,6 +10,7 @@ class BoardViewTest {
     void eachValueGivesItsView() {
         assertThat(BoardView.find("stages")).contains(BoardView.STAGES);
         assertThat(BoardView.find("classic")).contains(BoardView.CLASSIC);
+        assertThat(BoardView.find("factory-floor")).contains(BoardView.FACTORY_FLOOR);
     }
 
     @Test
@@ -25,10 +26,13 @@ class BoardViewTest {
         assertThat(BoardView.STAGES.displayName()).isEqualTo("Stages");
         assertThat(BoardView.CLASSIC.value()).isEqualTo("classic");
         assertThat(BoardView.CLASSIC.displayName()).isEqualTo("Classic");
+        assertThat(BoardView.FACTORY_FLOOR.value()).isEqualTo("factory-floor");
+        assertThat(BoardView.FACTORY_FLOOR.displayName()).isEqualTo("Factory floor");
     }
 
     @Test
     void theSettingsPageShowsTheViewsInThisOrder() {
-        assertThat(BoardView.values()).containsExactly(BoardView.STAGES, BoardView.CLASSIC);
+        assertThat(BoardView.values()).containsExactly(BoardView.STAGES, BoardView.CLASSIC,
+                BoardView.FACTORY_FLOOR);
     }
 }

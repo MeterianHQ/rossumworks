@@ -2,7 +2,6 @@ package com.meterian.factory.web;
 
 import com.meterian.factory.agent.ContextUsage;
 import com.meterian.factory.agent.TmuxLiveSessions;
-import com.meterian.factory.board.FactoryState;
 import com.meterian.factory.board.IssueCard;
 import com.meterian.factory.definition.StageNames;
 import com.meterian.factory.state.ActionType;
@@ -13,13 +12,10 @@ import com.meterian.factory.workflow.WorkStop;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 /** Writes the HTML of one card. All text from GitHub and from the agents goes through {@link Html#escape}. */
@@ -27,13 +23,6 @@ final class CardRenderer {
 
     private static final String NO_VALUE = "—";
     private static final String BROWSER_TOOLTIP = "Opens the same conversation in a new tab of this browser.";
-    private static final String GITHUB_ENTER_SENTENCE = "Enter received. The worker stops the current action,"
-            + " and the link goes to a comment of the issue in a few seconds.";
-    private static final String CONTINUE_AFTER_START_SENTENCE =
-            "Continue sent. The factory stops or is stopped, so the issue continues after you click Start.";
-    private static final List<PageAction> ENTER_ACTIONS = List.of(PageAction.ENTER_TERMINAL, PageAction.ENTER_BROWSER);
-    private static final List<PageAction> OTHER_ACTIONS =
-            List.of(PageAction.APPROVE, PageAction.BLOCK, PageAction.START_AGAIN, PageAction.CONTINUE);
 
     private final DateTimeFormatter dateFormat;
 
@@ -45,8 +34,8 @@ final class CardRenderer {
         IssueRecord record = card.record();
         boolean waits = record.action().filter(ActionType::waitsForYou).isPresent();
         Optional<WorkStop> stop = model.findStop(card.issueNumber());
-        List<String> requestLines = findPendingRequestLines(card, model);
-        boolean suspended = !requestLines.isEmpty();
+        CardActions actions = new CardActions(card, model, selection);
+        boolean suspended = actions.isSuspended();
         StringBuilder html = new StringBuilder();
         html.append("<article class=\"").append(describeCardClass(waits, stop, suspended)).append("\" data-key=\"")
                 .append(card.issueNumber()).append("\">");
@@ -55,12 +44,12 @@ final class CardRenderer {
         if (selection.shown() == BoardView.CLASSIC) {
             stop.filter(CardRenderer::knowsTheStage).ifPresent(found -> appendStoppedIn(html, found));
         }
-        appendRequests(html, requestLines);
+        appendRequests(html, actions.requestLines());
         boolean showsTheReason = (waits || stop.isPresent()) && !suspended;
         if (showsTheReason) {
             appendReason(html, record);
         }
-        appendLiveBox(html, card, model, selection, suspended);
+        appendLiveBox(html, card, actions);
         appendReviews(html, record, model.reviewNamesOf(record.issueNumber()));
         appendFacts(html, record, model.limitsOf(record.issueNumber()));
         appendContext(html, Optional.ofNullable(model.contexts().get(card.issueNumber())));
@@ -69,7 +58,7 @@ final class CardRenderer {
             appendNewestNote(html, record);
         }
         card.doneAt().ifPresent(doneAt -> appendDoneDate(html, doneAt));
-        appendActions(html, card, model, selection, suspended);
+        appendActions(html, actions);
         html.append("</article>");
         return html.toString();
     }
@@ -123,35 +112,6 @@ final class CardRenderer {
                 .append("\" target=\"_blank\" rel=\"noopener noreferrer\"").append(attributes).append('>');
     }
 
-    /**
-     * The two Enter buttons share one label, so only the button of the remembered place shows its line. An Enter
-     * from the GitHub app has the place GITHUB_COMMENT and no button, so it gets its own line.
-     */
-    private static List<String> findPendingRequestLines(IssueCard card, PageModel model) {
-        boolean continueRequested = model.continueRequested().contains(card.issueNumber());
-        Set<String> rememberedLabels = model.findRememberedLabels(card.issueNumber());
-        Optional<LivePlace> enterPlace = model.findEnterPlace(card.issueNumber());
-        boolean inBlockTarget = model.isInBlockTarget(card.issueNumber());
-        List<String> lines = new ArrayList<>(Arrays.stream(PageAction.values())
-                .filter(action -> action.enterPlace().isEmpty() || action.enterPlace().equals(enterPlace))
-                .filter(action -> action.isRequestPending(card, continueRequested, rememberedLabels, inBlockTarget))
-                .flatMap(action -> describeRequest(action, model.factoryState()).stream())
-                .toList());
-        if (enterPlace.equals(Optional.of(LivePlace.GITHUB_COMMENT))
-                && PageAction.isEnterRequestPending(card, continueRequested, rememberedLabels)) {
-            lines.addFirst(GITHUB_ENTER_SENTENCE);
-        }
-        return lines;
-    }
-
-    /** The factory starts no issue while it stops or is stopped, so a continue then waits for Start. */
-    private static Optional<String> describeRequest(PageAction action, FactoryState factoryState) {
-        if (action == PageAction.CONTINUE && factoryState != FactoryState.RUNNING) {
-            return Optional.of(CONTINUE_AFTER_START_SENTENCE);
-        }
-        return action.requestSentence();
-    }
-
     /** A request of the page replaces the reason of the wait, so that the owner sees that the click arrived. */
     private void appendRequests(StringBuilder html, List<String> requestLines) {
         for (String line : requestLines) {
@@ -166,14 +126,13 @@ final class CardRenderer {
     }
 
     /** The box shows where the owner opened the live conversation, and the places where it opens again. */
-    private void appendLiveBox(StringBuilder html, IssueCard card, PageModel model, BoardViewSelection selection,
-            boolean suspended) {
+    private void appendLiveBox(StringBuilder html, IssueCard card, CardActions actions) {
         Optional<String> link = card.record().live().flatMap(live -> live.link());
         if (link.isEmpty()) {
             return;
         }
         LivePlace chosenPlace = card.record().live().orElseThrow().place();
-        String openGroup = createOpenGroup(card, model, selection, link.get(), chosenPlace, suspended);
+        String openGroup = createOpenGroup(actions, link.get(), chosenPlace);
         html.append("<div class=\"live-box\"><p class=\"live-title\">Live conversation open</p>")
                 .append("<p class=\"open-label\">").append(describeChosenPlace(chosenPlace));
         if (!openGroup.isEmpty()) {
@@ -198,16 +157,13 @@ final class CardRenderer {
     }
 
     /** Only a full match of the Remote Control pattern becomes the Browser link. Any other value is text. */
-    private String createOpenGroup(IssueCard card, PageModel model, BoardViewSelection selection, String link,
-            LivePlace chosenPlace, boolean suspended) {
+    private String createOpenGroup(CardActions actions, String link, LivePlace chosenPlace) {
         StringBuilder group = new StringBuilder();
-        String fingerprint = CardFingerprint.of(card);
-        if (isPossible(PageAction.OPEN_TERMINAL, card, model)) {
-            appendPlaceForm(group, card.issueNumber(), PageAction.OPEN_TERMINAL, chosenPlace == LivePlace.TERMINAL,
-                    selection, fingerprint, suspended);
+        if (actions.isPossible(PageAction.OPEN_TERMINAL)) {
+            group.append(actions.renderForm(PageAction.OPEN_TERMINAL, chosenPlace == LivePlace.TERMINAL));
         }
         if (TmuxLiveSessions.isRemoteControlLink(link)) {
-            appendExternalLinkStart(group, link, createPlaceAttributes(chosenPlace == LivePlace.BROWSER,
+            appendExternalLinkStart(group, link, CardActions.createPlaceAttributes(chosenPlace == LivePlace.BROWSER,
                     "Browser", BROWSER_TOOLTIP));
             group.append("Browser</a>");
         }
@@ -292,74 +248,22 @@ final class CardRenderer {
     }
 
     /**
-     * The forms work without JavaScript. page.js finds the forms of Block and Start again by their class and asks for a confirm.
-     * Each form sends the fingerprint of the card, so that the server refuses a form from an old page.
-     * The Enter buttons are one group after the other forms. When an Enter becomes possible, the other buttons do not move.
+     * The forms work without JavaScript. The Enter buttons are one group after the other forms. When an Enter becomes
+     * possible, the other buttons do not move.
      */
-    private void appendActions(StringBuilder html, IssueCard card, PageModel model, BoardViewSelection selection,
-            boolean suspended) {
-        String fingerprint = CardFingerprint.of(card);
-        List<PageAction> enterActions = ENTER_ACTIONS.stream()
-                .filter(action -> isPossible(action, card, model))
+    private void appendActions(StringBuilder html, CardActions actions) {
+        List<PageAction> enterActions = actions.possibleActions().stream()
+                .filter(action -> action.enterPlace().isPresent())
                 .toList();
         html.append("<div class=\"actions\">");
-        for (PageAction action : OTHER_ACTIONS) {
-            if (isPossible(action, card, model)) {
-                appendFormStart(html, card.issueNumber(), action, selection, fingerprint);
-                html.append(suspended ? "<button disabled>" : "<button>").append(action.buttonText())
-                        .append("</button></form>");
-            }
-        }
+        actions.possibleActions().stream().filter(action -> action.enterPlace().isEmpty())
+                .forEach(action -> html.append(actions.renderForm(action)));
         if (!enterActions.isEmpty()) {
             html.append("<div class=\"enter-group\">");
-            for (PageAction action : enterActions) {
-                appendPlaceForm(html, card.issueNumber(), action, false, selection, fingerprint, suspended);
-            }
+            enterActions.forEach(action -> html.append(actions.renderForm(action)));
             html.append("</div>");
         }
         html.append("</div>");
-    }
-
-    private static boolean isPossible(PageAction action, IssueCard card, PageModel model) {
-        return action.isPossible(card, model.continueRequested().contains(card.issueNumber()),
-                model.findRememberedLabels(card.issueNumber()), model.viewerOnThisMachine(),
-                model.liveModeAvailable(), model.isInBlockTarget(card.issueNumber()));
-    }
-
-    /** A button of a place has a tooltip. Its accessible name has the name of the button and the tooltip. */
-    private void appendPlaceForm(StringBuilder html, int issueNumber, PageAction action, boolean current,
-            BoardViewSelection selection, String fingerprint, boolean suspended) {
-        appendFormStart(html, issueNumber, action, selection, fingerprint);
-        html.append("<button").append(createPlaceAttributes(current, action.buttonText(), action.tooltip()))
-                .append(suspended ? " disabled>" : ">").append(action.buttonText()).append("</button></form>");
-    }
-
-    /**
-     * The form of Enter in Browser opens the wait page in a new tab, so that the browser does not block it.
-     * The key lets page.js remove the form of an action that goes away, so the focus does not go to another action.
-     */
-    private void appendFormStart(StringBuilder html, int issueNumber, PageAction action, BoardViewSelection selection,
-            String fingerprint) {
-        String formAddress = selection.keepViewOfAddress("/issues/" + issueNumber + "/" + action.pathName());
-        html.append("<form method=\"post\" action=\"").append(formAddress)
-                .append("\" data-key=\"").append(action.pathName()).append('"');
-        if (action == PageAction.BLOCK) {
-            html.append(" class=\"confirm-block\" data-issue=\"").append(issueNumber).append('"');
-        }
-        if (action == PageAction.START_AGAIN) {
-            html.append(" class=\"confirm-start-again\" data-issue=\"").append(issueNumber).append('"');
-        }
-        if (action == PageAction.ENTER_BROWSER) {
-            html.append(" target=\"_blank\"");
-        }
-        html.append("><input type=\"hidden\" name=\"").append(CardFingerprint.FIELD_NAME).append("\" value=\"")
-                .append(fingerprint).append("\">");
-    }
-
-    private static String createPlaceAttributes(boolean current, String name, String tooltip) {
-        String tooltipText = Html.escape(tooltip);
-        return (current ? " class=\"current\"" : "") + " data-tip=\"" + tooltipText + "\" aria-label=\""
-                + Html.escape(name) + ". " + tooltipText + "\"";
     }
 
     private static String capitalize(String text) {

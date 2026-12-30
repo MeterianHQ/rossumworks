@@ -6,11 +6,13 @@ import static com.meterian.factory.testing.TemporaryRepository.createClone;
 import static com.meterian.factory.testing.TemporaryRepository.run;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.environment.CommandContext;
 import com.meterian.factory.environment.CommandType;
 import com.meterian.factory.environment.ResultFiles;
+import com.meterian.factory.git.GitException;
 import com.meterian.factory.git.ProcessGit;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -183,9 +185,19 @@ class IssueTransfersDockerTest {
         assertThat(Files.isRegularFile(worktree.resolve("new-link"), LinkOption.NOFOLLOW_LINKS)).isTrue();
         git.commitAll(worktree, "The merge");
         assertThat(git.parentsOf(worktree, "HEAD")).hasSize(2);
+        assumeTrue(supportsTreeFormat(), "This git does not support ls-tree --format, which needs git 2.36");
         assertThat(run(worktree, "ls-tree", "--format=%(objectmode) %(path)", "HEAD").lines()).containsExactly(
                 "100644 .gitignore", "100644 a.txt", "120000 link", "120000 new-link", "100755 new-tool.sh",
                 "100755 tool.sh");
+    }
+
+    private boolean supportsTreeFormat() {
+        try {
+            run(worktree, "ls-tree", "--format=%(path)", "HEAD");
+            return true;
+        } catch (GitException exception) {
+            return false;
+        }
     }
 
     @Test

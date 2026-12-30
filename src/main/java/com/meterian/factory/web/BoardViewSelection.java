@@ -15,11 +15,11 @@ import java.util.Optional;
  * @param saved     the view of the cookie, which the Settings page shows as selected
  * @param inAddress true when the address has the parameter view
  */
-record BoardViewSelection(BoardView shown, BoardView saved, boolean inAddress) {
+public record BoardViewSelection(BoardView shown, BoardView saved, boolean inAddress) {
 
     static final String PARAMETER_NAME = "view";
     static final String COOKIE_NAME = "board-view";
-    static final BoardViewSelection DEFAULT = new BoardViewSelection(BoardView.STAGES, BoardView.STAGES, false);
+    public static final BoardViewSelection DEFAULT = new BoardViewSelection(BoardView.STAGES, BoardView.STAGES, false);
 
     private static final Duration COOKIE_LIFETIME = Duration.ofDays(365);
 

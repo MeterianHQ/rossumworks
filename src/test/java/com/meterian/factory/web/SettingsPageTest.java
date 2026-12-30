@@ -161,6 +161,7 @@ class SettingsPageTest {
                 + "<select id=\"board-view\" name=\"view\">"
                 + "<option value=\"stages\" selected>Stages</option>"
                 + "<option value=\"classic\">Classic</option>"
+                + "<option value=\"factory-floor\">Factory floor</option>"
                 + "</select><button>Apply</button></form></section>");
     }
 

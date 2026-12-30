@@ -1,5 +1,6 @@
 package com.meterian.factory.web;
 
+import com.meterian.factory.agent.ContextUsage;
 import com.meterian.factory.agent.UsageWindow;
 import com.meterian.factory.board.BoardSnapshot;
 import com.meterian.factory.board.FactoryState;
@@ -16,7 +17,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /** Builds a page model for the tests of the header and of the pages. The page renders at NOW, in UTC. */
-final class PageModelBuilder {
+public final class PageModelBuilder {
 
     static final Instant NOW = Instant.parse("2026-11-02T10:00:00Z");
     static final Duration POLL_INTERVAL = Duration.ofSeconds(60);
@@ -35,6 +36,37 @@ final class PageModelBuilder {
     private List<IssueCard> cards = List.of();
     private List<String> columns = List.of("queued", "in-progress", "in-review", "done");
 
+    private Map<Integer, Map<String, Integer>> limits = Map.of();
+    private Map<Integer, List<String>> reviewNames = Map.of();
+    private Set<Integer> inBlockTarget = Set.of();
+    private Map<Integer, ContextUsage> contexts = Map.of();
+    private Map<Integer, Set<String>> rememberedLabels = Map.of();
+
+    public PageModelBuilder limits(Map<Integer, Map<String, Integer>> limitsByIssue) {
+        limits = limitsByIssue;
+        return this;
+    }
+
+    public PageModelBuilder reviewNames(Map<Integer, List<String>> namesByIssue) {
+        reviewNames = namesByIssue;
+        return this;
+    }
+
+    public PageModelBuilder inBlockTarget(Integer... issueNumbers) {
+        inBlockTarget = Set.of(issueNumbers);
+        return this;
+    }
+
+    public PageModelBuilder contexts(Map<Integer, ContextUsage> contextsByIssue) {
+        contexts = contextsByIssue;
+        return this;
+    }
+
+    public PageModelBuilder rememberedLabels(Map<Integer, Set<String>> labelsByIssue) {
+        rememberedLabels = labelsByIssue;
+        return this;
+    }
+
     PageModelBuilder lastCheckAt(Instant time) {
         lastCheckAt = Optional.of(time);
         return this;
@@ -50,7 +82,7 @@ final class PageModelBuilder {
         return this;
     }
 
-    PageModelBuilder stops(Map<Integer, WorkStop> workStops) {
+    public PageModelBuilder stops(Map<Integer, WorkStop> workStops) {
         stops = workStops;
         return this;
     }
@@ -75,7 +107,7 @@ final class PageModelBuilder {
         return this;
     }
 
-    PageModelBuilder factoryState(FactoryState state) {
+    public PageModelBuilder factoryState(FactoryState state) {
         factoryState = state;
         return this;
     }
@@ -95,21 +127,21 @@ final class PageModelBuilder {
         return this;
     }
 
-    PageModelBuilder cards(IssueCard... issueCards) {
+    public PageModelBuilder cards(IssueCard... issueCards) {
         cards = List.of(issueCards);
         return this;
     }
 
-    PageModelBuilder columns(String... names) {
+    public PageModelBuilder columns(String... names) {
         columns = List.of(names);
         return this;
     }
 
-    PageModel build() {
+    public PageModel build() {
         BoardSnapshot board = new BoardSnapshot(NOW.minus(Duration.ofHours(2)), lastCheckAt, cards, 7);
-        return new PageModel(board, NOW, issuesInWork, 2, Map.of(), Map.of(), Set.of(), stops,
-                IsolationMode.SAME_USER, POLL_INTERVAL, usageWindows, phasesResumeAt, budget, Map.of(), Set.of(),
-                Map.of(), Map.of(), repositoryFullName, true, true, warning, factoryState, collectionPaused,
+        return new PageModel(board, NOW, issuesInWork, 2, limits, reviewNames, inBlockTarget, stops,
+                IsolationMode.SAME_USER, POLL_INTERVAL, usageWindows, phasesResumeAt, budget, contexts, Set.of(),
+                rememberedLabels, Map.of(), repositoryFullName, true, true, warning, factoryState, collectionPaused,
                 columns, feature);
     }
 }
