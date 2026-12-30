@@ -97,7 +97,8 @@ back to the robot. The dialog does not stop the use of the other robots.
 - On a wide screen, the belt goes around: the first half of the rooms is at the top, and the other half is at the
   bottom. With more than six rooms, the belt goes from side to side, with three rooms in each row.
 - On a narrow screen, each room has its own row, and the belt goes from side to side.
-- The first room and the last room are narrower than the others. The width of a room does not change with its issues.
+- The first room and the last room are narrower than the others. In a row of three rooms, the last room is not
+  narrower, because it also needs space for the truck. The width of a room does not change with its issues.
 - When an issue changes its room, its robot rides along the belt for 1.3 seconds or less.
 - The belt runs when the factory runs. It stops when the factory is stopped.
 - With `prefers-reduced-motion`, the belt does not run, and a robot goes to its new place at once.
@@ -123,7 +124,8 @@ sections, so it knows no stage name and no button.
 - **Without the script:** the person sees the sections, with the robots in rows and the details in `<details>`
   elements. All the buttons work.
 - **After a button:** a button sends a form, and the browser loads the page again. `floor.js` keeps the places of the
-  robots and the open issue in `sessionStorage`. Thus the dialog opens again.
+  robots and the open issue in `sessionStorage`. Thus the dialog opens again and gets the focus. After any other load,
+  the dialog stays closed.
 
 ### The change of the view in an open tab
 

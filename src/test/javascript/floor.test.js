@@ -78,6 +78,9 @@ function openFloor(rooms, options = {}) {
 
         observe() {}
     }
+    if (options.refuseConfirm) {
+        document.addEventListener("submit", (event) => event.preventDefault());
+    }
     const context = vm.createContext({ document, window, MutationObserver: FakeMutationObserver });
     SCRIPTS.forEach((script) => vm.runInContext(script, context));
     return floor;
@@ -130,7 +133,7 @@ test("each issue has one robot with its label", () => {
     assert.strictEqual(floor.stage.querySelectorAll("button.floor-robot-button").length, 3);
     assert.strictEqual(findRobot(floor, 9).getAttribute("aria-label"), "#9 Title");
     assert.strictEqual(findRobot(floor, 9).getAttribute("aria-expanded"), "false");
-    assert.strictEqual(findDialog(floor), null);
+    assert.ok(findDialog(floor) === null);
 });
 
 test("a full room has a button that lists all its issues", () => {
@@ -169,7 +172,7 @@ test("the robots of a full room have the class crowded", () => {
 test("a room without hidden issues has no list button", () => {
     const floor = openFloor({ done: [{ number: 1 }] });
 
-    assert.strictEqual(floor.stage.querySelector("button.floor-more"), null);
+    assert.ok(floor.stage.querySelector("button.floor-more") === null);
 });
 
 test("a click on a robot opens the dialog with the facts and the buttons", () => {
@@ -197,7 +200,7 @@ test("each way to close the dialog gives the focus back to the robot", () => {
         const floor = openFloor({ work: [{ number: 9 }] });
         openRobot(floor, 9);
         close(floor);
-        assert.strictEqual(findDialog(floor), null, name);
+        assert.ok(findDialog(floor) === null, name);
         assert.ok(floor.document.activeElement === findRobot(floor, 9), name);
     });
 });
@@ -209,7 +212,7 @@ test("a click in the dialog or outside the floor does not close it", () => {
     click(floor, findDialog(floor).querySelector("p"));
     click(floor, floor.document.body);
 
-    assert.notStrictEqual(findDialog(floor), null);
+    assert.ok(findDialog(floor) !== null);
 });
 
 test("an update without a change moves nothing and keeps the dialog and the focus", () => {
@@ -297,8 +300,8 @@ test("the dialog closes when its issue leaves the board", () => {
     updateRooms(floor, { work: [{ number: 10 }] });
     finishRides(floor);
 
-    assert.strictEqual(findDialog(floor), null);
-    assert.strictEqual(findRobot(floor, 9), null);
+    assert.ok(findDialog(floor) === null);
+    assert.ok(findRobot(floor, 9) === null);
 });
 
 test("the dialog and the robots stay when the window becomes narrow", () => {
@@ -345,15 +348,71 @@ test("the page scrolls to the dialog that a click opens", () => {
     assert.ok(floor.document.scrolledTo === findDialog(floor));
 });
 
-test("after a new load, the robot rides from its last place and the dialog is open again", () => {
+function submitButton(floor) {
+    floor.document.dispatch("submit", findDialog(floor).querySelector("form"));
+}
+
+test("the load after a button of the dialog opens the dialog again and gives it the focus", () => {
     const storage = new Map();
     const before = openFloor({ work: [{ number: 9 }] }, { storage });
     openRobot(before, 9);
+    submitButton(before);
+    updateRooms(before, { work: [{ number: 9, note: "Update before the load" }] });
+
+    const after = openFloor({ work: [{ number: 9 }] }, { storage });
+
+    assert.ok(after.document.activeElement === after.stage.querySelector("button.floor-close"));
+    assert.ok(findDialog(openFloor({ work: [{ number: 9 }] }, { storage })) === null);
+});
+
+test("a load without a button of the dialog does not open the dialog", () => {
+    const storage = new Map();
+    openRobot(openFloor({ work: [{ number: 9 }] }, { storage }), 9);
+
+    const after = openFloor({ work: [{ number: 9 }] }, { storage });
+
+    assert.ok(findDialog(after) === null);
+    assert.ok(after.document.activeElement === after.document.body);
+});
+
+test("a button that the person does not confirm does not open the dialog at the next load", () => {
+    const storage = new Map();
+    const before = openFloor({ work: [{ number: 9 }] }, { storage, refuseConfirm: true });
+    openRobot(before, 9);
+    submitButton(before);
+
+    assert.ok(findDialog(openFloor({ work: [{ number: 9 }] }, { storage })) === null);
+});
+
+test("a button that opens a new tab does not open the dialog at the next load", () => {
+    const storage = new Map();
+    const before = openFloor({ work: [{ number: 9 }] }, { storage });
+    openRobot(before, 9);
+    findDialog(before).querySelector("form").setAttribute("target", "_blank");
+    submitButton(before);
+
+    assert.ok(findDialog(openFloor({ work: [{ number: 9 }] }, { storage })) === null);
+});
+
+test("the load after a button works when the issue is not on the board now", () => {
+    const storage = new Map();
+    const before = openFloor({ work: [{ number: 9 }] }, { storage });
+    openRobot(before, 9);
+    submitButton(before);
+
+    assert.ok(findDialog(openFloor({ work: [{ number: 10 }] }, { storage })) === null);
+});
+
+test("after a new load, the robot rides from its last place with its open dialog", () => {
+    const storage = new Map();
+    const before = openFloor({ work: [{ number: 9 }] }, { storage });
+    openRobot(before, 9);
+    submitButton(before);
 
     const after = openFloor({ review: [{ number: 9 }] }, { storage });
 
     assert.strictEqual(readPlace(after, 9), readPlace(before, 9));
-    assert.notStrictEqual(findDialog(after), null);
+    assert.ok(findDialog(after) !== null);
     finishRides(after);
     assert.strictEqual(readPlace(after, 9), readPlace(openFloor({ review: [{ number: 9 }] }), 9));
 });
@@ -366,7 +425,7 @@ test("the floor works without the storage, or with a wrong value in it", () => {
     wrongValues.forEach((value) => {
         const floor = openFloor({ work: [{ number: 9 }] }, { storage: new Map([[STORAGE_KEY, value]]) });
         assert.strictEqual(readPlace(floor, 9), expected, value);
-        assert.strictEqual(findDialog(floor), null, value);
+        assert.ok(findDialog(floor) === null, value);
     });
 });
 

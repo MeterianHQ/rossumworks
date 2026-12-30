@@ -11,6 +11,8 @@
     var ROOM_MARGIN = 55;
     var END_ROOM_WEIGHT = 1;
     var MIDDLE_ROOM_WEIGHT = 2.2;
+    // In a row of this number of rooms, a narrow last room has no space for a robot at the truck.
+    var ROOMS_OF_FULL_ROW = 3;
     var MAXIMUM_ROOMS_OF_LOOP = 6;
     var ROOMS_IN_WIDE_ROW = 3;
     // The space of the truck at the end of the belt.
@@ -160,7 +162,7 @@
     function createRooms(row, rowCount, allRoomCount, size, loop, floorHeight) {
         var weights = [];
         for (var index = 0; index < row.roomCount; index++) {
-            weights.push(isEndRoom(row.firstRoom + index, allRoomCount) ? END_ROOM_WEIGHT : MIDDLE_ROOM_WEIGHT);
+            weights.push(isNarrowRoom(row, index, allRoomCount) ? END_ROOM_WEIGHT : MIDDLE_ROOM_WEIGHT);
         }
         var allWeights = weights.reduce(function (sum, weight) {
             return sum + weight;
@@ -175,8 +177,9 @@
         });
     }
 
-    function isEndRoom(index, allRoomCount) {
-        return index === 0 || index === allRoomCount - 1;
+    function isNarrowRoom(row, indexInRow, allRoomCount) {
+        var index = row.firstRoom + indexInRow;
+        return index === 0 || (index === allRoomCount - 1 && row.roomCount < ROOMS_OF_FULL_ROW);
     }
 
     function createRoom(row, area, size, loop, floorHeight) {

@@ -26,6 +26,8 @@
     // The number of the open issue, or the key of the room with the open list. One of them or none is open.
     var openIssue = null;
     var openRoom = null;
+    // The issue whose dialog the next load opens again. Only a button of the dialog sets it.
+    var issueOfNextLoad = null;
 
     function findFloor() {
         return document.querySelector("main.floor");
@@ -519,11 +521,21 @@
         }
     }
 
-    // A button of the dialog loads the page again. The next page starts with these places and this open issue.
+    // A button of the dialog loads the page again, but not without the confirm, and not when it opens a new tab.
+    function handleSubmit(event) {
+        var form = event.target;
+        if (!event.defaultPrevented && form.closest("div.floor-dialog") !== null
+                && form.getAttribute("target") !== "_blank") {
+            issueOfNextLoad = openIssue;
+            saveState();
+        }
+    }
+
+    // The next page starts with these places.
     function saveState() {
         try {
             window.sessionStorage.setItem(STORAGE_KEY,
-                JSON.stringify({ layout: layoutName, places: targets, openIssue: openIssue }));
+                JSON.stringify({ layout: layoutName, places: targets, openIssue: issueOfNextLoad }));
         } catch (exception) {
             // Without the storage, the robots start at their places.
         }
@@ -567,10 +579,20 @@
         }
     }
 
-    openIssue = readSavedIssue();
+    // The dialog gets the focus again, so a person with a keyboard continues at the same place.
+    function openDialogAgain(issueNumber) {
+        if (issueNumber !== null && findStage() !== null && findSourceRobot(issueNumber) !== null) {
+            openDialog(issueNumber, null);
+        }
+    }
+
+    var issueOfLastPage = readSavedIssue();
     updateFloor();
+    openDialogAgain(issueOfLastPage);
     document.addEventListener("click", handleClick);
     document.addEventListener("keydown", handleKey);
+    // page.js is first in the page, so it asks for the confirm before this listener.
+    document.addEventListener("submit", handleSubmit);
     window.addEventListener("resize", updateFloor);
     new MutationObserver(handleChanges).observe(document.getElementById("board"),
         { attributes: true, characterData: true, childList: true, subtree: true });

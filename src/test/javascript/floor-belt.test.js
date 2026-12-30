@@ -115,6 +115,17 @@ test("a room shows no more robots than its maximum", () => {
     assert.strictEqual(places.hiddenCount, 5);
 });
 
+test("the last room shows two robots for two issues, and a robot for more issues, with each number of rooms", () => {
+    [true, false].forEach((wide) => {
+        for (let roomCount = 1; roomCount <= 14; roomCount++) {
+            const lastRoom = FloorBelt.create(roomCount, wide).rooms[roomCount - 1];
+            const name = roomCount + " rooms, wide: " + wide;
+            assert.strictEqual(FloorBelt.findPlaces(lastRoom, 2, 3).distances.length, 2, name);
+            assert.ok(FloorBelt.findPlaces(lastRoom, 20, 3).distances.length >= 1, name);
+        }
+    });
+});
+
 test("the button of the hidden robots has a place of its own after the last robot", () => {
     const full = FloorBelt.findPlaces({ start: 0, end: 700 }, 30, 100);
     const limited = FloorBelt.findPlaces({ start: 0, end: 1000 }, 8, 3);
