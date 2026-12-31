@@ -1121,7 +1121,7 @@ class WebServerTest {
 
     @Test
     void theAvatarHasItsImageTypeAndTheSecurityHeaders() {
-        HttpResponse<String> answer = get("/settings/avatar", logIn());
+        HttpResponse<String> answer = get("/settings/avatar?version=1", logIn());
 
         assertThat(answer.statusCode()).isEqualTo(200);
         assertThat(answer.headers().firstValue("Content-Type")).contains("image/png");

@@ -48,7 +48,7 @@ final class AvatarHandler implements HttpHandler {
         }
     }
 
-    /** The browser keeps the image, so an update of the page does not load it again. */
+    /** The browser keeps the image. The page gives a new image a new version in its address. */
     private static void sendImage(HttpExchange exchange, AvatarImage image) throws IOException {
         exchange.getResponseHeaders().set("Content-Type", image.contentType());
         exchange.getResponseHeaders().set("Cache-Control", "private, max-age=3600");

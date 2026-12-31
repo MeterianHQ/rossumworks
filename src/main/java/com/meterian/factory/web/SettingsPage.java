@@ -126,9 +126,8 @@ public final class SettingsPage {
         String login = Html.escape(account.login());
         html.append("<dt>GitHub account</dt><dd><a class=\"account\" href=\"").append(GITHUB_ADDRESS).append(login)
                 .append("\" target=\"_blank\" rel=\"noopener noreferrer\">");
-        if (account.avatar().get().isPresent()) {
-            html.append("<img src=\"").append(AvatarHandler.ADDRESS).append("\" alt=\"\" width=\"24\" height=\"24\">");
-        }
+        account.avatar().get().ifPresent(avatar -> html.append("<img src=\"").append(AvatarHandler.ADDRESS)
+                .append("?version=").append(avatar.version()).append("\" alt=\"\" width=\"24\" height=\"24\">"));
         html.append(login).append("</a></dd>");
     }
 

@@ -9,6 +9,10 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 /** Downloads the avatar one time, and keeps it in memory. The request does not contain the GitHub token. */
@@ -17,16 +21,22 @@ public final class AvatarDownload implements Supplier<Optional<AvatarImage>> {
     static final int SIZE_LIMIT = 1024 * 1024;
 
     private static final System.Logger LOGGER = System.getLogger(AvatarDownload.class.getName());
-    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
+    private static final Duration DEFAULT_TIME_LIMIT = Duration.ofSeconds(30);
     private static final int HTTP_OK = 200;
     /** SVG is not in the list, because an SVG file can contain a script. */
     private static final Set<String> IMAGE_TYPES = Set.of("image/png", "image/jpeg", "image/gif", "image/webp");
 
     private final HttpClient httpClient;
+    private final Duration timeLimit;
     private volatile Optional<AvatarImage> avatar = Optional.empty();
 
     public AvatarDownload(HttpClient httpClient) {
+        this(httpClient, DEFAULT_TIME_LIMIT);
+    }
+
+    AvatarDownload(HttpClient httpClient, Duration timeLimit) {
         this.httpClient = httpClient;
+        this.timeLimit = timeLimit;
     }
 
     /** Downloads in the background, so that a slow download does not delay the start of the worker. */
@@ -39,18 +49,29 @@ public final class AvatarDownload implements Supplier<Optional<AvatarImage>> {
         return avatar;
     }
 
+    /** The time limit includes the content of the image, because the timeout of a request ends at its headers. */
     private void download(URI address) {
+        FutureTask<AvatarImage> request = new FutureTask<>(() -> requestImage(address));
+        Thread.ofVirtual().name("avatar-request").start(request);
         try {
-            avatar = Optional.of(requestImage(address));
-        } catch (IOException | IllegalArgumentException exception) {
-            LOGGER.log(System.Logger.Level.WARNING, "The worker cannot download the avatar: " + exception.getMessage());
+            avatar = Optional.of(request.get(timeLimit.toMillis(), TimeUnit.MILLISECONDS));
+        } catch (TimeoutException exception) {
+            request.cancel(true);
+            reportFailure("the download did not end in " + timeLimit.toSeconds() + " seconds");
+        } catch (ExecutionException exception) {
+            reportFailure(exception.getCause().toString());
         } catch (InterruptedException exception) {
+            request.cancel(true);
             Thread.currentThread().interrupt();
         }
     }
 
+    private static void reportFailure(String reason) {
+        LOGGER.log(System.Logger.Level.WARNING, "The worker cannot download the avatar: " + reason);
+    }
+
     private AvatarImage requestImage(URI address) throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(address).timeout(REQUEST_TIMEOUT).GET().build();
+        HttpRequest request = HttpRequest.newBuilder(address).GET().build();
         HttpResponse<InputStream> response = httpClient.send(request, HttpResponse.BodyHandlers.ofInputStream());
         try (InputStream body = response.body()) {
             if (response.statusCode() != HTTP_OK) {

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 
+import com.meterian.factory.account.AvatarDownload;
 import com.meterian.factory.account.FactoryAccount;
 import com.meterian.factory.configuration.ClaudeSettings;
 import com.meterian.factory.configuration.FactoryConfiguration;
@@ -23,6 +24,7 @@ import com.meterian.factory.events.FactoryVersion;
 import com.meterian.factory.feature.WorkFolderLock;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.github.GitHubClient;
+import com.meterian.factory.github.GitHubAccount;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.process.ProcessGroupLauncher;
 import com.meterian.factory.provider.ApiKeyProvider;
@@ -714,6 +716,16 @@ class MainTest {
         assertThat(Main.findClaudeHome(Map.of("CLAUDE_CONFIG_DIR", " "), Path.of("/home/u")))
                 .isEqualTo(Path.of("/home/u/.claude"));
         assertThat(Main.findClaudeHome(Map.of(), Path.of("/home/u"))).isEqualTo(Path.of("/home/u/.claude"));
+    }
+
+    @Test
+    void downloadsTheAvatarOnlyWithAWebSection() throws Exception {
+        GitHubAccount account = new GitHubAccount("factory-bot", Optional.of(URI.create("http://127.0.0.1:1/avatar")));
+        AvatarDownload download = new AvatarDownload(Main.createHttpClient());
+
+        assertThat(Main.startAvatarDownload(configuration(Optional.empty()), account, download)).isEmpty();
+        assertThat(Main.startAvatarDownload(configuration(Optional.of(webSettings("127.0.0.1", 0))), account, download))
+                .isPresent();
     }
 
     @Test

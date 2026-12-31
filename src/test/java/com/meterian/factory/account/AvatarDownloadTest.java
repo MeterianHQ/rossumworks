@@ -4,10 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,7 +48,11 @@ class AvatarDownloadTest {
     }
 
     private void downloadAvatar() throws InterruptedException {
-        download.start(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/avatar")).join();
+        download.start(avatarAddress()).join();
+    }
+
+    private URI avatarAddress() {
+        return URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/avatar");
     }
 
     @Test
@@ -94,6 +102,38 @@ class AvatarDownloadTest {
         downloadAvatar();
 
         assertThat(download.get()).isEmpty();
+    }
+
+    /** The server sends one byte again and again, so only a limit of the full download ends the request. */
+    @Test
+    void aDownloadThatDoesNotEndStopsAtTheTimeLimit() throws Exception {
+        CountDownLatch connectionClosed = new CountDownLatch(1);
+        server.createContext("/avatar", exchange -> {
+            exchange.getResponseHeaders().set("Content-Type", "image/png");
+            exchange.sendResponseHeaders(200, 0);
+            sendBytesUntilTheConnectionCloses(exchange.getResponseBody());
+            connectionClosed.countDown();
+        });
+        AvatarDownload shortDownload = new AvatarDownload(HttpClient.newHttpClient(), Duration.ofMillis(300));
+
+        shortDownload.start(avatarAddress()).join();
+
+        assertThat(shortDownload.get()).isEmpty();
+        assertThat(connectionClosed.await(10, TimeUnit.SECONDS)).isTrue();
+    }
+
+    private static void sendBytesUntilTheConnectionCloses(OutputStream body) {
+        try {
+            while (true) {
+                body.write(1);
+                body.flush();
+                Thread.sleep(20);
+            }
+        } catch (IOException exception) {
+            return;
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @Test

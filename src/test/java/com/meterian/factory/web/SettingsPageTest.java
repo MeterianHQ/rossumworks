@@ -133,8 +133,18 @@ class SettingsPageTest {
 
         assertThat(html).contains("<h2>Worker</h2><dl><dt>GitHub account</dt>"
                 + "<dd><a class=\"account\" href=\"https://github.com/factory-bot\" target=\"_blank\" "
-                + "rel=\"noopener noreferrer\"><img src=\"/settings/avatar\" alt=\"\" width=\"24\" height=\"24\">"
+                + "rel=\"noopener noreferrer\">"
+                + "<img src=\"/settings/avatar?version=20\" alt=\"\" width=\"24\" height=\"24\">"
                 + "factory-bot</a></dd>");
+    }
+
+    @Test
+    void aNewAvatarHasANewAddress() {
+        String oldHtml = page.renderContent(new PageModelBuilder().build());
+        avatar = Optional.of(new AvatarImage("image/png", new byte[] {2}));
+
+        assertThat(page.renderContent(new PageModelBuilder().build())).isNotEqualTo(oldHtml)
+                .contains("<img src=\"/settings/avatar?version=");
     }
 
     @Test

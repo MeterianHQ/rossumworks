@@ -533,11 +533,13 @@ public final class Main {
         Worker worker = new Worker(configuration, gitHub, workflow, definitions, phaseStopper, shared.pageRequests(),
                 workerLogin, executor, liveSessions, Clock.systemUTC(), shared.board(), shared.factorySwitch(),
                 shared.collectionSwitch(), shared.lostIssues(), shared.events(), environment.resultFiles());
+        AvatarDownload avatarDownload = new AvatarDownload(createHttpClient());
+        startAvatarDownload(configuration, gitHubAccount, avatarDownload);
         Optional<WebServer> webServer = createWebServer(configuration, shared, liveSessions, provider.hasLiveMode(),
                 createLabelWriter(gitHub),
                 definitions, () -> worker.findFeatureWarning().or(definitions::warning),
                 worker::countUsedSlots, worker::countRunningWork, worker::requestEarlyPoll,
-                environment.sessionFiles(), createFactoryAccount(configuration, gitHubAccount));
+                environment.sessionFiles(), new FactoryAccount(workerLogin, avatarDownload));
         startWebServerIfPresent(webServer, configuration, errors, worker);
         ContinueRequestWatcher continueWatcher = environment.liveFolder().createContinueWatcher(() -> {
             shared.board().recordRequestChange();
@@ -637,12 +639,9 @@ public final class Main {
     }
 
     /** Only the web page shows the avatar, so a worker without a web section does not download it. */
-    private static FactoryAccount createFactoryAccount(FactoryConfiguration configuration, GitHubAccount account) {
-        AvatarDownload download = new AvatarDownload(createHttpClient());
-        if (configuration.web().isPresent()) {
-            account.avatarAddress().ifPresent(download::start);
-        }
-        return new FactoryAccount(account.login(), download);
+    static Optional<Thread> startAvatarDownload(FactoryConfiguration configuration, GitHubAccount account,
+                                                AvatarDownload download) {
+        return configuration.web().flatMap(settings -> account.avatarAddress()).map(download::start);
     }
 
     /** The page gets only the label request of the GitHub client. */
