@@ -1,7 +1,9 @@
 package com.meterian.factory.web;
 
+import com.meterian.factory.account.FactoryAccount;
 import com.meterian.factory.board.FactoryState;
 import com.meterian.factory.definition.Condition;
+import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.workflow.WorkStop;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -16,6 +18,7 @@ import java.util.stream.Collectors;
  */
 public final class SettingsPage {
 
+    private static final String GITHUB_ADDRESS = "https://github.com/";
     private static final String SOURCE_ADDRESS = "https://github.com/MeterianHQ/rossumworks";
 
     private final PageHeader header;
@@ -23,12 +26,14 @@ public final class SettingsPage {
     private final UsageMeter usageMeter;
     private final DateTimeFormatter timeFormat;
     private final String version;
+    private final FactoryAccount account;
 
-    public SettingsPage(ZoneId zone, String version) {
+    public SettingsPage(ZoneId zone, String version, FactoryAccount account) {
         this.header = new PageHeader(zone);
         this.usageMeter = new UsageMeter(zone);
         this.timeFormat = PageTime.createFormat(zone);
         this.version = version;
+        this.account = account;
     }
 
     public String renderPage(PageModel model) {
@@ -109,10 +114,28 @@ public final class SettingsPage {
 
     private void appendWorkerPanel(StringBuilder html, PageModel model) {
         html.append("<section class=\"panel\"><h2>Worker</h2><dl>");
+        appendAccount(html);
+        model.feature().ifPresent(feature -> appendFeature(html, model.repositoryFullName(), feature));
         appendTerm(html, "Runs since", timeFormat.format(model.board().workerStartedAt()));
         appendTerm(html, "Last GitHub check", model.board().lastCheckAt().map(timeFormat::format).orElse("none yet"));
         appendTerm(html, "Isolation", describeIsolation(model));
         html.append("</dl></section>");
+    }
+
+    private void appendAccount(StringBuilder html) {
+        String login = Html.escape(account.login());
+        html.append("<dt>GitHub account</dt><dd><a class=\"account\" href=\"").append(GITHUB_ADDRESS).append(login)
+                .append("\" target=\"_blank\" rel=\"noopener noreferrer\">");
+        account.avatar().get().ifPresent(avatar -> html.append("<img src=\"").append(AvatarHandler.ADDRESS)
+                .append("?version=").append(avatar.version()).append("\" alt=\"\" width=\"24\" height=\"24\">"));
+        html.append(login).append("</a></dd>");
+    }
+
+    private static void appendFeature(StringBuilder html, String repositoryFullName, FeatureTarget feature) {
+        html.append("<dt>Feature</dt><dd><a href=\"").append(GITHUB_ADDRESS).append(Html.escape(repositoryFullName))
+                .append("/issues/").append(feature.issueNumber())
+                .append("\" target=\"_blank\" rel=\"noopener noreferrer\">#").append(feature.issueNumber())
+                .append("</a>, branch ").append(Html.escape(feature.branch())).append("</dd>");
     }
 
     private void appendCapacityPanel(StringBuilder html, PageModel model) {

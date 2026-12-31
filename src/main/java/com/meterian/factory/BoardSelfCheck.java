@@ -1,5 +1,7 @@
 package com.meterian.factory;
 
+import com.meterian.factory.account.AvatarImage;
+import com.meterian.factory.account.FactoryAccount;
 import com.meterian.factory.agent.LiveFiles;
 import com.meterian.factory.agent.LiveSessions;
 import com.meterian.factory.agent.UnavailableLiveSessions;
@@ -24,6 +26,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -34,9 +37,11 @@ final class BoardSelfCheck {
     private static final String LOOPBACK_ADDRESS = "127.0.0.1";
     private static final String CARD_TITLE = "The card of the self-check";
     private static final List<String> OTHER_PATHS = List.of("/console", "/console/lines",
-            "/console/content", "/settings", "/settings/content", "/board",
+            "/console/content", "/settings", "/settings/content", "/settings/avatar", "/board",
             "/board?view=classic", "/board?view=factory-floor", "/reviews/1", "/page.css", "/page.js", "/live.js",
             "/floor.css", "/floor-belt.js", "/floor.js");
+    private static final String ONE_PIXEL_IMAGE = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ"
+            + "AAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
     private static final int HTTP_OK = 200;
 
     private BoardSelfCheck() {
@@ -50,13 +55,19 @@ final class BoardSelfCheck {
                 IssueRecord.queued(1, definition.workflow().start()));
         WebServer server = Main.createWebServer(configuration, shared, createLiveSessions(folder), false,
                 refuseLabels(), DefinitionLookup.builtInOnly(definition), Optional::empty, () -> 0, () -> 0, () -> { },
-                new SameUserSessionFiles(folder.resolve("claude-home"))).orElseThrow();
+                new SameUserSessionFiles(folder.resolve("claude-home")), createAccount()).orElseThrow();
         server.start();
         try {
             verifyPages(URI.create("http://" + LOOPBACK_ADDRESS + ":" + server.port()));
         } finally {
             server.stop();
         }
+    }
+
+    /** The avatar is a built-in image, so the self-check needs no network. */
+    private static FactoryAccount createAccount() {
+        AvatarImage avatar = new AvatarImage("image/png", Base64.getDecoder().decode(ONE_PIXEL_IMAGE));
+        return new FactoryAccount("self-check", () -> Optional.of(avatar));
     }
 
     private static LiveSessions createLiveSessions(Path folder) {

@@ -2,6 +2,8 @@ package com.meterian.factory.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.meterian.factory.account.AvatarImage;
+import com.meterian.factory.account.FactoryAccount;
 import com.meterian.factory.agent.LiveContextReader;
 import com.meterian.factory.agent.LiveSessionException;
 import com.meterian.factory.board.BoardState;
@@ -73,7 +75,7 @@ class WebServerTest {
     private static final String APPROVE_LABEL = "factory:approve";
     private static final String LINK = "https://claude.ai/code/session_abc123";
     private static final String EXPECTED_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; "
-            + "connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+            + "img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
     /** The arguments of one call of the label writer. */
     private record LabelCall(int issueNumber, String label) {
@@ -93,6 +95,8 @@ class WebServerTest {
     private final AtomicInteger earlyPollRequests = new AtomicInteger();
     private final HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
 
+    private volatile Optional<AvatarImage> avatar = Optional.of(new AvatarImage("image/png", new byte[] {1, 2, 3}));
+    private final FactoryAccount account = new FactoryAccount("factory-bot", () -> avatar);
     private FactorySwitch factorySwitch;
     private CollectionSwitch collectionSwitch;
     private WebServer server;
@@ -108,7 +112,7 @@ class WebServerTest {
                 FAST_ITERATIONS)));
         server = new WebServer(settings, login, createModelSource(), createPages(), board, actions,
                 consoleRenderer,
-                createReviewResults(), new ReviewResultsPage("MeterianHQ/target", ZoneOffset.UTC));
+                createReviewResults(), new ReviewResultsPage("MeterianHQ/target", ZoneOffset.UTC), account);
         server.start();
     }
 
@@ -333,7 +337,7 @@ class WebServerTest {
     private WebPages createPages() {
         return new WebPages(new BoardPage(ZoneOffset.UTC),
                 new ConsolePage(ZoneOffset.UTC, consoleRenderer),
-                new SettingsPage(ZoneOffset.UTC, "0.11.0"));
+                new SettingsPage(ZoneOffset.UTC, "0.11.0", account));
     }
 
     private void startServerWithoutPassword() throws IOException {
@@ -341,7 +345,7 @@ class WebServerTest {
         WebSettings settings = new WebSettings("127.0.0.1", 0, Optional.empty());
         server = new WebServer(settings, new NoPasswordLogin(), createModelSource(), createPages(),
                 board, createPageActions(), consoleRenderer,
-                createReviewResults(), new ReviewResultsPage("MeterianHQ/target", ZoneOffset.UTC));
+                createReviewResults(), new ReviewResultsPage("MeterianHQ/target", ZoneOffset.UTC), account);
         server.start();
     }
 
@@ -1113,6 +1117,44 @@ class WebServerTest {
         assertThat(console.body()).contains("Blocked: No build").doesNotContain("<html");
         assertThat(console.headers().firstValue("Cache-Control")).contains("no-store");
         assertThat(console.headers().firstValue("Content-Security-Policy")).contains(EXPECTED_POLICY);
+    }
+
+    @Test
+    void theAvatarHasItsImageTypeAndTheSecurityHeaders() {
+        HttpResponse<String> answer = get("/settings/avatar?version=1", logIn());
+
+        assertThat(answer.statusCode()).isEqualTo(200);
+        assertThat(answer.headers().firstValue("Content-Type")).contains("image/png");
+        assertThat(answer.headers().firstValue("Cache-Control")).contains("private, max-age=3600");
+        assertThat(answer.headers().firstValue("Content-Security-Policy")).contains(EXPECTED_POLICY);
+        assertThat(answer.headers().firstValue("X-Content-Type-Options")).contains("nosniff");
+        assertThat(answer.body()).hasSize(3);
+    }
+
+    /** The browser sends this fetch mode for an image, and it does not send the header of page.js. */
+    @Test
+    void theAvatarLoadsAsAnImageOfThePage() {
+        assertThat(getWithFetchMode("/settings/avatar", logIn(), "no-cors").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void theAvatarNeedsTheLogin() {
+        assertThat(get("/settings/avatar", Optional.empty()).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void anAvatarThatIsNotAvailableGives404() {
+        avatar = Optional.empty();
+
+        assertThat(get("/settings/avatar", logIn()).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void theAvatarAcceptsOnlyGetOnItsExactAddress() {
+        Optional<String> cookie = logIn();
+
+        assertThat(post("/settings/avatar", cookie, sameOrigin()).statusCode()).isEqualTo(405);
+        assertThat(get("/settings/avatar/other", cookie).statusCode()).isEqualTo(404);
     }
 
     @Test

@@ -7,7 +7,12 @@ import java.util.Optional;
 
 public interface GitHubClient {
 
-    String authenticatedLogin();
+    /** The account of the token. */
+    GitHubAccount authenticatedAccount();
+
+    default String authenticatedLogin() {
+        return authenticatedAccount().login();
+    }
 
     List<Issue> openIssuesWithLabel(String label);
 

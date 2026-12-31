@@ -87,7 +87,8 @@ The header is one line at the top of each page. It shows:
   value. A phone shows no tooltip.
 - With an API key, the cost of today against the daily budget. See [Providers](providers.md).
 
-On a narrow screen, the header does not show the feature. The title of the browser tab shows the feature issue.
+On a narrow screen, the header does not show the feature. The title of the browser tab shows the feature issue. The
+panel Worker of the [settings page](#the-settings-page) shows the feature issue and the feature branch.
 
 The header shows no usage when the worker has no usage window and no budget. A click on the state or on the usage
 opens the settings page.
@@ -105,11 +106,23 @@ The settings page has five panels:
 |---|---|
 | Factory | The state of the factory with **Stop** or **Start**, and the switch "Collect new issues". |
 | Board view | The view of the board in this browser: Stages, Classic, or Factory floor. See [The board views](#the-board-views). |
-| Worker | The time when the worker started, the time of its last poll, and the isolation mode. See [Configuration](configuration.md). |
+| Worker | The [GitHub account](#the-github-account-of-the-factory) of the factory, the time when the worker started, the time of its last poll, and the isolation mode. See [Configuration](configuration.md). |
 | Capacity | The number of slots in use and of all the slots, the totals of the [stopped cards](#the-stopped-cards), each usage window, and with an API key the cost of today. |
 | About | The version of RossumWorks, a link to its source on GitHub, and one line about the name. |
 
 The totals of the stopped cards are, for example, "2 wait for you, 1 live, 1 blocked".
+
+In a [feature factory](feature-factory.md), the panel Worker also shows the feature issue and the feature branch.
+
+#### The GitHub account of the factory
+
+The panel Worker shows the login and the avatar of the GitHub account of the factory, with a link to the account. It is
+the account of the GitHub token of the worker. With `only-assigned-issues: true`, assign an issue to this account to
+give the issue to the factory.
+
+The worker downloads the avatar from GitHub one time, at its start. Your browser gets the avatar from the worker, and
+does not contact GitHub for it. If the download fails, the panel shows only the login. The worker tries again at its
+next start.
 
 ### The columns
 

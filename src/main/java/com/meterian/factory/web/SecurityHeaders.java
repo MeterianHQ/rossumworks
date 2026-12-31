@@ -9,7 +9,7 @@ import java.io.IOException;
 final class SecurityHeaders extends Filter {
 
     static final String CONTENT_SECURITY_POLICY = "default-src 'none'; script-src 'self'; style-src 'self'; "
-            + "connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+            + "img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
     @Override
     public void doFilter(HttpExchange exchange, Chain chain) throws IOException {

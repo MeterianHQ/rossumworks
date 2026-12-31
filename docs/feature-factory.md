@@ -152,7 +152,8 @@ folder until its worker ends, so a second start of the same feature factory stop
 - The port changes at each start. The worker writes the address of the board at start.
 - Without the key `web`, the feature factory has no board.
 - The header of the board shows the feature issue and the feature branch. The title of the browser tab shows the number
-  of the feature issue. See [Web page](web-page.md#the-header).
+  of the feature issue. The panel Worker of the settings page also shows the feature issue and the feature branch. See
+  [Web page](web-page.md#the-header).
 - Each board has its own settings page, with its own Stop button and its own pause of new issues.
 - Each feature factory has its own session cookie. So you can be logged in to the board of the normal factory and to the
   boards of the feature factories at the same time. For the exception, see [Known limits](web-page.md#known-limits).

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 
+import com.meterian.factory.account.AvatarDownload;
+import com.meterian.factory.account.FactoryAccount;
 import com.meterian.factory.configuration.ClaudeSettings;
 import com.meterian.factory.configuration.FactoryConfiguration;
 import com.meterian.factory.configuration.IsolationMode;
@@ -22,6 +24,7 @@ import com.meterian.factory.events.FactoryVersion;
 import com.meterian.factory.feature.WorkFolderLock;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.github.GitHubClient;
+import com.meterian.factory.github.GitHubAccount;
 import com.meterian.factory.github.Issue;
 import com.meterian.factory.process.ProcessGroupLauncher;
 import com.meterian.factory.provider.ApiKeyProvider;
@@ -68,6 +71,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 class MainTest {
 
+    private static final FactoryAccount ACCOUNT = new FactoryAccount("factory-bot", Optional::empty);
     private static final DefinitionLookup BUILT_IN = DefinitionLookup.builtInOnly(BuiltInDefinition.load());
     private static final String PROCESS_GROUP_PROGRAM = ProcessGroupLauncher.createForThisSystem().program();
 
@@ -715,13 +719,23 @@ class MainTest {
     }
 
     @Test
+    void downloadsTheAvatarOnlyWithAWebSection() throws Exception {
+        GitHubAccount account = new GitHubAccount("factory-bot", Optional.of(URI.create("http://127.0.0.1:1/avatar")));
+        AvatarDownload download = new AvatarDownload(Main.createHttpClient());
+
+        assertThat(Main.startAvatarDownload(configuration(Optional.empty()), account, download)).isEmpty();
+        assertThat(Main.startAvatarDownload(configuration(Optional.of(webSettings("127.0.0.1", 0))), account, download))
+                .isPresent();
+    }
+
+    @Test
     void makesNoWebServerWithoutAWebSection() throws Exception {
         FactoryConfiguration configuration = configuration(Optional.empty());
 
         Optional<WebServer> server = Main.createWebServer(configuration, Main.SharedState.create(configuration),
                 new FakeLiveSessions(), true, Main.createLabelWriter(new FakeGitHubClient()), BUILT_IN,
                 Optional::empty, () -> 0, () -> 0, () -> { },
-                createSessionFiles());
+                createSessionFiles(), ACCOUNT);
 
         assertThat(server).isEmpty();
     }
@@ -758,7 +772,7 @@ class MainTest {
         FactoryConfiguration configuration = configuration(Optional.of(settings));
         WebServer server = Main.createWebServer(configuration, Main.SharedState.create(configuration),
                 new FakeLiveSessions(), true, Main.createLabelWriter(new FakeGitHubClient()), BUILT_IN,
-                Optional::empty, () -> 0, () -> 0, () -> { }, createSessionFiles()).orElseThrow();
+                Optional::empty, () -> 0, () -> 0, () -> { }, createSessionFiles(), ACCOUNT).orElseThrow();
         Main.startWebServer(server, settings, errors);
         return server;
     }
@@ -770,7 +784,7 @@ class MainTest {
             FactoryConfiguration configuration = configuration(Optional.of(webSettings("127.0.0.1", port)));
             WebServer server = Main.createWebServer(configuration, Main.SharedState.create(configuration),
                     new FakeLiveSessions(), true, Main.createLabelWriter(new FakeGitHubClient()), BUILT_IN,
-                    Optional::empty, () -> 0, () -> 0, () -> { }, createSessionFiles()).orElseThrow();
+                    Optional::empty, () -> 0, () -> 0, () -> { }, createSessionFiles(), ACCOUNT).orElseThrow();
 
             assertThatThrownBy(() -> Main.startWebServer(server, configuration.web().orElseThrow(), errors))
                     .isInstanceOf(Main.StartupException.class)
@@ -788,7 +802,7 @@ class MainTest {
                 RecordStates.move(RecordStates.queued(12).withAgentSessionStarted(), "waits-for-approval"));
         WebServer server = Main.createWebServer(configuration, shared, new FakeLiveSessions(), true,
                 Main.createLabelWriter(gitHub), BUILT_IN, Optional::empty, () -> 1, () -> 1, () -> { },
-                createSessionFiles()).orElseThrow();
+                createSessionFiles(), ACCOUNT).orElseThrow();
         Main.startWebServer(server, configuration.web().orElseThrow(), errors);
         try {
             HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();

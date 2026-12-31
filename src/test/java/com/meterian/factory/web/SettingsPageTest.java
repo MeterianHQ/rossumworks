@@ -3,20 +3,26 @@ package com.meterian.factory.web;
 import static com.meterian.factory.web.PageModelBuilder.NOW;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.meterian.factory.account.AvatarImage;
+import com.meterian.factory.account.FactoryAccount;
 import com.meterian.factory.agent.UsageWindow;
 import com.meterian.factory.board.FactoryState;
 import com.meterian.factory.definition.Condition;
+import com.meterian.factory.state.FeatureTarget;
 import com.meterian.factory.usage.BudgetStatus;
 import com.meterian.factory.workflow.WorkStop;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class SettingsPageTest {
 
-    private final SettingsPage page = new SettingsPage(ZoneOffset.UTC, "0.11.0");
+    private Optional<AvatarImage> avatar = Optional.of(new AvatarImage("image/png", new byte[] {1}));
+    private final SettingsPage page = new SettingsPage(ZoneOffset.UTC, "0.11.0",
+            new FactoryAccount("factory-bot", () -> avatar));
 
     @Test
     void thePageHasTheFrameAndTheContent() {
@@ -119,6 +125,49 @@ class SettingsPageTest {
                 14, new WorkStop(Condition.WAITING, "waits-for-approval", "in-review"))).build());
 
         assertThat(html).contains("<dt>Stopped cards</dt><dd>2 wait for you, 1 live</dd>");
+    }
+
+    @Test
+    void theWorkerPanelHasTheGitHubAccountWithItsLinkAndItsAvatar() {
+        String html = page.renderContent(new PageModelBuilder().build());
+
+        assertThat(html).contains("<h2>Worker</h2><dl><dt>GitHub account</dt>"
+                + "<dd><a class=\"account\" href=\"https://github.com/factory-bot\" target=\"_blank\" "
+                + "rel=\"noopener noreferrer\">"
+                + "<img src=\"/settings/avatar?version=20\" alt=\"\" width=\"24\" height=\"24\">"
+                + "factory-bot</a></dd>");
+    }
+
+    @Test
+    void aNewAvatarHasANewAddress() {
+        String oldHtml = page.renderContent(new PageModelBuilder().build());
+        avatar = Optional.of(new AvatarImage("image/png", new byte[] {2}));
+
+        assertThat(page.renderContent(new PageModelBuilder().build())).isNotEqualTo(oldHtml)
+                .contains("<img src=\"/settings/avatar?version=");
+    }
+
+    @Test
+    void theWorkerPanelHasNoImageWhenTheAvatarIsNotAvailable() {
+        avatar = Optional.empty();
+
+        String html = page.renderContent(new PageModelBuilder().build());
+
+        assertThat(html).contains("rel=\"noopener noreferrer\">factory-bot</a></dd>").doesNotContain("<img");
+    }
+
+    @Test
+    void theWorkerPanelOfAFeatureFactoryHasTheFeatureIssueAndItsBranch() {
+        String html = page.renderContent(new PageModelBuilder()
+                .feature(new FeatureTarget(170, "feature/container-isolation")).build());
+
+        assertThat(html).contains("<dt>Feature</dt><dd><a href=\"https://github.com/MeterianHQ/target/issues/170\" "
+                + "target=\"_blank\" rel=\"noopener noreferrer\">#170</a>, branch feature/container-isolation</dd>");
+    }
+
+    @Test
+    void theWorkerPanelOfANormalFactoryHasNoFeature() {
+        assertThat(page.renderContent(new PageModelBuilder().build())).doesNotContain("<dt>Feature</dt>");
     }
 
     @Test

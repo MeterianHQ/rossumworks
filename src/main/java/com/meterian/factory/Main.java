@@ -1,5 +1,7 @@
 package com.meterian.factory;
 
+import com.meterian.factory.account.AvatarDownload;
+import com.meterian.factory.account.FactoryAccount;
 import com.meterian.factory.agent.ClaudeAgentRunner;
 import com.meterian.factory.agent.LiveContextReader;
 import com.meterian.factory.agent.LiveFiles;
@@ -46,6 +48,7 @@ import com.meterian.factory.git.Gatekeeper;
 import com.meterian.factory.git.Git;
 import com.meterian.factory.git.GitException;
 import com.meterian.factory.git.ProcessGit;
+import com.meterian.factory.github.GitHubAccount;
 import com.meterian.factory.github.GitHubClient;
 import com.meterian.factory.github.GitHubException;
 import com.meterian.factory.github.HttpGitHubClient;
@@ -504,7 +507,8 @@ public final class Main {
                 .orElseGet(() -> createSameUserEnvironment(configuration));
         LiveFiles liveFiles = installLiveFiles(environment.liveFolder());
         GitHubClient gitHub = connectToGitHub(configuration.repository(), token);
-        String workerLogin = gitHub.authenticatedLogin();
+        GitHubAccount gitHubAccount = gitHub.authenticatedAccount();
+        String workerLogin = gitHubAccount.login();
         SharedState shared = SharedState.create(configuration, provider);
         if (containers.isPresent()) {
             IsolationStart.startContainers(containers.get(), configuration, provider, System.getenv(),
@@ -529,11 +533,13 @@ public final class Main {
         Worker worker = new Worker(configuration, gitHub, workflow, definitions, phaseStopper, shared.pageRequests(),
                 workerLogin, executor, liveSessions, Clock.systemUTC(), shared.board(), shared.factorySwitch(),
                 shared.collectionSwitch(), shared.lostIssues(), shared.events(), environment.resultFiles());
+        AvatarDownload avatarDownload = new AvatarDownload(createHttpClient());
+        startAvatarDownload(configuration, gitHubAccount, avatarDownload);
         Optional<WebServer> webServer = createWebServer(configuration, shared, liveSessions, provider.hasLiveMode(),
                 createLabelWriter(gitHub),
                 definitions, () -> worker.findFeatureWarning().or(definitions::warning),
                 worker::countUsedSlots, worker::countRunningWork, worker::requestEarlyPoll,
-                environment.sessionFiles());
+                environment.sessionFiles(), new FactoryAccount(workerLogin, avatarDownload));
         startWebServerIfPresent(webServer, configuration, errors, worker);
         ContinueRequestWatcher continueWatcher = environment.liveFolder().createContinueWatcher(() -> {
             shared.board().recordRequestChange();
@@ -632,6 +638,12 @@ public final class Main {
         }
     }
 
+    /** Only the web page shows the avatar, so a worker without a web section does not download it. */
+    static Optional<Thread> startAvatarDownload(FactoryConfiguration configuration, GitHubAccount account,
+                                                AvatarDownload download) {
+        return configuration.web().flatMap(settings -> account.avatarAddress()).map(download::start);
+    }
+
     /** The page gets only the label request of the GitHub client. */
     static LabelWriter createLabelWriter(GitHubClient gitHub) {
         return gitHub::addLabel;
@@ -644,6 +656,7 @@ public final class Main {
      * @param liveModeAvailable false when the provider has no live mode: the page then hides the live buttons
      * @param definitions       the definition version of each record, for the limits and the block target of its card
      * @param warning           the reason why the feature is not open, or why the definition does not load
+     * @param account           the GitHub account of the factory, for the settings page
      */
     static Optional<WebServer> createWebServer(FactoryConfiguration configuration, SharedState shared,
                                                LiveSessions liveSessions, boolean liveModeAvailable,
@@ -651,7 +664,7 @@ public final class Main {
                                                Supplier<Optional<String>> warning,
                                                IntSupplier usedSlots, IntSupplier runningWork,
                                                Runnable earlyPollRequest,
-                                               SessionFiles sessionFiles) {
+                                               SessionFiles sessionFiles, FactoryAccount account) {
         ConsoleRenderer console = new ConsoleRenderer(shared.consoleLines(), ZoneId.systemDefault(),
                 Clock.systemUTC());
         return configuration.web().map(settings -> new WebServer(settings,
@@ -662,19 +675,19 @@ public final class Main {
                         shared.pageRequests(),
                         new WorkspaceLayout(configuration.workDirectory()), configuration, definitions,
                         warning, usedSlots, runningWork, Clock.systemUTC()),
-                createPages(console), shared.board(),
+                createPages(console, account), shared.board(),
                 new PageActions(labels, shared.pageRequests(), liveSessions, liveModeAvailable, shared.board(),
                         shared.factorySwitch(), shared.collectionSwitch(), earlyPollRequest, definitions),
                 console,
                 new ReviewResultsStore(configuration.workDirectory()),
-                new ReviewResultsPage(configuration.repository().fullName(), ZoneId.systemDefault())));
+                new ReviewResultsPage(configuration.repository().fullName(), ZoneId.systemDefault()), account));
     }
 
     /** The console page and the lines of the console read the same log events. */
-    private static WebPages createPages(ConsoleRenderer console) {
+    private static WebPages createPages(ConsoleRenderer console, FactoryAccount account) {
         return new WebPages(new BoardPage(ZoneId.systemDefault()),
                 new ConsolePage(ZoneId.systemDefault(), console),
-                new SettingsPage(ZoneId.systemDefault(), FactoryVersion.current()));
+                new SettingsPage(ZoneId.systemDefault(), FactoryVersion.current(), account));
     }
 
     /** Without a password hash, the page has no login. */
