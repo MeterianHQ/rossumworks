@@ -11,6 +11,7 @@ When a new document needs a new term, add the term to this page first.
 | action | What the worker does in a state, for example `coding`, `build`, or `reviews`. An action ends with an event. See [Factory definition](factory-definition.md). |
 | agent | The `claude` session that writes the change of an issue. The worker uses the same agent again for each fix of the issue. |
 | allowed host | In the isolation mode `container`, a host that a container of the issue can connect to through the proxy, only on port 443. The hosts that `claude` needs are always allowed hosts. |
+| avatar | The picture of a GitHub account. The settings page shows the avatar of the GitHub account of the factory. See [Web page](web-page.md#the-github-account-of-the-factory). |
 | badge | The colored text at the top of a stopped card: "Waits for you", "Live", or "Blocked". See [Web page](web-page.md#the-stopped-cards). |
 | block state | The state where a blocked issue goes. In the default workflow, it is `blocked`. The error messages call it the block target. |
 | board | The web page of the worker. It shows each issue as a card. See [Web page](web-page.md). |

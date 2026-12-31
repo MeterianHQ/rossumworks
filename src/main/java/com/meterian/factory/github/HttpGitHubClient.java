@@ -7,6 +7,7 @@ import com.meterian.factory.configuration.RepositoryName;
 import com.meterian.factory.state.StageLabels;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -96,8 +97,17 @@ public final class HttpGitHubClient implements GitHubClient {
     }
 
     @Override
-    public String authenticatedLogin() {
-        return send("GET", "/user", null).path("login").asText();
+    public GitHubAccount authenticatedAccount() {
+        JsonNode user = send("GET", "/user", null);
+        return new GitHubAccount(user.path("login").asText(), readAddress(user.path("avatar_url").asText("")));
+    }
+
+    private static Optional<URI> readAddress(String text) {
+        try {
+            return text.isBlank() ? Optional.empty() : Optional.of(new URI(text));
+        } catch (URISyntaxException exception) {
+            return Optional.empty();
+        }
     }
 
     @Override

@@ -131,6 +131,23 @@ class HttpGitHubClientTest {
     }
 
     @Test
+    void readsTheLoginAndTheAvatarAddressOfTheAccount() {
+        responder = request -> new Answer(200,
+                "{\"login\":\"bot\",\"avatar_url\":\"https://images.example/u/1?v=4\"}");
+
+        assertThat(client.authenticatedAccount())
+                .isEqualTo(new GitHubAccount("bot", Optional.of(URI.create("https://images.example/u/1?v=4"))));
+    }
+
+    @Test
+    void anAccountWithoutAUsableAvatarAddressHasNoAvatarAddress() {
+        responder = request -> new Answer(200,
+                "{\"login\":\"bot\",\"avatar_url\":\"not an address\"}");
+
+        assertThat(client.authenticatedAccount()).isEqualTo(new GitHubAccount("bot", Optional.empty()));
+    }
+
+    @Test
     void sendsTheTokenAndTheApiVersion() {
         responder = request -> new Answer(200, "{\"login\":\"bot\"}");
 

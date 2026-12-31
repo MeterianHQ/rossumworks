@@ -5,6 +5,7 @@ import com.meterian.factory.github.AssignmentEvent;
 import com.meterian.factory.github.CheckRun;
 import com.meterian.factory.github.CheckRunPage;
 import com.meterian.factory.github.CheckRunsRefusedException;
+import com.meterian.factory.github.GitHubAccount;
 import com.meterian.factory.github.GitHubClient;
 import com.meterian.factory.github.GitHubException;
 import com.meterian.factory.github.GitHubRateLimitException;
@@ -427,8 +428,8 @@ public final class FakeGitHubClient implements GitHubClient {
     }
 
     @Override
-    public synchronized String authenticatedLogin() {
-        return authenticatedLogin;
+    public synchronized GitHubAccount authenticatedAccount() {
+        return new GitHubAccount(authenticatedLogin, Optional.empty());
     }
 
     @Override

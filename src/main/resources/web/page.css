@@ -403,6 +403,16 @@ button {
     overflow-wrap: anywhere;
 }
 
+.account {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.account img {
+    border-radius: 50%;
+}
+
 .panel-row {
     display: flex;
     align-items: center;

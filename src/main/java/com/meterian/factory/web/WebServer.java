@@ -1,5 +1,6 @@
 package com.meterian.factory.web;
 
+import com.meterian.factory.account.FactoryAccount;
 import com.meterian.factory.board.BoardState;
 import com.meterian.factory.configuration.WebSettings;
 import com.meterian.factory.reviews.ReviewResultsStore;
@@ -29,12 +30,13 @@ public final class WebServer {
     private final HttpHandler liveHandler;
     private final HttpHandler consoleHandler;
     private final HttpHandler reviewResultsHandler;
+    private final HttpHandler avatarHandler;
     private HttpServer server;
     private ExecutorService executor;
 
     public WebServer(WebSettings settings, PageLogin login, PageModelSource models, WebPages pages,
             BoardState board, PageActions actions, ConsoleRenderer console,
-            ReviewResultsStore reviewResults, ReviewResultsPage reviewResultsPage) {
+            ReviewResultsStore reviewResults, ReviewResultsPage reviewResultsPage, FactoryAccount account) {
         this.settings = settings;
         this.pageHandler = new PageHandler(login, models, pages);
         this.loginHandler = new LoginHandler(login);
@@ -45,6 +47,7 @@ public final class WebServer {
         this.liveHandler = new LiveHandler(login, board);
         this.consoleHandler = new ConsoleHandler(login, console);
         this.reviewResultsHandler = new ReviewResultsHandler(login, reviewResults, reviewResultsPage);
+        this.avatarHandler = new AvatarHandler(login, account.avatar());
     }
 
     public synchronized void start() throws IOException {
@@ -64,6 +67,7 @@ public final class WebServer {
         addContext("/collection/", switchHandler);
         addContext(BoardViewHandler.ADDRESS, boardViewHandler);
         addContext("/live/", liveHandler);
+        addContext(AvatarHandler.ADDRESS, avatarHandler);
         addContext("/page.css", new ResourceHandler("page.css", "text/css; charset=utf-8"));
         addContext("/page.js", new ResourceHandler("page.js", "text/javascript; charset=utf-8"));
         addContext("/live.js", new ResourceHandler("live.js", "text/javascript; charset=utf-8"));
